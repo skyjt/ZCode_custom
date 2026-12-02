@@ -121,6 +121,12 @@ test("Win7 ships only an EXE while retaining offline resources and package accep
     ),
   );
   const steps = workflow.jobs.build.steps;
+  const dependencies = steps.find((step) => step.name === "Install pinned dependencies");
+  assert.match(
+    dependencies.run,
+    /pnpm install --frozen-lockfile --ignore-scripts --package-import-method=copy/,
+  );
+
   const installer = steps.find(
     (step) =>
       step.uses?.startsWith("actions/upload-artifact@") &&

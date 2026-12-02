@@ -135,3 +135,8 @@ sequenceDiagram
 - SHA-256：`40a1735ec45b7b4e4778334d035a189f8f3dd420b558361ce589adc805b80b92`。
 - 安装器 artifact `13917962802`；诊断 artifact `13918431341`，GitHub 保留期 14 天。
 - 本地验证记录与截图：`.cache/win7-review-20261112/aibuddy-intranet-validation.json`、`intranet-*.png`。
+
+### 2026-12-02 Windows 构建复现与自检界面
+
+- Windows runner 安装固定锁文件时把包文件复制到工作区。TypeScript 应能从实际带扩展名的包路径解析 Node 声明。工程、类型检查、成包和 GUI 验收仍须逐项执行。
+- 系统自检首次显示全量结果。用户可切换到「需关注」只查看警告、失败和未测项。汇总旁可以导出完整的同一份报告。仅结果摘要和保存状态作辅助技术播报。

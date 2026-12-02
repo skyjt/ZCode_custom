@@ -47,7 +47,8 @@ jobs:
         run: |
           node scripts/win7/patch-pnpm.mjs (Join-Path $env:PNPM_HOME '../pnpm/dist/pnpm.cjs')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          pnpm install --frozen-lockfile --ignore-scripts
+          # Keep .d.ts filenames when Windows resolves paths on the runner volume.
+          pnpm install --frozen-lockfile --ignore-scripts --package-import-method=copy
           exit $LASTEXITCODE
       - name: Select existing CI JDK 8 for developer probes
         shell: pwsh
