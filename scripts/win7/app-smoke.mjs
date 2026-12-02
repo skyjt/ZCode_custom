@@ -195,7 +195,13 @@ try {
   assert.equal(await page.evaluate(() => typeof window.zcode), "undefined");
   assert.doesNotMatch(await page.locator("body").innerText(), /zcode/i);
   assert.ok((await page.locator('[data-app-logo="aibuddy7se"]').count()) > 0);
-  if (!process.argv.includes("--baseline")) {
+  // 已具备白色工作区的基线与新包执行完全相同的前置交互。更早的历史包保持原验收路径。
+  const exerciseWhiteWorkspace =
+    !process.argv.includes("--baseline") ||
+    (await page
+      .locator('html.theme-zai-light:not(.dark) [data-workspace-conversation-frame="true"]')
+      .count()) > 0;
+  if (exerciseWhiteWorkspace) {
     assert.equal(await page.evaluate(() => localStorage.getItem("aibuddy7se-theme")), null);
     assert.ok(await page.locator("html.theme-zai-light:not(.dark)").count());
     const frame = page.locator('[data-workspace-conversation-frame="true"]').first();
@@ -223,7 +229,7 @@ try {
     await missingModelBanner.getByRole("button", { name: "Upgrade", exact: true }).count(),
     0,
   );
-  if (!process.argv.includes("--baseline")) {
+  if (exerciseWhiteWorkspace) {
     await missingModelBanner.getByRole("button", { name: "Model settings", exact: true }).click();
     await page.getByTestId("model-provider-add-provider-button").waitFor();
     await page.getByTestId("settings-back-button").click();
@@ -245,7 +251,7 @@ try {
   );
   assert.doesNotMatch(await about.locator("body").innerText(), /zcode/i);
   assert.ok((await about.locator('img[src^="data:image/png"]').count()) > 0);
-  if (!process.argv.includes("--baseline")) {
+  if (exerciseWhiteWorkspace) {
     await about.emulateMedia({ colorScheme: null });
     assert.equal(
       await about.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor),
@@ -256,7 +262,7 @@ try {
   await about.close();
   await page.getByTestId("task-settings-button").click();
   await page.getByTestId("settings-section-nav-general").click();
-  if (!process.argv.includes("--baseline")) {
+  if (exerciseWhiteWorkspace) {
     const hardware = "settings.desktopChromiumHardwareAcceleration";
     const unavailable = [
       "settings.receivePreviewUpdates",
@@ -265,13 +271,17 @@ try {
       "settings.onboarding",
     ];
     await page.locator(`[data-settings-search-id="${hardware}"]`).waitFor();
-    for (const id of unavailable) {
-      assert.equal(await page.locator(`[data-settings-search-id="${id}"]`).count(), 0, id);
+    if (!process.argv.includes("--baseline")) {
+      for (const id of unavailable) {
+        assert.equal(await page.locator(`[data-settings-search-id="${id}"]`).count(), 0, id);
+      }
     }
     await page.getByTestId("settings-search-open").click();
     await page.locator(`[data-settings-search-result="${hardware}"]`).waitFor();
-    for (const id of unavailable) {
-      assert.equal(await page.locator(`[data-settings-search-result="${id}"]`).count(), 0, id);
+    if (!process.argv.includes("--baseline")) {
+      for (const id of unavailable) {
+        assert.equal(await page.locator(`[data-settings-search-result="${id}"]`).count(), 0, id);
+      }
     }
     await page.keyboard.press("Escape");
     await page.getByTestId("settings-search-dialog").waitFor({ state: "hidden" });
@@ -307,7 +317,6 @@ try {
     join(output, "self-test-ui.txt"),
     await page.getByTestId("system-self-test-results").innerText(),
   );
-  if (!process.argv.includes("--baseline")) await checkReportFilter(page, reports[0]);
   for (const theme of ["Light theme", "Dark theme"]) {
     await selectTheme(page, page.getByTestId("settings-page"), "App theme", theme);
     await page.waitForFunction(
@@ -607,6 +616,9 @@ try {
       await checkThemeMigrationAndResourceWindow(page, context);
       await page.getByTestId("task-settings-button").click();
       await page.getByTestId("settings-section-nav-general").click();
+      await page.getByTestId("system-self-test-run").click();
+      await page.getByTestId("system-self-test-results").waitFor({ timeout: 150000 });
+      await checkReportFilter(page, output);
       await checkMavenProject(page, output);
     }
   }

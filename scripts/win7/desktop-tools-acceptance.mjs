@@ -2,17 +2,24 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function checkReportFilter(page, report) {
+export async function checkReportFilter(page, output) {
   const attention = page.getByTestId("system-self-test-attention");
   const rows = page.locator("[data-self-test-status]");
-  assert.equal(await rows.count(), report.checks.length);
+  const statuses = () => rows.evaluateAll((items) => items.map((el) => el.dataset.selfTestStatus));
+  const all = await statuses();
+  assert.ok(all.includes("pass"));
+  assert.ok(all.some((status) => status !== "pass"));
   await attention.click();
   assert.equal(await attention.getAttribute("aria-pressed"), "true");
-  assert.equal(await rows.count(), report.checks.filter((c) => c.status !== "pass").length);
-  assert.equal(await page.locator('[data-self-test-status="pass"]').count(), 0);
+  assert.deepEqual(
+    await statuses(),
+    all.filter((status) => status !== "pass"),
+  );
   assert.equal(await page.getByTestId("system-self-test-export").isEnabled(), true);
+  await page.getByTestId("system-self-test-run").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(output, "self-test-attention-zh.png") });
   await attention.press("Space");
-  assert.equal(await rows.count(), report.checks.length);
+  assert.deepEqual(await statuses(), all);
 }
 
 export async function checkMavenProject(page, output) {
@@ -29,10 +36,10 @@ export async function checkMavenProject(page, output) {
   const sample =
     '<project xmlns="http://maven.apache.org/POM/4.0.0">' +
     declaration +
-    "<parent><groupId>cn.example</groupId><artifactId>parent</artifactId><version>1.8</version></parent>" +
+    "<parent><groupId>cn.example</groupId><artifactId>parent</artifactId><version>1.8</version></parent><packaging>pom</packaging>" +
     "<properties><maven.compiler.target>1.8</maven.compiler.target></properties>" +
     "<modules><module>仓库接口</module></modules>" +
-    "<dependencyManagement><dependencies><dependency><artifactId>managed-only</artifactId></dependency></dependencies></dependencyManagement>" +
+    "<dependencyManagement><dependencies><dependency><groupId>org.example</groupId><artifactId>managed-only</artifactId><version>1.0</version></dependency><dependency><groupId>org.example</groupId><artifactId>api</artifactId><version>1.0</version></dependency></dependencies></dependencyManagement>" +
     "<dependencies><dependency><groupId>org.example</groupId><artifactId>api</artifactId></dependency></dependencies></project>";
   for (const invalid of [
     "<settings/>",
@@ -50,10 +57,11 @@ export async function checkMavenProject(page, output) {
   await result.getByText("module-49", { exact: true }).waitFor();
   assert.equal(await result.getByText("module-50", { exact: true }).count(), 0);
   assert.match(await result.innerText(), /55/);
+  assert.match(await result.innerText(), /jar/);
   await choose(sample);
   await result.getByText("cn.example:库存服务:1.8", { exact: true }).waitFor();
   const body = await result.innerText();
-  for (const value of ["仓库接口", "org.example:api", "maven.compiler.target", "jar", "未声明"])
+  for (const value of ["仓库接口", "org.example:api", "maven.compiler.target", "pom", "未声明"])
     assert.ok(body.includes(value), value);
   assert.doesNotMatch(body, /managed-only|module-49/);
   await result.scrollIntoViewIfNeeded();
