@@ -1,8 +1,18 @@
 # aibuddy7se 完整品牌与升级迁移
 
+## 2026-12-02 白色工作区、离线 Maven 与桌面诊断
+
+本轮交付来自用户 fork 的 `codex/win7-experimental`，安装器构建提交为 `e4e378ffad4d6fa55af8d3934be81dc183e5b2d0`。Windows Server 2022 工程回归 36/36，覆盖真实注册表的中文路径匹配及不同命令保留。旧 SQLite、Windows 加密凭据、Agent、WinPTY、进程权限、PE 导入、离线 Office/Python/SSH/SFTP/Git、既有 JDK 8/Maven 和技能门禁均通过。构建 11 分 19 秒，包含前后对照的整个 job 25 分 51 秒。[Windows 验收](https://github.com/skyjt/ZCode_custom/actions/runs/46844922999/job/143334716279)
+
+逐项查看了成包的 18 张桌面截图。默认工作区及关于窗口为白色，保留用户的浅色/深色选择。会话、代码预览、帮助、模型设置和插件检查均可用。两种主题的自检截图都显示实际报告；中文报告将 14 项筛为本机的 2 项需关注结果，同时保留完整导出。Maven 项目界面显示中文父坐标继承、模块、直接依赖和声明的编译属性。资源管理器内存页按内存降序，并可停在同一帧核对 PID。品牌扫描覆盖 28,573 个文本文件，旧标识仅在三份迁移文件保留。[18 张成包截图、测试报告及采样](https://github.com/skyjt/ZCode_custom/actions/runs/46844922999/artifacts/15587961485)
+
+安装器为 `aibuddy7se-3.18.0-win7-intranet-x64.exe`，291,434,965 字节。实际下载后核对两个 Actions 存档的 SHA-256 及大小，安装器存档恰含这一个 EXE。EXE 的 SHA-256 与 runner 的记录一致，为 `c48e0b713cefee428c441512e226ca8c683186c4c5195084b69eed06310c2622`。另行解开 NSIS 的 `app-64.7z`，核对主程序 PE x64、app.asar 中的 POM 解析模块以及随包 Python、Git、PLINK、PSFTP。下载保留至 2026-12-16 北京时间 17:15。[离线安装器](https://github.com/skyjt/ZCode_custom/actions/runs/46844922999/artifacts/15588426739)
+
+服务端系统自检为 12 通过、1 注意、0 失败、1 未测。内网连接使用本机夹具。真实 Win7 SP1 x64、Office 2013 的 COM 转换/导出、内网模型/SSH/Git/Maven 认证与项目、长浏览器任务、实际旧 NSIS 覆盖安装仍待验收。高负载实测仍可达到界面显示的 3.1 GB。[同机内存数据](aibuddy7se-memory.md#2026-12-02-资源窗口与成包对照)
+
 ## 2026-11-20 默认白色与内网设置复验
 
-当前安装器来自用户 fork 的 `codex/win7-experimental` 分支，运行时代码为
+该次安装器来自用户 fork 的 `codex/win7-experimental` 分支，运行时代码为
 `4ec72e452a563b7b442bd23cbd7094e94630f39a`。Windows Server 2022 的工程回归 36/36，
 含中文注册表路径与不同命令的负例。旧 SQLite、系统加密凭据、冲突保护、Agent、WinPTY、
 子进程权限、PE 导入、离线 Office/Python/SSH/SFTP/Git、现有 JDK 8/Maven、技能以及
