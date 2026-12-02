@@ -75,6 +75,8 @@ jobs:
           $browser = @("$env:ProgramFiles/Google/Chrome/Application/chrome.exe", "${env:ProgramFiles(x86)}/Microsoft/Edge/Application/msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (!$browser) { throw 'Browser required for renderer cache acceptance' }
           node scripts/win7/renderer-memory-smoke.mjs "$browser"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/win7/resource-view-smoke.mjs "$browser"
           exit $LASTEXITCODE
       - name: Office tool file safety and Windows registration probe
         run: python -B scripts/test/win7-office-native.test.py

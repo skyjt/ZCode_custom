@@ -113,3 +113,9 @@ Actions 43800362165 已通过 33/33 工程回归、原成包门禁与完整 GUI�
 ```
 
 仍未验收：Win7 SP1 x64 真机/PowerShell 2.0/.NET 3.5、真实 Office 2013 导出、真实 Java 项目构建与内网 Git/Maven 仓库/企业认证、真实模型/内网 SSH、实际旧 NSIS 覆盖安装及完整退出后的真实升级重启。Git LFS 和交互式 Git Bash 不随此 MinGit 分发。Server 2022 的虚构 fixture、版本检查和无 Office 的探针不能替代这些验收。
+
+### 离线查看 Maven 项目声明
+
+Win7 桌面「设置 → 常规 → Maven 项目」通过系统文件选择器只读打开一个 POM。客户端展示本文件声明的坐标、打包方式、编译属性、模块和直接依赖。缺省 groupId/version 可取当前文件的 parent 声明，缺省 packaging 为 jar。变量保留原文，未声明的依赖版本明确标识。模块和依赖列表各展示前 50 项并给出总数。构建、依赖解析、profiles 与 effective POM 仍由开发者现有 Maven 负责。[Apache Maven POM Reference](https://maven.apache.org/pom.html)
+
+查看器只读取用户选中的 UTF-8 XML（至多 1 MiB），接受 Maven 4.0.0 模型的标准命名空间或旧无命名空间。含 DTD、实体声明、解析错误或非项目的输入返回可恢复错误。重新选择文件后仅接受最新结果；离开设置释放结果。启动、空闲与文字会话不扫描文件，不读取 settings.xml，也不启动 JDK、Maven 或 Agent。验收覆盖中文模块、父坐标、依赖管理边界、错误后重选、超限、命名空间与大列表。

@@ -3,6 +3,7 @@ import type { SettingsSectionId } from "@/lib/settingsNavigation.js";
 export interface SettingsSearchAvailability {
   desktop: boolean;
   standardDesktop: boolean;
+  intranetDesktop: boolean;
   standardEdition: boolean;
   windowsHost: boolean;
   tray: boolean;
@@ -24,6 +25,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     section: "archives",
     description: "settings.taskAutoArchiveDaysDescription",
     visibility: "all",
+  },
+  {
+    id: "settings.mavenProject.title",
+    section: "general",
+    description: "settings.mavenProject.description",
+    visibility: "intranetDesktop",
   },
   {
     id: "settings.locale",

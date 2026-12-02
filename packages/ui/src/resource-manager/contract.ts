@@ -10,7 +10,7 @@ export type ResourceManagerTab = "cpu" | "memory" | "storage" | "network";
 export interface ResourceManagerAppProps {
   /** 缺省表示桥接不可用；查询不启动 Agent、不改变业务状态。 */
   getSnapshot?: () => Promise<ResourceUsageSnapshot>;
-  /** CPU/内存页启用，离开或卸载时停用并取消在途采样。 */
+  /** 可见且未暂停的 CPU/内存页启用，停用时取消在途采样。 */
   setSamplingActive?: (active: boolean) => void;
   storage?: StorageManagementBridge;
   network?: NetworkCaptureBridge;

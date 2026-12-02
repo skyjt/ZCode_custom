@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ResourceManagerAppProps, ResourceManagerTab } from "@/resource-manager/contract.js";
 import { type ResourceUsageCategory, type ResourceUsageSnapshot } from "@zcode/shared";
 import { TID_RESOURCE_MANAGER_TAB, testId } from "@zcode/shared/test-ids";
+import { Pause, Play } from "lucide-react";
+import { Button } from "@/components/ui/button.js";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
 import { useZCodeIntl } from "@/i18n/index.js";
 import { StorageSection } from "./storage/StorageSection.js";
@@ -24,6 +26,13 @@ const TAB_LABEL_IDS: Record<ResourceManagerTab, string> = {
   storage: "resourceManager.storage",
   network: "resourceManager.network",
 };
+
+function subscribeVisibility(onChange: () => void) {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}
+
+const isWindowVisible = () => !document.hidden;
 
 const DEFAULT_REFRESH_INTERVAL_MS = 1_000;
 const CATEGORY_LABEL_IDS: Record<ResourceUsageCategory, string> = {
@@ -48,7 +57,10 @@ export function ResourceManagerApp({
   const { intl } = useZCodeIntl();
   const [tab, setTab] = useState<ResourceManagerTab>(initialTab);
   // CPU / 内存共用一份进程快照；存储 tab 激活时停止轮询，避免和扫盘争抢 IO。
-  const pollingActive = tab === "cpu" || tab === "memory";
+  const isUsageTab = tab === "cpu" || tab === "memory";
+  const [paused, setPaused] = useState(false);
+  const visible = useSyncExternalStore(subscribeVisibility, isWindowVisible, () => true);
+  const pollingActive = isUsageTab && visible && !paused;
   const [snapshot, setSnapshot] = useState<ResourceUsageSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<ResourceUsageCategory, boolean>>({
@@ -95,7 +107,10 @@ export function ResourceManagerApp({
     };
   }, [getSnapshot, intl, pollingActive, refreshIntervalMs, setSamplingActive]);
 
-  const groups = useMemo(() => groupResourceUsage(snapshot?.processes ?? []), [snapshot]);
+  const groups = useMemo(
+    () => (isUsageTab ? groupResourceUsage(snapshot?.processes ?? [], tab) : []),
+    [isUsageTab, snapshot, tab],
+  );
   const toggleGroup = useCallback((category: ResourceUsageCategory) => {
     setExpanded((current) => ({ ...current, [category]: !current[category] }));
   }, []);
@@ -105,21 +120,33 @@ export function ResourceManagerApp({
       className="flex h-dvh min-h-0 flex-col bg-background text-foreground"
       data-testid="resource-manager"
     >
-      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border bg-header px-4">
-        <div className="min-w-0">
-          <h1 className="truncate text-ui-base font-medium">
-            {intl.formatMessage({ id: "resourceManager.title" })}
-          </h1>
-          {pollingActive ? (
-            <div className="text-ui-xs text-foreground-subtle">
-              {snapshot
-                ? intl.formatMessage(
-                    { id: "resourceManager.processCount" },
-                    { count: snapshot.processes.length },
-                  )
-                : intl.formatMessage({ id: "resourceManager.loading" })}
-            </div>
-          ) : null}
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-header px-4 py-1.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-ui-base font-medium">
+              {intl.formatMessage({ id: "resourceManager.title" })}
+            </h1>
+            {isUsageTab ? (
+              <div className="text-ui-xs text-foreground-subtle">
+                {snapshot
+                  ? intl.formatMessage(
+                      { id: "resourceManager.processCount" },
+                      { count: snapshot.processes.length },
+                    )
+                  : paused
+                    ? "—"
+                    : intl.formatMessage({ id: "resourceManager.loading" })}
+              </div>
+            ) : null}
+          </div>
+          {isUsageTab && getSnapshot && (
+            <Button size="sm" variant="outline" onClick={() => setPaused((value) => !value)}>
+              {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+              {intl.formatMessage({
+                id: paused ? "resourceManager.resume" : "resourceManager.pause",
+              })}
+            </Button>
+          )}
         </div>
         <Tabs value={tab} onValueChange={(value) => setTab(value as ResourceManagerTab)}>
           <TabsList variant="line" className="h-8 gap-1 p-0">

@@ -15,22 +15,23 @@ export interface ResourceUsageGroupView {
   memoryBytes: number;
   /** 组内是否有指标尚未采到的进程 */
   hasUnsampled: boolean;
-  /** 按 CPU 降序、内存降序、pid 升序 */
+  /** 已采样的进程按当前页指标降序排列。 */
   processes: ResourceUsageProcess[];
 }
 
 export function groupResourceUsage(
   processes: readonly ResourceUsageProcess[],
+  metric: "cpu" | "memory" = "cpu",
 ): ResourceUsageGroupView[] {
   return RESOURCE_USAGE_CATEGORY_ORDER.map((category) => {
     const members = processes
       .filter((process) => process.category === category)
-      .sort(
-        (left, right) =>
-          right.cpuPercent - left.cpuPercent ||
-          right.memoryBytes - left.memoryBytes ||
-          left.pid - right.pid,
-      );
+      .sort((left, right) => {
+        if (left.sampled !== right.sampled) return left.sampled ? -1 : 1;
+        const cpu = right.cpuPercent - left.cpuPercent;
+        const memory = right.memoryBytes - left.memoryBytes;
+        return (metric === "memory" ? memory || cpu : cpu || memory) || left.pid - right.pid;
+      });
     return {
       category,
       processCount: members.length,

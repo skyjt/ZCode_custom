@@ -234,3 +234,7 @@ contracts/spec:   packages/shared protocol.ts / channels.ts / validation.ts / zc
 - 单测：`desktop/test/resourceManagerWindow.test.ts`（快照合并、Agent 兜底、linux CPU 归一化、系统 CPU 差分）、`services/test/processResourceSampler.test.ts`（三平台解析、CPU 差分、树归属）、`ui/test/resourceUsageView.test.ts`（分组聚合/格式化）、CLI `mcp-telemetry.test.ts`（`listProcesses`）。
 - E2E：`desktop/test/e2e/resource-manager/storage/resource-manager-storage.test.ts`——存储 tab 扫描 / 下钻 / safe 与 confirm 清理 / 日志保留当天（SM-01~05）。
 - E2E：`desktop/test/e2e/resource-manager/processes/resource-manager.test.ts`——菜单打开窗口、默认 CPU tab 四组分区可见、切内存 tab 换指标卡、`zcode-main` 与 `zcode-agent-*` 行出现、Agent 行在 Host 采样后 `memoryBytes > 0`。既有依赖进程监视器的 E2E helper 改读 `window.resourceManager.getSnapshot().processes`。
+
+### 按当前指标排查
+
+CPU 和内存页按当前指标从高到低列出每组的进程，同值按另一项指标、PID 打破平局，未采样的行列在组末。暂停键保留最后一帧，并通过现有启停接口停止 Main/Host 采样。窗口隐藏或离开指标页同样停用；返回可见指标页时立即采样，手动暂停的选择仅在当前窗口保持。用刻意反向的 CPU/内存数据与成包窗口验证顺序、暂停、恢复和切页。

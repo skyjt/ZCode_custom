@@ -4,6 +4,11 @@ import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  checkMavenProject,
+  checkMemoryView,
+  checkReportFilter,
+} from "./desktop-tools-acceptance.mjs";
 import { chromium } from "playwright-core";
 import { profileStartupMemory, sampleMemory } from "./memory-profile.mjs";
 import { startMemoryModelFixture, MEMORY_MODEL_REPLY } from "./memory-model-fixture.mjs";
@@ -99,6 +104,7 @@ async function checkThemeMigrationAndResourceWindow(page, context) {
       "rgb(255, 255, 255)",
     );
     await manager.screenshot({ path: join(output, "resource-manager-light.png") });
+    await checkMemoryView(manager, output);
   } finally {
     await manager.close();
   }
@@ -301,12 +307,18 @@ try {
     join(output, "self-test-ui.txt"),
     await page.getByTestId("system-self-test-results").innerText(),
   );
+  if (!process.argv.includes("--baseline")) await checkReportFilter(page, reports[0]);
   for (const theme of ["Light theme", "Dark theme"]) {
     await selectTheme(page, page.getByTestId("settings-page"), "App theme", theme);
     await page.waitForFunction(
       (dark) => document.documentElement.classList.contains("dark") === dark,
       theme === "Dark theme",
     );
+    if (!(await page.getByTestId("system-self-test-results").count())) {
+      await page.getByTestId("system-self-test-run").click();
+      await page.getByTestId("system-self-test-results").waitFor({ timeout: 150000 });
+    }
+    await page.getByTestId("system-self-test-run").scrollIntoViewIfNeeded();
     await page.screenshot({
       path: join(output, theme === "Dark theme" ? "self-test-dark.png" : "self-test-light.png"),
     });
@@ -593,6 +605,9 @@ try {
         ),
       );
       await checkThemeMigrationAndResourceWindow(page, context);
+      await page.getByTestId("task-settings-button").click();
+      await page.getByTestId("settings-section-nav-general").click();
+      await checkMavenProject(page, output);
     }
   }
 } catch (error) {

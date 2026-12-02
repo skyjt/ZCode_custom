@@ -1,6 +1,24 @@
 import { requestSecurityMessagesEnUS } from "@/request-security-edition/messages.js";
 /** English translations */
 const enUS: Record<string, string> = {
+  "resourceManager.pause": "Pause sampling",
+  "resourceManager.resume": "Resume sampling",
+  "settings.selfTest.attention": "Needs attention ({count})",
+  "settings.selfTest.allPassed": "All checks passed.",
+  "settings.mavenProject.title": "Maven project",
+  "settings.mavenProject.description":
+    "Inspect modules, dependencies and compiler properties declared in a local pom.xml.",
+  "settings.mavenProject.open": "Open pom.xml",
+  "settings.mavenProject.reading": "Reading project file…",
+  "settings.mavenProject.tooLarge": "The file exceeds 1 MiB. Choose a smaller POM.",
+  "settings.mavenProject.invalid":
+    "Choose a UTF-8 Maven model 4.0.0 POM with an artifactId and without a DTD or entity declarations.",
+  "settings.mavenProject.readError": "Could not read the file. Choose it again.",
+  "settings.mavenProject.packaging": "Packaging",
+  "settings.mavenProject.modules": "Modules ({count})",
+  "settings.mavenProject.dependencies": "Direct dependencies ({count})",
+  "settings.mavenProject.undeclared": "Version not declared here",
+  "settings.mavenProject.limit": "Showing the first {count} items",
   "settings.selfTest.summary":
     "Passed {passed} · Failed {failed} · Attention {warnings} · Not tested {untested}",
   "settings.selfTest.title": "System self-test · Win7 edition",

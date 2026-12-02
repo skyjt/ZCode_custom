@@ -1,6 +1,23 @@
 import { requestSecurityMessagesZhCN } from "@/request-security-edition/messages.js";
 /** 中文翻译 */
 const zhCN: Record<string, string> = {
+  "resourceManager.pause": "暂停采样",
+  "resourceManager.resume": "继续采样",
+  "settings.selfTest.attention": "只看需关注项（{count}）",
+  "settings.selfTest.allPassed": "所有检查均已通过。",
+  "settings.mavenProject.title": "Maven 项目",
+  "settings.mavenProject.description": "离线查看 pom.xml 中声明的模块、依赖和编译属性。",
+  "settings.mavenProject.open": "打开 pom.xml",
+  "settings.mavenProject.reading": "正在读取项目文件…",
+  "settings.mavenProject.tooLarge": "文件超过 1 MiB，请选择较小的 POM 文件。",
+  "settings.mavenProject.invalid":
+    "请选择 UTF-8 编码的 Maven 4.0.0 模型 POM 文件。文件须包含 artifactId，且不含 DTD 或实体声明。",
+  "settings.mavenProject.readError": "无法读取文件，请重新选择。",
+  "settings.mavenProject.packaging": "打包方式",
+  "settings.mavenProject.modules": "模块（{count}）",
+  "settings.mavenProject.dependencies": "直接依赖（{count}）",
+  "settings.mavenProject.undeclared": "版本未声明",
+  "settings.mavenProject.limit": "仅显示前 {count} 项",
   "settings.selfTest.summary":
     "通过 {passed} · 失败 {failed} · 注意 {warnings} · 未测试 {untested}",
   "settings.selfTest.title": "系统能力自测 · Win7 特别版",

@@ -1566,6 +1566,7 @@ export function SettingsPage({
                   sections={settingsSections}
                   availability={{
                     desktop: Boolean(isDesktop),
+                    intranetDesktop: Boolean(isDesktop) && ZCODE_WIN7_EDITION,
                     standardDesktop: Boolean(isDesktop) && !ZCODE_WIN7_EDITION,
                     standardEdition: !ZCODE_WIN7_EDITION,
                     windowsHost: hostPlatform === "win32",

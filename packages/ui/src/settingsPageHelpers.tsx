@@ -1,3 +1,12 @@
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  Download,
+  ListFilter,
+} from "lucide-react";
+import { MavenProjectInspector } from "@/maven-project/index.js";
 import { ZCODE_WIN7_EDITION } from "@zcode/shared";
 /* oxlint-disable eslint(max-lines) -- settings helper 聚合应用常规、Agent 行为与自动归档设置。 */
 import type {
@@ -346,6 +355,7 @@ export function GeneralSectionContent({
   return (
     <div className="space-y-4">
       <SystemCompatibilityCheck />
+      {ZCODE_WIN7_EDITION && isDesktop && <MavenProjectInspector />}
       <SettingsGroupCard>
         <SettingsRow
           searchId="settings.locale"
@@ -1001,6 +1011,16 @@ export function AgentBehaviorSectionContent({
   );
 }
 
+const statusStyle = {
+  pass: { icon: <CircleCheck size={14} aria-hidden="true" />, color: "text-muted-foreground" },
+  warn: { icon: <CircleAlert size={14} aria-hidden="true" />, color: "text-warning-surface-foreground" },
+  fail: { icon: <CircleX size={14} aria-hidden="true" />, color: "text-destructive" },
+  "not-tested": {
+    icon: <CircleDashed size={14} aria-hidden="true" />,
+    color: "text-foreground-subtle",
+  },
+};
+
 function SystemCompatibilityCheck() {
   const platform = usePlatform();
   const { intl } = useZCodeIntl();
@@ -1008,6 +1028,7 @@ function SystemCompatibilityCheck() {
   const [report, setReport] = useState<SystemSelfTestReport | null>(null);
   const [error, setError] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [attentionOnly, setAttentionOnly] = useState(false);
   if (!platform.runSystemSelfTest) return null;
   const text = (key: string) => intl.formatMessage({ id: `settings.selfTest.${key}` });
   const run = async () => {
@@ -1016,6 +1037,7 @@ function SystemCompatibilityCheck() {
     setError(false);
     setSaved(false);
     setReport(null);
+    setAttentionOnly(false);
     try {
       setReport(await platform.runSystemSelfTest());
     } catch {
@@ -1039,6 +1061,8 @@ function SystemCompatibilityCheck() {
       setError(true);
     }
   };
+  const attention = report?.checks.filter((check) => check.status !== "pass") ?? [];
+  const visible = attentionOnly ? attention : (report?.checks ?? []);
   return (
     <SettingsGroupCard>
       <SettingsRow
@@ -1055,7 +1079,7 @@ function SystemCompatibilityCheck() {
           </Button>
         }
       />
-      <div className="px-4 pb-4 text-ui-sm" aria-live="polite" aria-busy={busy}>
+      <div className="px-4 text-ui-sm" aria-busy={busy}>
         {busy && (
           <p className="text-muted-foreground" role="status">
             {text("progress")}
@@ -1067,49 +1091,79 @@ function SystemCompatibilityCheck() {
           </p>
         )}
         {report && (
-          <div data-testid="system-self-test-results" className="space-y-3">
-            <p className="font-medium">
-              {intl.formatMessage(
-                { id: "settings.selfTest.summary" },
-                {
-                  passed: report.checks.filter((check) => check.status === "pass").length,
-                  failed: report.checks.filter((check) => check.status === "fail").length,
-                  warnings: report.checks.filter((check) => check.status === "warn").length,
-                  untested: report.checks.filter((check) => check.status === "not-tested").length,
-                },
-              )}
-            </p>
-            <p className="text-muted-foreground">
-              {report.system.release} · Electron {report.system.electron} · Node{" "}
-              {report.system.node}
-            </p>
+          <div
+            data-testid="system-self-test-results"
+            className="space-y-3 border-t border-border py-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium" role="status">
+                {intl.formatMessage(
+                  { id: "settings.selfTest.summary" },
+                  {
+                    passed: report.checks.filter((check) => check.status === "pass").length,
+                    failed: report.checks.filter((check) => check.status === "fail").length,
+                    warnings: report.checks.filter((check) => check.status === "warn").length,
+                    untested: report.checks.filter((check) => check.status === "not-tested").length,
+                  },
+                )}
+              </p>
+              <Button
+                size="sm"
+                data-testid="system-self-test-export"
+                variant="outline"
+                disabled={!platform.saveFile}
+                onClick={() => void save()}
+              >
+                <Download aria-hidden="true" />
+                {text("export")}
+              </Button>
+            </div>
+            {saved && (
+              <p role="status" className="text-muted-foreground">
+                {text("saved")}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-muted-foreground">
+                {report.system.release} · Electron {report.system.electron} · Node{" "}
+                {report.system.node}
+              </p>
+              <Button
+                size="sm"
+                variant={attentionOnly ? "secondary" : "outline"}
+                data-testid="system-self-test-attention"
+                aria-pressed={attentionOnly}
+                onClick={() => setAttentionOnly((previous) => !previous)}
+              >
+                <ListFilter aria-hidden="true" />
+                {intl.formatMessage(
+                  { id: "settings.selfTest.attention" },
+                  { count: attention.length },
+                )}
+              </Button>
+            </div>
+            {attentionOnly && !visible.length && <p role="status">{text("allPassed")}</p>}
             <ul className="divide-y divide-border">
-              {report.checks.map((check) => (
+              {visible.map((check) => (
                 <li key={check.id} data-self-test-status={check.status} className="py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{text(`check.${check.id}`)}</span>
                     <span
                       className={
-                        check.status === "fail" ? "text-destructive" : "text-muted-foreground"
+                        "inline-flex shrink-0 items-center gap-1 " + statusStyle[check.status].color
                       }
                     >
+                      {statusStyle[check.status].icon}
                       {text(check.status)}
                     </span>
                   </div>
-                  <p className="mt-1 break-words text-muted-foreground">{check.detail}</p>
+                  <p className="mt-1 [overflow-wrap:anywhere] text-muted-foreground">
+                    {check.detail}
+                  </p>
                 </li>
               ))}
             </ul>
             <p className="text-muted-foreground">{text("limits")}</p>
-            <Button
-              data-testid="system-self-test-export"
-              variant="outline"
-              disabled={!platform.saveFile}
-              onClick={() => void save()}
-            >
-              {text("export")}
-            </Button>
-            {saved && <span className="ml-3 text-muted-foreground">{text("saved")}</span>}
           </div>
         )}
       </div>
