@@ -18,6 +18,14 @@
 
 成包验收以同一虚构 Windows 用户执行取消、继续两个启动流程。覆盖空目标内的 SQLite 和系统凭据迁移、两边都有文件的目录以及保留选择后的重试。
 
+从 12 月 2 日发布包的 `app.asar` 取出迁移模块，在 `AppData/Roaming/aibuddy7se` 放一个空目录即可复现用户报告的报错。同一份数据经修复后保留了旧版 Preferences，并将它迁到新目录。另用含有两个不同 History 数据库的目录测试暂存失败和重试，前后四个数据库及偏好文件的 SHA-256 全部一致。
+
+构建提交为 `6036d9db50e52d1de43b29ea177fee3000e8f885`，目标为用户 fork 的 `codex/win7-experimental`。Windows Server 2022 工程 39/39 通过，零跳过。成包应用在防火墙已阻断出站的同一个测试用户下实际启动两次。第一次在系统确认框点取消，程序正常退出，空目标和两边的原件均保留。第二次点确定，保留两边同名文件，空的业务目录迁入旧 SQLite 和 Windows OS 加密凭据，随后进入工作区。实际注册表中文路径和不同命令的负例、Agent/WinPTY、权限、PE 及离线 Office/Python/SSH/SFTP/Git/技能等门禁均通过。打包约 11 分 42 秒，整个 job 21 分 1 秒。[Windows 验收](https://github.com/skyjt/ZCode_custom/actions/runs/47241906833/job/144734914271)
+
+已查看本次 19 张成包截图。原生对话框分别列出现有目录和旧版目录，长路径自然换行。取消按钮的默认状态由 Windows 原生控件断言验证。工作区、关于和帮助菜单显示预期的名称与图标。品牌扫描覆盖 28,573 个文本文件，旧标识仅出现在三份迁移模块。真实 Win7 SP1 x64、Office 2013 的 COM、内网模型/SSH 以及旧 NSIS 覆盖安装仍待现场验收，本轮没有进行同机内存优化对照。[截图和诊断](https://nightly.link/skyjt/ZCode_custom/actions/artifacts/15794386682.zip)
+
+安装器为 `aibuddy7se-3.18.0-win7-intranet-x64.exe`，291,437,396 字节。实际下载并核对安装器与诊断两个存档的摘要，安装器存档仅含这个 EXE。EXE 的 SHA-256 为 `3f8513c54269bef81c110db0ee588c536e008929c4a762c4b676cb10ab4e97df`。解开 NSIS 后核对了 x64 主程序、离线工具和应用入口，包内启动器和迁移源码与该提交一致。下载保留至北京时间 2026-12-18 09:37。[下载离线安装器](https://nightly.link/skyjt/ZCode_custom/actions/artifacts/15794451160.zip)
+
 ## 2026-12-02 白色工作区、离线 Maven 与桌面诊断
 
 本轮交付来自用户 fork 的 `codex/win7-experimental`，安装器构建提交为 `e4e378ffad4d6fa55af8d3934be81dc183e5b2d0`。Windows Server 2022 工程回归 36/36，覆盖真实注册表的中文路径匹配及不同命令保留。旧 SQLite、Windows 加密凭据、Agent、WinPTY、进程权限、PE 导入、离线 Office/Python/SSH/SFTP/Git、既有 JDK 8/Maven 和技能门禁均通过。构建 11 分 19 秒，包含前后对照的整个 job 25 分 51 秒。[Windows 验收](https://github.com/skyjt/ZCode_custom/actions/runs/46844922999/job/143334716279)
@@ -165,7 +173,7 @@ PE 和防火墙 GUI 门禁均通过。新增轻量宿主 stdio/中文参数/环�
 
 默认业务目录从 ~/.zcode-win7-home/.zcode 迁至 ~/.aibuddy7se-home/.aibuddy7se；Electron userData 从 APPDATA/ZCode Win7 Experimental 迁至 APPDATA/aibuddy7se。自定义 dataBaseDir 下的 .zcode 迁为 .aibuddy7se；用户共享配置 ~/.zcode 复制至 ~/.aibuddy7se。HOME、USERPROFILE、真实工作区路径、workspaceIdentity、用户文档/消息、API 地址和密钥明文不能做品牌替换。已有源目录保留，作为升级前副本。
 
-Bootstrap 是唯一迁移所有者，在导入 Main/Host 前执行。旧实例仍运行时拒绝迁移。每个目标目录使用同级临时副本和完成标记，验证后原子 rename 发布；已有未标记目标拒绝覆盖。重复启动跳过已完成目标；中途失败只清除本次临时副本，不删源/目标。SQLite 使用在线备份 API 取得一致快照，再事务迁移 schema/结构化内部标识；历史迁移 checksum 只接受当前源码生成的旧值，匹配后转换为新值，未知值立即失败。会话 ID、消息正文和 workspace identity 保持。
+Bootstrap 是唯一迁移所有者，在导入 Main/Host 前执行。旧实例仍运行时拒绝迁移。缺失或为空的目标使用同级临时副本和完成标记，验证后用 rename 发布。已有数据的普通目录需要用户明确选择使用，选择按路径配对独立记录。重复启动跳过已完成目标；中途失败只清除本次临时副本，不删源/目标。SQLite 使用在线备份 API 取得一致快照，再事务迁移 schema/结构化内部标识；历史迁移 checksum 只接受当前源码生成的旧值，匹配后转换为新值，未知值立即失败。会话 ID、消息正文和 workspace identity 保持。
 
 凭据不能直接移动：OS 密钥项由服务名和凭据文件绝对路径的 SHA-256 共同定位。迁移验证旧密文可解密，将同一随机密钥写到新服务/新路径，读取复核；已有不一致目标密钥拒绝覆盖。v1 使用旧解码器认证后转成 v2，禁止把解密失败当作明文、禁止日志记录凭据。旧识别字符串仅留在独立 migration 模块。
 
