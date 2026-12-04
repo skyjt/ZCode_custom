@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  writeFile,
+  rm,
+  readdir,
+  symlink,
+  rename,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -135,12 +144,25 @@ test("Chromium website databases retain their own schemas and values during user
     const appData = join(directory, "appdata");
     const source = join(appData, "ZCode Win7 Experimental");
     await mkdir(source, { recursive: true });
+    const destination = join(appData, "aibuddy7se");
+    await mkdir(destination);
+    await mkdir(join(source, "site-data"));
+    await writeFile(join(source, "lockfile"), "");
+    await writeFile(join(source, "site-data/lockfile"), "user content");
+    await writeFile(join(source, "site-data/credentials.json"), '{ "zcode-user-data": true }');
     const db = new DatabaseSync(join(source, "History"));
     db.exec(
       "CREATE TABLE zcode_website_data(value TEXT); INSERT INTO zcode_website_data VALUES('zcode://user-bookmark')",
     );
     db.close();
     await migrateWin7Data({ userHome: directory, appData, helpers });
+    assert.ok(!(await readdir(destination)).includes("lockfile"));
+    assert.equal(await readFile(join(source, "lockfile"), "utf8"), "");
+    assert.equal(await readFile(join(destination, "site-data/lockfile"), "utf8"), "user content");
+    assert.equal(
+      await readFile(join(destination, "site-data/credentials.json"), "utf8"),
+      '{ "zcode-user-data": true }',
+    );
     const copied = new DatabaseSync(join(appData, "aibuddy7se/History"));
     assert.equal(
       copied.prepare("SELECT value FROM zcode_website_data").get().value,
@@ -491,4 +513,101 @@ test("old data migrates atomically, preserves user text/identity, and refuses ex
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("empty migration targets import normally; occupied profiles require consent and survive retries", async (t) => {
+  const userHome = await mkdtemp(join(tmpdir(), "brand-existing-"));
+  t.after(() => rm(userHome, { recursive: true, force: true }));
+  const appData = join(userHome, "中文 Roaming");
+  const source = join(appData, "ZCode Win7 Experimental");
+  const destination = join(appData, "aibuddy7se");
+  const oldHome = join(userHome, ".zcode-win7-home");
+  const newHome = join(userHome, ".aibuddy7se-home");
+  const marker = ".aibuddy7se-migration.json";
+  for (const path of [source, destination, oldHome, newHome])
+    await mkdir(path, { recursive: true });
+  await writeFile(join(oldHome, "session.txt"), "旧会话");
+  await writeFile(join(source, "Preferences"), "old");
+  await writeFile(join(destination, "Preferences"), "existing");
+  const options = { userHome, appData, helpers };
+  const decisions = [];
+  const choose = (keep) => (pairs) => {
+    decisions.push(pairs);
+    return keep;
+  };
+  await assert.rejects(migrateWin7Data({ ...options, confirmKeepExisting: choose(false) }), {
+    name: "MigrationCancelledError",
+  });
+  assert.deepEqual(await readdir(newHome), []);
+  assert.deepEqual(await readdir(destination), ["Preferences"]);
+  const preserved = { source: join(userHome, "prior-profile"), version: 1 };
+  await writeFile(join(destination, marker), JSON.stringify(preserved));
+  await migrateWin7Data({ ...options, confirmKeepExisting: choose(true) });
+  assert.deepEqual(decisions, [[{ source, destination }], [{ source, destination }]]);
+  assert.equal(await readFile(join(newHome, "session.txt"), "utf8"), "旧会话");
+  assert.equal(await readFile(join(oldHome, "session.txt"), "utf8"), "旧会话");
+  assert.equal(await readFile(join(destination, "Preferences"), "utf8"), "existing");
+  assert.equal(await readFile(join(source, "Preferences"), "utf8"), "old");
+  assert.deepEqual(JSON.parse(await readFile(join(destination, marker), "utf8")), preserved);
+  await writeFile(join(newHome, "session.txt"), "new session");
+  await migrateWin7Data(options);
+  assert.equal(await readFile(join(newHome, "session.txt"), "utf8"), "new session");
+  // 复制上次确认的目录到不同的目标，不得把旧选择用于新的路径组合。
+  const other = join(userHome, "other");
+  await rename(appData, other);
+  await assert.rejects(migrateWin7Data({ ...options, appData: other }), /already exists/);
+});
+
+test("never writes through migration target links or accepts corrupt markers", async (t) => {
+  const userHome = await mkdtemp(join(tmpdir(), "brand-invalid-"));
+  t.after(() => rm(userHome, { recursive: true, force: true }));
+  const oldHome = join(userHome, ".zcode-win7-home");
+  const newHome = join(userHome, ".aibuddy7se-home");
+  const outside = join(userHome, "unrelated");
+  await Promise.all([oldHome, outside].map((path) => mkdir(path)));
+  await symlink(outside, newHome, "junction");
+  const options = {
+    userHome,
+    helpers,
+    confirmKeepExisting: () => assert.fail("unexpected prompt"),
+  };
+  await assert.rejects(migrateWin7Data(options), /不是普通目录/);
+  assert.deepEqual(await readdir(outside), []);
+  await rm(newHome);
+  await mkdir(newHome);
+  const marker = join(newHome, ".aibuddy7se-migration.json");
+  await writeFile(marker, "{");
+  await assert.rejects(migrateWin7Data(options));
+  assert.equal(await readFile(marker, "utf8"), "{");
+  await rm(marker);
+  // 普通文件占用目录路径时也不能让用户通过确认绕过。
+  await rm(newHome, { recursive: true });
+  await writeFile(newHome, "user file");
+  await assert.rejects(migrateWin7Data(options), /不是普通目录/);
+  assert.equal(await readFile(newHome, "utf8"), "user file");
+});
+
+test("a new file appearing in an empty target during confirmation survives publication", async (t) => {
+  const userHome = await mkdtemp(join(tmpdir(), "brand-race-"));
+  t.after(() => rm(userHome, { recursive: true, force: true }));
+  const oldHome = join(userHome, ".zcode-win7-home");
+  const newHome = join(userHome, ".aibuddy7se-home");
+  const newAgent = join(userHome, ".aibuddy7se");
+  for (const path of [oldHome, newHome, join(userHome, ".zcode"), newAgent]) await mkdir(path);
+  await writeFile(join(newAgent, "preferences.txt"), "existing");
+  await writeFile(join(oldHome, "session.txt"), "old");
+  await assert.rejects(
+    migrateWin7Data({
+      userHome,
+      helpers,
+      confirmKeepExisting: async () => {
+        await writeFile(join(newHome, "session.txt"), "concurrent");
+        return true;
+      },
+    }),
+  );
+  assert.equal(await readFile(join(newHome, "session.txt"), "utf8"), "concurrent");
+  assert.equal(await readFile(join(oldHome, "session.txt"), "utf8"), "old");
+  assert.deepEqual(await readdir(newAgent), ["preferences.txt"]);
+  assert.ok(!(await readdir(userHome)).some((name) => name.startsWith(".aibuddy7se-migrate-")));
 });

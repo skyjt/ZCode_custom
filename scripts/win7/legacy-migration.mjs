@@ -2,6 +2,7 @@
 import {
   access,
   copyFile,
+  lstat,
   cp,
   mkdir,
   mkdtemp,
@@ -9,6 +10,7 @@ import {
   readdir,
   readFile,
   rename,
+  rmdir,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -219,7 +221,8 @@ async function migrateCredentials(source, staged, destination, helpers, env) {
   console.info("[brand-migration] credential migration complete");
 }
 
-async function copyMigrated(source, stage, destination, options, chromium = false) {
+async function copyMigrated(source, stage, destination, options) {
+  const chromium = Boolean(options.chromiumRoot);
   await mkdir(stage, { recursive: true });
   const entries = await readdir(source, { withFileTypes: true });
   // 先复制来源 pin / secret，避免迁移时生成与旧密文无关的密钥。
@@ -239,12 +242,16 @@ async function copyMigrated(source, stage, destination, options, chromium = fals
       /^(Cache|Code Cache|GPUCache|Dawn.*Cache|Crashpad|Singleton.*)$/.test(entry.name)
     )
       continue;
+    // Windows 的单实例锁在旧配置根留下临时 lockfile，不能复制到新配置或跳过同名用户文件。
+    if (source === options.chromiumRoot && entry.name === "lockfile") continue;
     if (entry.isSymbolicLink())
       throw new Error("Migration refuses symbolic links; source data preserved");
-    let name = /^(\.zcode(?:[-.]|$)|@zcode$|zcode[-.])/.test(entry.name)
-      ? brand(entry.name)
-      : entry.name;
-    if (basename(source) === "sessions") name = options.workspaceHashes.get(name) ?? name;
+    let name =
+      !chromium && /^(\.zcode(?:[-.]|$)|@zcode$|zcode[-.])/.test(entry.name)
+        ? brand(entry.name)
+        : entry.name;
+    if (!chromium && basename(source) === "sessions")
+      name = options.workspaceHashes.get(name) ?? name;
     const from = join(source, entry.name),
       to = join(stage, name),
       final = join(destination, name);
@@ -259,18 +266,12 @@ async function copyMigrated(source, stage, destination, options, chromium = fals
         // 用户文件和回滚副本按字节复制；其中的 JSON/SQLite 也不能当产品配置改写。
         await cp(from, to, { recursive: true, verbatimSymlinks: true });
       } else
-        await copyMigrated(
-          from,
-          to,
-          final,
-          {
-            ...options,
-            productPlugin:
-              options.productPlugin ||
-              (/[/\\]plugins[/\\]/.test(from) && /^@?zcode(?:$|[-_.])/.test(entry.name)),
-          },
-          chromium,
-        );
+        await copyMigrated(from, to, final, {
+          ...options,
+          productPlugin:
+            options.productPlugin ||
+            (/[/\\]plugins[/\\]/.test(from) && /^@?zcode(?:$|[-_.])/.test(entry.name)),
+        });
       continue;
     }
     if (!entry.isFile()) throw new Error("Unsupported migration file type");
@@ -284,9 +285,10 @@ async function copyMigrated(source, stage, destination, options, chromium = fals
     }
     if (header.toString() === "SQLite format 3\0")
       await migrateDatabase(from, to, options.moves, options.helpers.migrations, chromium);
-    else if (entry.name === "credentials.json")
+    else if (!chromium && entry.name === "credentials.json")
       await migrateCredentials(from, to, final, options.helpers, options.env);
     else if (
+      !chromium &&
       options.productPlugin &&
       [
         ".js",
@@ -318,10 +320,69 @@ async function copyMigrated(source, stage, destination, options, chromium = fals
   }
 }
 
+const pathKey = (path) =>
+  process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+
+async function statIfPresent(path) {
+  try {
+    return await lstat(path, { bigint: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+// 只有同一对路径的明确选择才可复用；完成复制与选择使用现有数据是两种不同状态。
+function keepRecord({ source, destination }) {
+  return join(
+    destination,
+    ".aibuddy7se-keep-" + hash(JSON.stringify([pathKey(source), pathKey(destination)])),
+  );
+}
+
+async function inspectDestination(item) {
+  const { source, destination } = item;
+  const stat = await statIfPresent(destination);
+  if (!stat) return { action: "copy" };
+  if (!stat.isDirectory()) throw new Error(`迁移目标不是普通目录：${destination}`);
+  const completed = join(destination, marker);
+  const completion = await statIfPresent(completed);
+  if (completion) {
+    if (!completion.isFile()) throw new Error(`迁移完成标记不是普通文件：${completed}`);
+    const record = JSON.parse(await readFile(completed, "utf8"));
+    if (record?.version !== 1 || typeof record.source !== "string" || !record.source.trim())
+      throw new Error(`迁移完成标记无效：${completed}`);
+    if (pathKey(record.source) === pathKey(source)) return { action: "skip" };
+  }
+  const record = keepRecord(item);
+  const kept = await statIfPresent(record);
+  if (kept) {
+    if (!kept.isFile() || kept.size !== 0n) throw new Error(`现有目录的选择记录无效：${record}`);
+    return { action: "skip" };
+  }
+  return { action: (await readdir(destination)).length === 0 ? "copy" : "confirm", stat };
+}
+
+async function checkDestination({ destination, stat }) {
+  const current = await statIfPresent(destination);
+  if (
+    stat ? !current?.isDirectory() || current.dev !== stat.dev || current.ino !== stat.ino : current
+  )
+    throw new Error(`迁移期间目标目录已改变，请退出其他实例后重试：${destination}`);
+}
+
+export class MigrationCancelledError extends Error {
+  constructor() {
+    super("用户已取消迁移");
+    this.name = "MigrationCancelledError";
+  }
+}
+
 export async function migrateWin7Data({
   userHome,
   agentHome = userHome,
   appData,
+  confirmKeepExisting,
   helpers,
   env = process.env,
 }) {
@@ -354,8 +415,6 @@ export async function migrateWin7Data({
     [from, to],
   ]);
   // 自定义数据根可能就是 HOME；同一物理目标只发布一次，保留显式配置的路径写法。
-  const pathKey = (path) =>
-    process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
   const uniqueRoots = new Map();
   for (const item of plan) {
     const previous = uniqueRoots.get(pathKey(item[1]));
@@ -373,20 +432,27 @@ export async function migrateWin7Data({
   );
   await helpers.withFileLock(join(userHome, ".aibuddy7se-migration"), async () => {
     const pending = [];
+    const conflicts = [];
     for (const [source, destination, chromium] of uniqueRoots.values()) {
-      if (!(await exists(source))) continue;
-      if (await exists(destination)) {
-        const completed = join(destination, marker);
-        if (
-          (await exists(completed)) &&
-          JSON.parse(await readFile(completed, "utf8")).source === source
-        )
-          continue;
+      const sourceStat = await statIfPresent(source);
+      if (!sourceStat) continue;
+      if (!sourceStat.isDirectory()) throw new Error(`旧数据路径不是普通目录：${source}`);
+      const item = { source, destination, chromium };
+      const { action, stat } = await inspectDestination(item);
+      if (action === "copy") pending.push({ ...item, stat });
+      if (action === "confirm") conflicts.push({ ...item, stat });
+    }
+    if (conflicts.length) {
+      if (!confirmKeepExisting)
         throw new Error(
-          `Migration destination already exists; preserved without overwrite: ${destination}`,
+          `Migration destination already exists; preserved without overwrite: ${conflicts[0].destination}`,
         );
-      }
-      pending.push({ source, destination, chromium });
+      if (
+        (await confirmKeepExisting(
+          conflicts.map(({ source, destination }) => ({ source, destination })),
+        )) !== true
+      )
+        throw new MigrationCancelledError();
     }
     const stages = [];
     try {
@@ -394,19 +460,28 @@ export async function migrateWin7Data({
         await mkdir(dirname(item.destination), { recursive: true });
         const stage = await mkdtemp(join(dirname(item.destination), ".aibuddy7se-migrate-"));
         stages.push(stage);
-        await copyMigrated(
-          item.source,
-          stage,
-          item.destination,
-          { moves, helpers, env, workspaceHashes },
-          item.chromium,
+        await copyMigrated(item.source, stage, item.destination, {
+          moves,
+          helpers,
+          env,
+          workspaceHashes,
+          chromiumRoot: item.chromium ? item.source : undefined,
+        });
+        await writeFile(
+          join(stage, marker),
+          JSON.stringify({ version: 1, source: resolve(item.source) }),
         );
-        await writeFile(join(stage, marker), JSON.stringify({ version: 1, source: item.source }));
       }
       for (let index = 0; index < pending.length; index++) {
-        if (await exists(pending[index].destination))
-          throw new Error("Migration destination appeared concurrently");
-        await rename(stages[index], pending[index].destination);
+        const item = pending[index];
+        await checkDestination(item);
+        // Electron 可能预先创建空 userData。只有非递归 rmdir 成功才可发布，晚到的文件必须保留。
+        if (item.stat) await rmdir(item.destination);
+        await rename(stages[index], item.destination);
+      }
+      for (const item of conflicts) {
+        await checkDestination(item);
+        await writeFile(keepRecord(item), "", { flag: "wx", mode: 0o600 });
       }
     } finally {
       for (const stage of stages) await rm(stage, { recursive: true, force: true });
@@ -416,7 +491,9 @@ export async function migrateWin7Data({
 
 export async function withLegacyInstanceLock(app, appData, operation) {
   const old = join(appData, "ZCode Win7 Experimental");
-  if (!(await exists(old))) return operation();
+  const stat = await statIfPresent(old);
+  if (!stat) return operation();
+  if (!stat.isDirectory()) throw new Error(`旧数据路径不是普通目录：${old}`);
   const current = app.getPath("userData");
   app.setPath("userData", old);
   if (!app.requestSingleInstanceLock()) {

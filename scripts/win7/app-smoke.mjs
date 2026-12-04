@@ -9,6 +9,7 @@ import {
   checkMemoryView,
   checkReportFilter,
 } from "./desktop-tools-acceptance.mjs";
+import { clickMigrationPrompt, prepareConflictFixture } from "./migration-prompt-smoke.mjs";
 import { chromium } from "playwright-core";
 import { profileStartupMemory, sampleMemory } from "./memory-profile.mjs";
 import { startMemoryModelFixture, MEMORY_MODEL_REPLY } from "./memory-model-fixture.mjs";
@@ -47,6 +48,9 @@ execFileSync(
   ],
   { stdio: "ignore" },
 );
+const checkConflict = process.argv.includes("--baseline")
+  ? undefined
+  : await prepareConflictFixture(join(appDir, "aibuddy7se.exe"), env, output);
 const modelFixture = await startMemoryModelFixture();
 const child = spawn(
   join(appDir, "aibuddy7se.exe"),
@@ -115,7 +119,7 @@ async function checkThemeMigrationAndResourceWindow(page, context) {
   assert.equal(await page.evaluate(() => localStorage.getItem("aibuddy7se-theme")), "zai-light");
 }
 try {
-  const endpoint = await new Promise((done, fail) => {
+  const listening = new Promise((done, fail) => {
     const timer = setTimeout(() => fail(new Error("Packaged app startup timed out")), 60000);
     const capture = (data) => {
       log += data;
@@ -136,6 +140,10 @@ try {
       fail(new Error(`App exited during startup: ${code}`));
     });
   });
+  const [endpoint] = await Promise.all([
+    listening,
+    checkConflict && clickMigrationPrompt(child.pid, true),
+  ]);
   browser = await chromium.connectOverCDP(endpoint);
   const context = browser.contexts()[0];
   page = context.pages()[0] || (await context.waitForEvent("page", { timeout: 30000 }));
@@ -183,6 +191,7 @@ try {
     await readFile(join(fixtureHome, ".aibuddy7se-home/.aibuddy7se/v2/credentials.json"), "utf8"),
   );
   assert.match(migrated["fixture-key"], /^enc:v2:os:/);
+  if (checkConflict) await checkConflict();
   const reducedMotion = await page.evaluate(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
