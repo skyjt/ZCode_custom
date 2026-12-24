@@ -55,3 +55,20 @@ export function applyEarlyChromiumHardwareAccelerationBootstrap(
   }
   return enabled;
 }
+
+type DesktopChromiumSwitches = Pick<
+  Electron.CommandLine,
+  "getSwitchValue" | "hasSwitch" | "removeSwitch" | "appendSwitch"
+>;
+
+export function applyDesktopHeapGrowthDefault(commandLine: DesktopChromiumSwitches): void {
+  const flags = commandLine.getSwitchValue("js-flags");
+  // V8 同时接受连字符和下划线。显式指定 0 也表示调用方选择，不能用默认值覆盖。
+  if (/(?:^|\s)--?heap[-_]growing[-_]percent(?=$|[=\s])/.test(flags)) return;
+
+  // Chromium 对同名开关只取最后一个值。保留原参数，合并后仅写一次，
+  // 让普通启动也能减少长会话中渲染进程的堆增长余量。
+  const defaultFlag = "--heap-growing-percent=25";
+  if (commandLine.hasSwitch("js-flags")) commandLine.removeSwitch("js-flags");
+  commandLine.appendSwitch("js-flags", flags ? `${flags} ${defaultFlag}` : defaultFlag);
+}
