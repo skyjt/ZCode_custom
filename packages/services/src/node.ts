@@ -193,7 +193,10 @@ export type {
   AIbuddyAgentPluginUserOptionsResult,
   AIbuddyAgentReadPluginUserOptionsParams,
 } from "./aibuddy-agent/pluginHostQueriesClient.js";
-export { createAIbuddyTaskServiceAdapter } from "./aibuddy-agent/aibuddyTaskServiceAdapter.js";
+export {
+  createAIbuddyTaskServiceAdapter,
+  type AIbuddyTaskServiceAdapter,
+} from "./aibuddy-agent/aibuddyTaskServiceAdapter.js";
 export { createAIbuddySessionService } from "./aibuddy-session/aibuddySessionService.js";
 export {
   resolveDefaultAIbuddyAgentCommand,

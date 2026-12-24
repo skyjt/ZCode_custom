@@ -249,7 +249,8 @@ function resolveAIbuddyAgentCurrentLogFilePath(now = new Date()): string {
   return join(logDir, `aibuddy-${formatAIbuddyAgentLogDate(now)}.jsonl`);
 }
 
-interface AIbuddyTaskServiceAdapter extends IAIbuddyTaskService {
+// 向 Host 暴露释放钩子，跨包生成声明时需要能从公开入口引用此类型。
+export interface AIbuddyTaskServiceAdapter extends IAIbuddyTaskService {
   disposeAll(): void;
   disposeAllAndWait(): Promise<void>;
 }
