@@ -79,6 +79,8 @@ export type McpServerStatusFacts = ToolSearchMcpState & {
   needsAuth: string[];
   sources: Record<string, McpServerClass>;
   deniedTools?: string[];
+  /** 仅当前内置 stdio 目录，供 ToolSearch 展示与排序，不进入公告。 */
+  builtinPluginIds?: Map<string, string>;
 };
 
 export interface AgentRuntimeInternal

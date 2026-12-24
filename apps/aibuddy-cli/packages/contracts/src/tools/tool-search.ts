@@ -114,7 +114,12 @@ export interface ToolSearchCapability {
 export interface ToolSearchCandidate {
   readonly name: string;
   readonly aliases?: readonly string[];
-  readonly mcp?: { readonly serverName: string; readonly toolName: string };
+  readonly mcp?: {
+    readonly serverName: string;
+    readonly toolName: string;
+    /** 仅用于当前目录的用途展示和检索排序，不写入交付记录，不参与权限判定。 */
+    readonly pluginId?: string;
+  };
   readonly description?: string;
   readonly searchHint?: string;
   readonly deferred: boolean;

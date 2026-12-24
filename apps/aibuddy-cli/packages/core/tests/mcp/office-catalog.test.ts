@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
-import type { McpServerToolSnapshot } from "@aibuddy/contracts";
+import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE, type McpServerToolSnapshot } from "@aibuddy/contracts";
+import { AIBUDDY_PLUGIN_ID_ENV_KEY } from "@aibuddy/shared";
 import type { AgentRuntimeInternal } from "../../src/runtime/internal.js";
-import { createRuntime, mcpStatus, tool } from "../mcp-runtime-fixture.js";
+import { createRuntime, mcpStatus, stdioServer, tool } from "../mcp-runtime-fixture.js";
 
 it("advertises a deferred catalog to model and child but requires the live definition for execution", async () => {
   const offline = tool("local", "open");
@@ -69,6 +70,69 @@ it("never borrows stale offline tools after removal from the configuration", asy
     const child = await runtime.createChildMcpAccess();
     expect(child.snapshot?.tools).toEqual([]);
     expect(child.deps.mcpPort!.getToolSnapshot().local?.deferred?.tools).toEqual([]);
+  } finally {
+    runtime.beginShutdown();
+  }
+});
+
+it.each([
+  ["off", "builtin"],
+  ["local", "builtin"],
+  ["off", "plugin"],
+  ["local", "plugin"],
+] as const)("uses only the current office catalog in %s mode and %s source", async (mode, kind) => {
+  const serverName = "plugin:spreadsheets:spreadsheets";
+  const name = "mcp__plugin_spreadsheets_spreadsheets__open_document";
+  const waitForServer = vi.fn(async () => ({ timedOut: false }));
+  const definition = { ...tool(serverName, "open_document"), description: "Office fixture." };
+  const { runtime, requests } = createRuntime({
+    label: `office-discovery-${mode}-${kind}`,
+    toolSearchMode: mode,
+    servers: {
+      [serverName]: stdioServer({
+        source: { kind },
+        isolation: "workspace",
+        env: { [AIBUDDY_PLUGIN_ID_ENV_KEY]: `spreadsheets@${AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE}` },
+      }),
+    },
+    snapshot: {
+      [serverName]: {
+        status: mcpStatus("connected"),
+        deferred: { identity: "office", tools: [definition] },
+      },
+    },
+    mcpPort: { waitForServer },
+    respond: (_, index) => {
+      if (mode !== "local" || index !== 0) return;
+      return {
+        text: "",
+        finishReason: "tool-calls",
+        usage: {},
+        toolCalls: [{ id: "find", name: "LocalToolSearch", input: { query: "请打开明细表" } }],
+      };
+    },
+  });
+  try {
+    await runtime.executeTurn("汇总这些表格");
+    const first = requests[0]!.tools?.find((item) => item.name === name);
+    if (mode === "off") {
+      if (kind === "builtin") {
+        expect(first?.description).toContain("打开");
+        expect(first?.description).toContain("表格");
+      } else {
+        expect(first?.description).toBe("Office fixture.");
+      }
+      expect(first?.description).toContain("Office fixture.");
+      await runtime.executeTurn("再看一次");
+      expect(requests[1]!.tools?.find((item) => item.name === name)).toEqual(first);
+    } else {
+      expect(first).toBeUndefined();
+      expect(JSON.stringify(requests[1]!.messages).includes("Office fixture.")).toBe(
+        kind === "builtin",
+      );
+    }
+    expect(definition.description).toBe("Office fixture.");
+    expect(waitForServer).not.toHaveBeenCalled();
   } finally {
     runtime.beginShutdown();
   }

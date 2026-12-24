@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { officePurpose, searchIdentity } from "./chinese.js";
 import { compareMcpServerNames } from "./mcp-diagnostics.js";
 import { LOCAL_TOOL_SEARCH_DESCRIPTION, renderToolSearchAnnouncement } from "./description.js";
 import {
@@ -58,6 +59,7 @@ export function isDeferredTool(tool: ModelToolContract, metadata?: ToolMetadata)
 type McpStatusFacts = ToolSearchMcpState & {
   sources?: Readonly<Record<string, string>>;
   deniedTools?: readonly string[];
+  builtinPluginIds?: ReadonlyMap<string, string>;
 };
 
 interface ToolExposureInput {
@@ -88,7 +90,7 @@ function resolveToolSearchCatalog(
         aliases: entry?.aliases,
         description: tool.description,
         searchHint: metadata?.searchHint,
-        mcp: metadata?.mcpPresentation,
+        mcp: searchIdentity(metadata?.mcpPresentation, input.mcp?.builtinPluginIds),
         deferred:
           configuredDeferred &&
           !(requestedMode === "local" && preCompactDiscoveredTools.has(tool.name)),
@@ -176,7 +178,22 @@ export function buildToolExposure(input: ToolExposureInput) {
         return { ...contract, ...history.retained.get(tool.name)?.tool, deferLoading: true };
       // 常驻 MCP 定义在首次交付时冻结。修复前 schema 变化后发送 live 定义，已发送的工具字节随之改变。
       const frozen = native ? residentByName.get(tool.name) : undefined;
-      if (!frozen) return contract;
+      if (!frozen) {
+        // 默认直接展示时没有 ToolSearch 这一步。固定说明与本轮提问无关，避免破坏前缀缓存。
+        const purpose =
+          !native &&
+          mode === "off" &&
+          input.mcp?.builtinPluginIds &&
+          officePurpose(
+            searchIdentity(
+              input.registry?.get(tool.name)?.metadata.mcpPresentation,
+              input.mcp.builtinPluginIds,
+            ),
+          );
+        return purpose
+          ? { ...contract, description: [purpose, contract.description].filter(Boolean).join("\n") }
+          : contract;
+      }
       const {
         description: _description,
         inputSchema: _inputSchema,

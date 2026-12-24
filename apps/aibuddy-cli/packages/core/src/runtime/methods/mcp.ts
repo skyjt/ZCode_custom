@@ -169,6 +169,18 @@ function computeMcpServerStatusFacts(
     const status = snapshot[name]?.status;
     const serverClass = classifyServer(mcp ?? {}, name, status);
     facts.sources[name] = serverClass;
+    // 同名项目服务可以覆盖插件。只从当前有效的内置 stdio 配置读取插件归属。
+    const server = mcp?.servers?.[name];
+    if (
+      server?.type === "stdio" &&
+      server.source?.kind === "builtin" &&
+      server.isolation === "workspace" &&
+      server.enabled !== false &&
+      !server.auth
+    ) {
+      const id = server.env?.[AIBUDDY_PLUGIN_ID_ENV_KEY];
+      if (id) (facts.builtinPluginIds ??= new Map()).set(name, id);
+    }
     // 后台恢复仍是 pending；不能生成“下一条用户消息会重试”的失败承诺。
     if (serverClass === "pending") facts.pending.push(name);
     else if (serverClass === "needs_auth") facts.needsAuth.push(name);
@@ -490,6 +502,7 @@ export function createLiveToolSearchContext(
           new Set(view?.configuration.trustedOfficialCuaServerNames ?? []),
         ),
       });
+      const facts = computeMcpServerStatusFacts(view?.configuration, view?.servers ?? {});
       const catalog = [...selected]
         .filter(({ descriptor }) => resolveMcpToolVisibility(descriptor).includes("model"))
         .map(({ name, aliases, descriptor }) => ({
@@ -497,13 +510,16 @@ export function createLiveToolSearchContext(
           aliases,
           description: descriptor.description,
           searchHint: descriptor.searchHint,
-          mcp: { serverName: descriptor.serverName, toolName: descriptor.toolName },
+          mcp: {
+            serverName: descriptor.serverName,
+            toolName: descriptor.toolName,
+            pluginId: facts.builtinPluginIds?.get(descriptor.serverName),
+          },
           deferred:
             descriptor.alwaysLoad !== true &&
             !(context.mode === "local" && preCompactDiscoveredTools.has(name)),
         }))
         .sort((left, right) => left.name.localeCompare(right.name));
-      const facts = computeMcpServerStatusFacts(view?.configuration, view?.servers ?? {});
       return {
         catalog: state.automationCreateLimitReached ? [] : [...resident, ...catalog],
         pending: facts.pending,

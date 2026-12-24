@@ -1,5 +1,6 @@
 import { TOOL_SEARCH_DEFAULT_RESULTS, type ToolSearchCandidate } from "@aibuddy/contracts";
 import { toModelVisibleMcpNamePart } from "../../mcp/name.js";
+import { prepareChineseSearch } from "./chinese.js";
 
 function tokenize(tool: ToolSearchCandidate) {
   const name = tool.name;
@@ -67,12 +68,14 @@ export function searchTools(
     required.length > 0
       ? [...required, ...terms.filter((term) => !(term.startsWith("+") && term.length > 1))]
       : terms;
+  // JS 的英文单词边界无法匹配连续汉字。中文短语必须按原文查找。
   const patterns = new Map(
-    keywords.map((term) => [
-      term,
-      new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`),
-    ]),
+    keywords.map((term) => {
+      const literal = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return [term, new RegExp(/\p{Script=Han}/u.test(term) ? literal : `\\b${literal}\\b`)];
+    }),
   );
+  const relevance = prepareChineseSearch(keywords.join(" "));
   return deferred
     .map((tool) => {
       const name = tokenize(tool);
@@ -98,6 +101,7 @@ export function searchTools(
         if (hint && patterns.get(term)!.test(hint)) score += 4;
         if (patterns.get(term)!.test(description)) score += 2;
       }
+      if (relevance) score += relevance(tool, name.full, hint, description);
       return { name: tool.name, score };
     })
     .filter((tool) => tool.score > 0)
