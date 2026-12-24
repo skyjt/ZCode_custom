@@ -42,3 +42,12 @@ flowchart LR
   C --> D[按原规则记录全量或增量]
   D --> E[更新进程内指纹]
 ```
+
+## 运行与采样
+
+```sh
+xvfb-run -a node scripts/single-session-performance.mjs /path/to/opt/AIbuddy/aibuddy 10,50,100,200,300
+node --import tsx --test scripts/test/diffs-worker-budget.test.mjs
+```
+
+前后包依次运行。每个检查点重复三组操作，每组逐字插入中文，滚动 90 帧，再检查草稿内容。数据来自输入框的 beforeinput 事件到下一次 requestAnimationFrame 回调，反映页面处理延迟，未覆盖中文输入法组词和屏幕实际显示。滚动每帧移动 140 px，上下各 45 帧，统计帧间隔及超过 50 ms 的次数。末轮结束后另静置 30 秒记录 PSS，然后才用 CDP 回收并检查两次重复操作的保留量。最后跳回第一轮再返回末轮。所有数字使用相同的 32 行代码、两次 Read、分段回复与扩大的模拟上下文。实际推理、网络、GPU 和目标机差异需要另测。

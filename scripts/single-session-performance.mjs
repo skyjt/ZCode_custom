@@ -189,7 +189,7 @@ async function memory(pid) {
     if (!parents.has(parent)) parents.set(parent, []);
     parents.get(parent).push(Number(id));
   }
-  const totals = { total: 0, renderer: 0, main: 0, other: 0 };
+  const totals = { total: 0, renderer: 0, main: 0, cli: 0, host: 0, other: 0 };
   async function visit(id) {
     if (seen.has(id)) return;
     seen.add(id);
@@ -197,7 +197,17 @@ async function memory(pid) {
     try {
       const pss =
         Number((await readFile(dir + "smaps_rollup", "utf8")).match(/^Pss:\s+(\d+)/m)[1]) / 1024;
-      const role = id === pid ? "main" : renderers.includes(id) ? "renderer" : "other";
+      const name = (await readFile(dir + "comm", "utf8")).trim();
+      const role =
+        id === pid
+          ? "main"
+          : renderers.includes(id)
+            ? "renderer"
+            : name === "aibuddy-cli"
+              ? "cli"
+              : name.startsWith("aibuddy-host-")
+                ? "host"
+                : "other";
       totals[role] += pss;
       totals.total += pss;
       for (const child of parents.get(id) || []) await visit(child);
@@ -323,13 +333,12 @@ async function run() {
     if (n % 10 === 0)
       console.log("turn", n, new Date().toISOString(), round(durations.at(-1)), maxBody);
     if (!steps.includes(n)) continue;
-    for (let pass = 1; pass <= (n === steps.at(-1) ? 3 : 1); pass++) {
+    for (let pass = 1; pass <= 3; pass++) {
       await pause(600);
       const pss = await memory(app.process().pid);
       const js = await heap();
       const responsiveness = await interact(page, editor, n);
       await pause(350);
-      await cdp.send("HeapProfiler.collectGarbage");
       const { nodes } = await cdp.send("Memory.getDOMCounters");
       const workers = page.workers().filter((w) => w.url().includes("diffs.worker-")).length;
       console.log(
@@ -340,7 +349,6 @@ async function run() {
           turnMedian: percentile(durations, 0.5),
           ...pss,
           js,
-          retained: await heap(),
           nodes,
           workers,
           ...responsiveness,
@@ -348,6 +356,24 @@ async function run() {
       );
     }
     durations.length = 0;
+  }
+  // 回收检查放在自然运行和静置采样之后，避免改变下一阶段的基线。
+  await pause(30000);
+  console.log(
+    JSON.stringify({ phase: "idle", ...(await memory(app.process().pid)), js: await heap() }),
+  );
+  for (let pass = 1; pass <= 3; pass++) {
+    if (pass > 1) await interact(page, editor, steps.at(-1));
+    await pause(350);
+    await cdp.send("HeapProfiler.collectGarbage");
+    console.log(
+      JSON.stringify({
+        phase: "retained",
+        pass,
+        js: await heap(),
+        nodes: (await cdp.send("Memory.getDOMCounters")).nodes,
+      }),
+    );
   }
   // 采样后再跨越整个会话，避免把跳转的额外开销计入连续输入和滚动。
   const timeline = page.getByTestId("v4-timeline");
