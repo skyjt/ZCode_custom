@@ -9232,12 +9232,12 @@ const trTR: Record<string, string> = {
   "settings.computerUse.pluginDisabledHint":
     "Computer Use eklentisi etkin değil. Computer Use özelliğini kullanmak için Eklentiler bölümünden eklentiyi etkinleştirin.",
   "settings.computerUse.uos.intro":
-    "UOS 20’de iki deneysel mod da varsayılan olarak kapalıdır. Her ekran görüntüsü ve işlem için yerel X11 masaüstünde onay gerekir.",
+    "UOS 20 x64 yerel X11 masaüstleri içindir. Yerleşik Cua Driver gerektiğinde başlar ve kullanımdan sonra otomatik olarak kapanır.",
   "settings.computerUse.uos.vision.title": "Genel bilgisayar denetimi (çok modlu)",
   "settings.computerUse.uos.vision.scope":
-    "Model, ekran görüntülerini kullanarak işaretçiyi hareket ettirir, tıklar, sürükler, kaydırır, kısayolları kullanır ve metin girer. Model ayarlarında “{image}” seçeneğini etkinleştirin.",
+    "“{image}” girişini ve araç çağrılarını destekleyen onaylı bir intranet modeli seçin. İlk ekran görüntüsünde tüm göreve izin verin veya yalnızca o görüntüyü gönderin.",
   "settings.computerUse.uos.vision.privacy":
-    "Yalnızca intranette onaylanmış çok modlu bir model kullanın. Paylaşılan her ekran görüntüsü masaüstünün tamamını içerir, geçerli modele gönderilir ve sohbette kalabilir. Önce hassas bilgileri gizleyin.",
+    "Göreve izin verirseniz AIbuddy yeniden onay istemeden tüm masaüstünün görüntülerini geçerli modele gönderebilir ve fareyi, klavyeyi ve panoyu kullanabilir. Görev bittiğinde veya durdurulduğunda, bağlantı koptuğunda ya da bilgisayar denetimi 15 dakika kullanılmadığında izin sona erer. Görüntüler saklanabilir. Önce hassas bilgileri gizleyin.",
   "settings.computerUse.uos.vision.project":
     "Yalnızca “{project}” yerel projesi için geçerlidir. Değişiklikten sonra yeni oturum açın veya mevcut oturumu yeniden başlatın.",
   "settings.computerUse.uos.vision.trust": "Güven ve etkinleştir",
@@ -9245,7 +9245,7 @@ const trTR: Record<string, string> = {
     "Çakışan MCP ayarları korundu. MCP sunucuları bölümünde gözden geçirin.",
   "settings.computerUse.uos.title": "Yalnızca denetimler",
   "settings.computerUse.uos.scope":
-    "Desteklenen uygulamalarda denetim adlarını okuyun, düğmelere tıklayın veya boş tek satırlı alanları doldurun. Ekran görüntüsü alınmaz.",
+    "Desteklenen uygulamalarda denetim adlarını okumak, düğmelere tıklamak veya boş tek satırlı alanları doldurmak için her işlemi onaylayın. Ekran görüntüsü alınmaz.",
   "settings.computerUse.uos.setup":
     "/opt/AIbuddy için yerel projeye MCP sunucusu ekleyin, yapılandırmayı JSON modunda yapıştırıp kaydedin.",
   "settings.computerUse.uos.copy": "Denetim yapılandırmasını kopyala",
@@ -9253,7 +9253,7 @@ const trTR: Record<string, string> = {
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use henüz SSH, WSL, Docker veya diğer uzak ortamlarda desteklenmiyor. Yerel bir macOS veya Windows çalışma alanına geçin.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Linux’ta ayrı bir yerel MCP sunucusu yapılandırmak için Ayarlar → Computer Use bölümüne gidin.",
+    "UOS 20 x64 yerel X11 masaüstünde Ayarlar → Computer Use bölümünden genel bilgisayar denetimini etkinleştirin.",
   "settings.computerUse.unsupported.badge": "Bu ortamda kullanılamıyor",
   "settings.computerUse.unsupported.group": "Kullanılamayan yerleşik yetenekler",
   "scheduledPreview.keepAwakeEnabled": "Uyanık tutma etkin",

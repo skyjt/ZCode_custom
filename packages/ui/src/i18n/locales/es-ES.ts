@@ -9332,12 +9332,12 @@ const esES: Record<string, string> = {
   "settings.computerUse.pluginDisabledHint":
     "El plugin de Computer Use no está activado. Actívalo en Plugins para usar Computer Use.",
   "settings.computerUse.uos.intro":
-    "Los dos modos experimentales están desactivados de forma predeterminada en UOS 20. Cada captura y acción requiere confirmación en el escritorio X11 local.",
+    "Para escritorios X11 locales en UOS 20 x64. Cua Driver está integrado, se inicia cuando hace falta y se cierra tras su uso.",
   "settings.computerUse.uos.vision.title": "Control general del equipo (multimodal)",
   "settings.computerUse.uos.vision.scope":
-    "El modelo usa capturas para mover el puntero, hacer clic, arrastrar, desplazarse, usar atajos y escribir. Activa «{image}» en los ajustes del modelo.",
+    "Elige un modelo autorizado de la intranet compatible con entradas de tipo «{image}» y llamadas a herramientas. En la primera captura, autoriza la tarea o envía solo esa imagen.",
   "settings.computerUse.uos.vision.privacy":
-    "Usa solo un modelo multimodal autorizado de la intranet. Cada captura compartida muestra todo el escritorio, se envía al modelo actual y puede quedar en el chat. Oculta antes los datos sensibles.",
+    "Al autorizar la tarea, AIbuddy puede enviar capturas de todo el escritorio al modelo actual y usar el ratón, el teclado y el portapapeles sin volver a preguntar. El permiso caduca al finalizar o detener la tarea, al desconectarse o tras 15 minutos sin usar el control del equipo. Las capturas podrían conservarse. Oculta primero los datos sensibles.",
   "settings.computerUse.uos.vision.project":
     "Solo se aplica al proyecto local «{project}». Inicia o reinicia una sesión después de cada cambio.",
   "settings.computerUse.uos.vision.trust": "Confiar y activar",
@@ -9345,7 +9345,7 @@ const esES: Record<string, string> = {
     "Se conservaron los ajustes de MCP en conflicto. Revísalos en Servidores MCP.",
   "settings.computerUse.uos.title": "Solo controles",
   "settings.computerUse.uos.scope":
-    "Lee nombres de controles, pulsa botones o rellena campos vacíos de una sola línea en aplicaciones compatibles. No se realizan capturas.",
+    "Confirma cada acción para leer nombres de controles, pulsar botones o rellenar campos vacíos de una línea en aplicaciones compatibles. No se toman capturas.",
   "settings.computerUse.uos.setup":
     "Para /opt/AIbuddy, añade un servidor MCP al proyecto local, pega la configuración en modo JSON y guarda.",
   "settings.computerUse.uos.copy": "Copiar configuración de controles",
@@ -9353,7 +9353,7 @@ const esES: Record<string, string> = {
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use aún no es compatible con SSH, WSL, Docker ni otros entornos remotos. Cambia a un espacio de trabajo local de macOS o Windows.",
   "settings.computerUse.unsupported.linuxDescription":
-    "En Linux, ve a Configuración → Computer Use para configurar un servidor MCP local independiente.",
+    "En un escritorio X11 local de UOS 20 x64, activa el control general del equipo en Configuración → Computer Use.",
   "settings.computerUse.unsupported.badge": "No disponible aquí",
   "settings.computerUse.unsupported.group": "Funciones integradas no disponibles",
   "scheduledPreview.keepAwakeEnabled": "Mantener el equipo activo: activado",

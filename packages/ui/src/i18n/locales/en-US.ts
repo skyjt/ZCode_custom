@@ -9206,12 +9206,12 @@ const enUS: Record<string, string> = {
   "settings.computerUse.pluginDisabledHint":
     "The Computer Use plugin is not enabled. Enable it in Plugins to use Computer Use.",
   "settings.computerUse.uos.intro":
-    "These experimental modes are off by default on UOS 20. Each screenshot and action requires confirmation on the local X11 desktop.",
+    "For local X11 desktops on UOS 20 x64. The built-in Cua Driver starts on demand and exits after use.",
   "settings.computerUse.uos.vision.title": "General computer use (multimodal)",
   "settings.computerUse.uos.vision.scope":
-    "The model uses screenshots to move the pointer, click, drag, scroll, use shortcuts and type. Enable “{image}” in model settings.",
+    "Choose an approved intranet model that supports {image} input and tool calls. At the first screenshot, allow the whole task or send just that image.",
   "settings.computerUse.uos.vision.privacy":
-    "Use only an approved intranet multimodal model. Each shared screenshot shows the entire desktop and goes to the current model. It may remain in the chat. Hide sensitive information first.",
+    "Task approval lets AIbuddy send full desktop screenshots to the current model and use the mouse, keyboard and clipboard without further prompts. Access expires when the task ends, you stop it, the connection drops or computer use is idle for 15 minutes. Screenshots may be retained. Hide sensitive information first.",
   "settings.computerUse.uos.vision.project":
     "Applies only to the local project “{project}”. Start a new session or restart the current one after a change.",
   "settings.computerUse.uos.vision.trust": "Trust and enable",
@@ -9219,7 +9219,7 @@ const enUS: Record<string, string> = {
     "Existing MCP settings conflict with this setup and have been preserved. Review them in MCP Servers.",
   "settings.computerUse.uos.title": "Controls only",
   "settings.computerUse.uos.scope":
-    "Read control names, click buttons or fill empty single-line fields in supported apps. No screenshots are taken.",
+    "Confirm each action to read control names, click buttons or fill empty single-line fields in supported apps. No screenshots are taken.",
   "settings.computerUse.uos.setup":
     "For installs in /opt/AIbuddy, copy the configuration. Add a server under MCP Servers, choose a local project, paste in JSON mode and save.",
   "settings.computerUse.uos.copy": "Copy controls config",
@@ -9227,7 +9227,7 @@ const enUS: Record<string, string> = {
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use is not yet supported for SSH, WSL, Docker, or other remote environments. Switch to a local macOS or Windows workspace.",
   "settings.computerUse.unsupported.linuxDescription":
-    "On Linux, go to Settings → Computer Use to configure a separate local MCP server.",
+    "On a local UOS 20 x64 X11 desktop, enable general computer use in Settings → Computer Use.",
   "settings.computerUse.unsupported.badge": "Unavailable here",
   "settings.computerUse.unsupported.group": "Unavailable built-in capabilities",
   "scheduledPreview.keepAwakeEnabled": "Keep awake enabled",

@@ -9208,12 +9208,12 @@ const idID: Record<string, string> = {
   "settings.computerUse.pluginDisabledHint":
     "Plugin Computer Use belum aktif. Aktifkan di menu Plugin untuk menggunakan Computer Use.",
   "settings.computerUse.uos.intro":
-    "Kedua mode eksperimental ini nonaktif secara default di UOS 20. Setiap tangkapan layar dan tindakan perlu dikonfirmasi di desktop X11 lokal.",
+    "Untuk desktop X11 lokal di UOS 20 x64. Cua Driver bawaan berjalan saat diperlukan dan berhenti otomatis setelah digunakan.",
   "settings.computerUse.uos.vision.title": "Kontrol komputer umum (multimodal)",
   "settings.computerUse.uos.vision.scope":
-    "Model menggunakan tangkapan layar untuk menggerakkan penunjuk, mengeklik, menyeret, menggulir, memakai pintasan, dan mengetik. Aktifkan “{image}” di pengaturan model.",
+    "Pilih model intranet yang diizinkan dan mendukung input “{image}” serta pemanggilan alat. Saat tangkapan layar pertama, izinkan seluruh tugas atau kirim gambar itu saja.",
   "settings.computerUse.uos.vision.privacy":
-    "Gunakan hanya model multimodal intranet yang disetujui. Setiap tangkapan layar yang dibagikan menampilkan seluruh desktop, dikirim ke model saat ini, dan dapat tersimpan di obrolan. Sembunyikan informasi sensitif terlebih dahulu.",
+    "Izin tugas memungkinkan AIbuddy mengirim tangkapan layar seluruh desktop ke model saat ini dan menggunakan mouse, keyboard, serta papan klip tanpa meminta konfirmasi lagi. Izin berakhir saat tugas selesai atau dihentikan, koneksi terputus, atau kontrol komputer tidak digunakan selama 15 menit. Tangkapan layar mungkin disimpan. Sembunyikan data sensitif terlebih dahulu.",
   "settings.computerUse.uos.vision.project":
     "Hanya berlaku untuk proyek lokal “{project}”. Mulai sesi baru atau mulai ulang sesi setelah mengubah pengaturan.",
   "settings.computerUse.uos.vision.trust": "Percayai dan aktifkan",
@@ -9221,7 +9221,7 @@ const idID: Record<string, string> = {
     "Pengaturan MCP yang berbenturan tetap dipertahankan. Periksa di Server MCP.",
   "settings.computerUse.uos.title": "Hanya kontrol",
   "settings.computerUse.uos.scope":
-    "Baca nama kontrol, klik tombol, atau isi kolom kosong satu baris di aplikasi yang didukung. Mode ini tidak mengambil tangkapan layar.",
+    "Konfirmasi setiap tindakan untuk membaca nama kontrol, mengeklik tombol, atau mengisi kolom satu baris yang kosong di aplikasi yang didukung. Tidak ada tangkapan layar.",
   "settings.computerUse.uos.setup":
     "Untuk /opt/AIbuddy, tambahkan server MCP ke proyek lokal, tempel konfigurasi dalam mode JSON lalu simpan.",
   "settings.computerUse.uos.copy": "Salin konfigurasi kontrol",
@@ -9229,7 +9229,7 @@ const idID: Record<string, string> = {
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use belum mendukung SSH, WSL, Docker, atau lingkungan jarak jauh lainnya. Beralihlah ke workspace lokal di macOS atau Windows.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Di Linux, buka Pengaturan → Computer Use untuk mengatur server MCP lokal terpisah.",
+    "Di desktop X11 lokal UOS 20 x64, aktifkan kontrol komputer umum di Pengaturan → Computer Use.",
   "settings.computerUse.unsupported.badge": "Tidak tersedia di sini",
   "settings.computerUse.unsupported.group": "Fitur bawaan yang tidak tersedia",
   "scheduledPreview.keepAwakeEnabled": "Cegah mode tidur diaktifkan",

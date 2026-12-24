@@ -53,7 +53,14 @@ import { runAfterSuccessfulPluginEnabledChange } from "@/settings/pluginEnabledC
 import { createCuaPermissionOnboardingOperationId } from "@/lib/cuaPermissionOnboardingOperation.js";
 import { waitForAccessibilityNotStale } from "@/settings/cuaPermissionRestartVerify.js";
 import { requiredCuaPermissionsForFreshStatus } from "@/settings/cuaPermissionPreparation.js";
-import { Copy, ExternalLink, Monitor, PanelsTopLeft, ShieldAlert } from "lucide-react";
+import {
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  Monitor,
+  PanelsTopLeft,
+  ShieldAlert,
+} from "lucide-react";
 import { resolveComputerUseAvailability } from "@/settings/computerUseAvailability.js";
 
 interface ComputerUseSectionProps {
@@ -1097,12 +1104,25 @@ function UosComputerUseSettings({ workspacePath, workspaceIdentity }: ComputerUs
         </section>
       </SettingsGroupCard>
       <SettingsGroupCard>
-        <section className="space-y-2 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2 font-medium">
-              <PanelsTopLeft className="size-4 shrink-0" aria-hidden="true" />
-              {intl.formatMessage({ id: "settings.computerUse.uos.title" })}
-            </h3>
+        <details className="group/advanced p-4">
+          <summary
+            className="flex cursor-pointer list-none items-center gap-2 font-medium"
+            data-uos-controls="true"
+          >
+            <PanelsTopLeft className="size-4 shrink-0" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.computerUse.uos.title" })}
+            <ChevronRight
+              className="ml-auto size-4 shrink-0 transition-transform group-open/advanced:rotate-90"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="mt-3 space-y-2">
+            <p className="text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.computerUse.uos.scope" })}
+            </p>
+            <p className="text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.computerUse.uos.setup" })}
+            </p>
             <Button
               type="button"
               variant="outline"
@@ -1115,13 +1135,7 @@ function UosComputerUseSettings({ workspacePath, workspaceIdentity }: ComputerUs
               {intl.formatMessage({ id: "settings.computerUse.uos.copy" })}
             </Button>
           </div>
-          <p className="text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.computerUse.uos.scope" })}
-          </p>
-          <p className="text-foreground-subtle">
-            {intl.formatMessage({ id: "settings.computerUse.uos.setup" })}
-          </p>
-        </section>
+        </details>
       </SettingsGroupCard>
     </div>
   );

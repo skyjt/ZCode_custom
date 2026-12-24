@@ -8792,12 +8792,12 @@ const jaJP: Record<string, string> = {
   "settings.computerUse.pluginDisabledHint":
     "Computer Use プラグインが有効になっていません。Computer Use を使用するには、プラグインで有効にしてください。",
   "settings.computerUse.uos.intro":
-    "UOS 20 のローカル X11 デスクトップ用の試験機能です。どちらも初期状態ではオフで、画面の撮影や操作のたびに手元での確認が必要です。",
+    "UOS 20 x64 のローカル X11 デスクトップ向けです。内蔵の Cua Driver は必要なときだけ起動し、使用後に自動で終了します。",
   "settings.computerUse.uos.vision.title": "汎用コンピューター操作（マルチモーダル）",
   "settings.computerUse.uos.vision.scope":
-    "モデルは画面を見て、ポインターの移動、クリック、ドラッグ、スクロール、ショートカット操作、文字入力を行います。モデル設定で「{image}」を有効にしてください。",
+    "「{image}」入力とツール呼び出しに対応した承認済みの社内モデルを選びます。最初の撮影時にタスク全体を許可するか、その画像だけを送信できます。",
   "settings.computerUse.uos.vision.privacy":
-    "承認済みのイントラネット内のマルチモーダルモデルのみを使用してください。共有時にはデスクトップ全体の画像が現在のモデルに送られ、会話に残る場合があります。事前に機密情報を隠してください。",
+    "タスクを許可すると、AIbuddy は以降の確認なしでデスクトップ全体の画像を現在のモデルに送信し、マウス、キーボード、クリップボードを使用できます。タスクの終了・停止、接続の切断、またはコンピューター操作を 15 分間使わないと許可は失効します。画像が保存される場合があるため、機密情報は先に隠してください。",
   "settings.computerUse.uos.vision.project":
     "ローカルプロジェクト「{project}」にのみ適用されます。変更後にセッションを新規作成または再起動してください。",
   "settings.computerUse.uos.vision.trust": "信頼して有効にする",
@@ -8805,7 +8805,7 @@ const jaJP: Record<string, string> = {
     "競合する既存の MCP 設定を保持しました。「MCP サーバー」で確認してください。",
   "settings.computerUse.uos.title": "コントロールのみ",
   "settings.computerUse.uos.scope":
-    "対応アプリのコントロール名を読み取り、ボタンを押したり空の単一行入力欄に入力したりします。画面は撮影しません。",
+    "対応アプリのコントロール名の読み取り、ボタンのクリック、空の単一行欄への入力を操作ごとに確認します。画面は撮影しません。",
   "settings.computerUse.uos.setup":
     "/opt/AIbuddy にインストールされている場合、ローカルプロジェクトに MCP サーバーを追加し、JSON モードで設定を貼り付けて保存します。",
   "settings.computerUse.uos.copy": "コントロール設定をコピー",
@@ -8813,7 +8813,7 @@ const jaJP: Record<string, string> = {
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use は、SSH、WSL、Docker などのリモート環境ではまだサポートされていません。ローカルの macOS または Windows のワークスペースに切り替えてください。",
   "settings.computerUse.unsupported.linuxDescription":
-    "Linux では「設定 → Computer Use」で専用のローカル MCP サーバーを設定できます。",
+    "UOS 20 x64 のローカル X11 デスクトップでは「設定 → Computer Use」で汎用のコンピューター操作を有効にできます。",
   "settings.computerUse.unsupported.badge": "ここでは利用不可",
   "settings.computerUse.unsupported.group": "利用できない組み込み機能",
   "scheduledPreview.keepAwakeEnabled": "スリープ防止が有効",

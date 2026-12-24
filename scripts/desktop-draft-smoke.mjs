@@ -136,10 +136,18 @@ try {
   const vision = page.locator("[data-uos-vision-switch]");
   const controls = page.locator("button[data-copy-uos-mcp]");
   await vision.waitFor({ timeout: 12000 });
-  await controls.waitFor({ timeout: 4000 });
+  const legacy = page.locator("summary[data-uos-controls]");
+  await legacy.waitFor({ timeout: 4000 });
+  assert(await controls.isHidden(), "Manual setup should be collapsed by default");
+  assert((await page.locator("body").innerText()).includes("Cua Driver"));
   const warning = page.locator("#uos-vision-privacy");
   assert(await warning.isVisible());
-  assert((await warning.innerText()).trim().length > 0);
+  const privacy = (await warning.innerText()).trim();
+  assert(privacy.includes("15"));
+  if (locale === "zh-CN") {
+    assert(privacy.includes("允许本次任务"));
+    assert(privacy.includes("剪贴板"));
+  }
   assert.equal(await vision.getAttribute("aria-describedby"), "uos-vision-privacy");
   const state = (enabled) =>
     page
@@ -162,6 +170,7 @@ try {
   await vision.click();
   await trust.waitFor({ timeout: 30000 });
   assert((await trust.innerText()).includes("uos_vision"));
+  assert((await trust.innerText()).includes(privacy));
   assert.deepEqual(await readVision(), {
     type: "stdio",
     command: "/usr/bin/python3",
@@ -195,6 +204,9 @@ try {
   await vision.click();
   await page.locator("[data-uos-vision-conflict]").waitFor();
   assert.deepEqual(await readProject(), custom);
+  await legacy.focus();
+  await page.keyboard.press("Enter");
+  await controls.waitFor({ timeout: 4000 });
   await controls.click();
   let clipboard = "";
   for (let i = 0; i < 40; i++) {

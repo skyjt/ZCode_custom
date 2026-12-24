@@ -8682,12 +8682,12 @@ const zhCN: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "保存失败：{error}",
   "settings.computerUse.pluginDisabledHint": "电脑控制插件未启用。前往插件开启后即可使用电脑控制。",
   "settings.computerUse.uos.intro":
-    "适用于 UOS 20 本机 X11 桌面。两种实验功能默认关闭，每次截图和操作都需在本机确认。",
+    "适用于 UOS 20 x64 本机 X11 桌面。已内置 Cua Driver，按需启动，用完自动退出。",
   "settings.computerUse.uos.vision.title": "通用电脑操作（多模态）",
   "settings.computerUse.uos.vision.scope":
-    "模型根据截图移动鼠标、点击、拖动、滚动、使用快捷键和输入文字。请在模型设置中勾选「{image}」。",
+    "选择支持「{image}」和工具调用的内网模型。首次截图时可授权整个任务，也可只发送这一张图。",
   "settings.computerUse.uos.vision.privacy":
-    "仅使用获准的内网多模态模型。每次共享都会将整个桌面的截图发给当前模型，截图可能保留在会话中。请先隐藏敏感信息。",
+    "选择「允许本次任务」后，AIbuddy 可将整屏截图发给当前模型，使用鼠标、键盘和剪贴板，无需再次确认。任务结束、停止、连接中断或 15 分钟未使用电脑控制时，授权失效。截图可能留存，请先隐藏敏感信息。",
   "settings.computerUse.uos.vision.project":
     "仅对本地项目「{project}」生效。更改后请新建或重启会话。",
   "settings.computerUse.uos.vision.trust": "信任并启用",
@@ -8695,7 +8695,7 @@ const zhCN: Record<string, string> = {
     "当前项目已有冲突的 MCP 配置，已保留原设置。请在「MCP 服务器」中查看。",
   "settings.computerUse.uos.title": "仅操作控件",
   "settings.computerUse.uos.scope":
-    "读取受支持应用的控件名称、点击按钮或填写空白单行输入框。此模式不截图。",
+    "每次操作均需确认。可读取受支持应用的控件名称、点击按钮或填写空白单行输入框。此模式不截图。",
   "settings.computerUse.uos.setup":
     "复制配置后，前往「MCP 服务器」新增服务。选择本地项目，切换到 JSON，粘贴并保存。请先确认应用安装在 /opt/AIbuddy。",
   "settings.computerUse.uos.copy": "复制控件配置",
@@ -8703,7 +8703,7 @@ const zhCN: Record<string, string> = {
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use 暂不支持 SSH、WSL、Docker 或其他远端环境。请切换到本机 macOS 或 Windows 工作区。",
   "settings.computerUse.unsupported.linuxDescription":
-    "Linux 可使用独立的本地 MCP 服务。请前往「设置 → 电脑控制」选择配置。",
+    "在 UOS 20 x64 本机 X11 桌面上，前往「设置 → 电脑控制」开启通用电脑操作。",
   "settings.computerUse.unsupported.badge": "当前环境不可用",
   "settings.computerUse.unsupported.group": "不可用的内置能力",
   "scheduledPreview.keepAwakeEnabled": "已开启保持唤醒",
