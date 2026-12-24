@@ -370,6 +370,7 @@ export interface AgentRuntimeTurnMethods {
       operationId?: string;
       leadingReminderEntries?: readonly RuntimeMessageEntry[];
       postCompactReminderEntries?: readonly RuntimeMessageEntry[];
+      compactUserRequirements?: readonly string[];
       toolSearchDelivery?: ToolSearchDelivery;
     },
   ): Promise<void>;

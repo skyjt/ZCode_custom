@@ -34,6 +34,8 @@ export async function microcompactIfNeeded(
   if (this.config.compact?.enabled === false) return;
   throwIfTurnAborted(abortSignal);
 
+  // 关闭时曾为每个模型步构建整段历史、复制消息并估算 token，最后才返回 disabled。
+  if (this.config.compact?.microcompact?.enabled !== true) return;
   const autoConfig = resolveAutoCompactPolicyConfig(this, context.model);
   const microcompactConfig = resolveLocalMicrocompactConfig(autoConfig);
   const useMidConversationSystem = shouldUseMidConversationSystem(this.config, context.model);

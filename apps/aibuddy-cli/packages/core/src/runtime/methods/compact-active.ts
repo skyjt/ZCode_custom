@@ -1,4 +1,3 @@
-import type { ModelToolContract } from "@aibuddy/contracts";
 import { SEND_MESSAGE_TOOL_NAME } from "@aibuddy/contracts";
 import { buildToolSearchAnnouncement } from "../../tool/search/exposure.js";
 import { buildCompactTaskStatusEntries } from "../helpers/compact-task-status.js";
@@ -14,8 +13,6 @@ import {
 } from "../../tool/search/history.js";
 import { collectRuntimeAgentListing } from "../helpers/agent-listing.js";
 import {
-  CompactPhase,
-  CompactReason,
   CompactTrigger,
   CompactTimelineStatus,
   SessionEventType,
@@ -70,12 +67,15 @@ import {
 import type { CompactTimelineContext, RuntimeModelTextResult } from "../types.js";
 import type { Model } from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
-import type { CompactAttemptOutcome } from "./turn-loop-state.js";
 import {
   legacySyntheticRuntimeMetadata,
   systemReminderAttachmentEntry,
   type RuntimeMessageEntry,
 } from "../../agent/message-history.js";
+import {
+  collectCompactUserRequirements,
+  renderCompactUserRequirements,
+} from "../../agent/compact-user-requirements/contract.js";
 import { selectPersistedCompactTail } from "../helpers/compact-preservation.js";
 import {
   createCompactContextExceededFinishError,
@@ -103,36 +103,17 @@ import { discardPendingSessionStartContext, runCompactSessionStartHooks } from "
 
 const AUTO_COMPACT_MAX_ATTEMPTS = 3;
 
+type CompactActiveMethod = AgentRuntimeInternal["compactActiveConversation"];
+type CompactActiveOptions = NonNullable<Parameters<CompactActiveMethod>[3]>;
+type CompactActiveResult = ReturnType<CompactActiveMethod>;
+
 export async function compactActiveConversation(
   this: AgentRuntimeInternal,
   customInstructions: string | undefined,
   turnTraceContext: TraceContext,
   events: SessionEvent[],
-  options: {
-    abortSignal?: AbortSignal;
-    compactContextTelemetry?: {
-      inputTokens: number;
-      policyContextWindowTokens: number;
-      thresholdTokens?: number;
-      tokenSource: "estimate" | "provider_usage";
-    };
-    autoCompactThreshold?: number;
-    compactReason?: CompactReason;
-    initialPromptTooLongCause?: unknown;
-    phase?: CompactPhase;
-    sourceCommandId?: string;
-    trigger?: CompactTrigger;
-    model?: Model;
-    agentListingTools?: readonly { name: string }[];
-    activeEntries?: readonly RuntimeMessageEntry[];
-    getContinuationTools?: () => readonly ModelToolContract[];
-  } = {},
-): Promise<{
-  displayText: string;
-  entries: readonly RuntimeMessageEntry[];
-  outcome: Extract<CompactAttemptOutcome, "compacted" | "skipped">;
-  tokenCount: number;
-}> {
+  options: CompactActiveOptions = {},
+): CompactActiveResult {
   const trigger = options.trigger ?? CompactTrigger.Manual;
   const phase = options.phase ?? defaultCompactPhaseForTrigger(trigger);
   const compactTelemetry = this.agentTelemetry.compaction({
@@ -177,31 +158,8 @@ async function compactActiveConversationImpl(
   customInstructions: string | undefined,
   turnTraceContext: TraceContext,
   events: SessionEvent[],
-  options: {
-    abortSignal?: AbortSignal;
-    compactContextTelemetry?: {
-      inputTokens: number;
-      policyContextWindowTokens: number;
-      thresholdTokens?: number;
-      tokenSource: "estimate" | "provider_usage";
-    };
-    autoCompactThreshold?: number;
-    compactReason?: CompactReason;
-    initialPromptTooLongCause?: unknown;
-    phase?: CompactPhase;
-    sourceCommandId?: string;
-    trigger?: CompactTrigger;
-    model?: Model;
-    agentListingTools?: readonly { name: string }[];
-    activeEntries?: readonly RuntimeMessageEntry[];
-    getContinuationTools?: () => readonly ModelToolContract[];
-  } = {},
-): Promise<{
-  displayText: string;
-  entries: readonly RuntimeMessageEntry[];
-  outcome: Extract<CompactAttemptOutcome, "compacted" | "skipped">;
-  tokenCount: number;
-}> {
+  options: CompactActiveOptions = {},
+): CompactActiveResult {
   throwIfTurnAborted(options.abortSignal);
   const trigger = options.trigger ?? CompactTrigger.Manual;
   const phase = options.phase ?? defaultCompactPhaseForTrigger(trigger);
@@ -653,7 +611,11 @@ async function compactActiveConversationImpl(
       events.push(modelCompleteEvent);
 
       const summaryMessageId = createMessageId();
-      const summaryMessageContent = buildCompactSummaryMessage(persistedSummary, {
+      // 超窗重选会把更多轮移回原文段，必须从最终摘要段摘录，避免重复旧指令。
+      const compactUserRequirements = collectCompactUserRequirements(trigger, entriesForSummary);
+      const continuationSummary =
+        persistedSummary + renderCompactUserRequirements(compactUserRequirements);
+      const summaryMessageContent = buildCompactSummaryMessage(continuationSummary, {
         // 与 summary 之前的请求前公告用同一判定：保留段非空。
         preservedMessagesKept: preservedEntries.length > 0,
         suppressFollowup: true,
@@ -675,7 +637,11 @@ async function compactActiveConversationImpl(
       const postCompactAttachmentEntries = withCompactTime(postCompactReminderEntries);
       const summaryEntry = {
         message: { role: "user" as const, content: summaryMessageContent },
-        metadata: { ...legacySyntheticRuntimeMetadata(), compactBoundary: discovery },
+        metadata: {
+          ...legacySyntheticRuntimeMetadata(),
+          compactBoundary: discovery,
+          ...(compactUserRequirements ? { compactUserRequirements } : {}),
+        },
         ...(toolSearchDelivery ? { toolSearchDelivery } : {}),
         time: compactCreated,
       };
@@ -727,6 +693,7 @@ async function compactActiveConversationImpl(
           operationId: compactTimeline.operationId,
           leadingReminderEntries: leadingEntries,
           postCompactReminderEntries: postCompactAttachmentEntries,
+          compactUserRequirements,
           toolSearchDelivery,
         },
       );

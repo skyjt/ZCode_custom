@@ -588,6 +588,8 @@ export interface CompactionPart {
 }
 
 export interface CompactionPartMetadata {
+  /** 自动压缩摘要中已引用的短用户要求。冷恢复时核对正文和来源后才复用。 */
+  compactUserRequirements?: readonly string[];
   /** summary 之前的请求前公告；冷恢复放回 summary 之前，切片之后的保留段时跳过。 */
   compactLeadingMessageIds?: MessageId[];
 }

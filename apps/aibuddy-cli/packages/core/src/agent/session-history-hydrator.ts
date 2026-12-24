@@ -1,5 +1,6 @@
 import { genUiModelContextSchema, type GenUiModelContext } from "@aibuddy/shared/gen-ui";
 import { attachGenUiContext, normalizeGenUiInput } from "./message-history.js";
+import { restoredCompactRequirements } from "./compact-user-requirements/contract.js";
 import { ModelCallWrapperSchema, ToolSearchDeliverySchema } from "@aibuddy/contracts";
 import {
   hydrateToolSearchContent,
@@ -193,6 +194,7 @@ export async function hydrateMessageHistoryFromSession(input: {
             ...legacySyntheticRuntimeMetadata(),
             ...entries[0].metadata,
             compactBoundary,
+            ...restoredCompactRequirements(message.info, boundaryPart, entries[0]),
           },
         };
       }

@@ -299,6 +299,7 @@ export async function persistCompactSummary(
     operationId?: string;
     leadingReminderEntries?: readonly RuntimeMessageEntry[];
     postCompactReminderEntries?: readonly RuntimeMessageEntry[];
+    compactUserRequirements?: readonly string[];
     toolSearchDelivery?: ToolSearchDelivery;
   },
 ): Promise<void> {
@@ -364,8 +365,17 @@ export async function persistCompactSummary(
         tail_start_id: compactBoundary.lastSummarizedMessageId,
         compactBoundary,
         operationId: options?.operationId,
-        ...(leading.length > 0
-          ? { metadata: { compactLeadingMessageIds: leading.map((record) => record.info.id) } }
+        ...(leading.length > 0 || options?.compactUserRequirements
+          ? {
+              metadata: {
+                ...(leading.length > 0
+                  ? { compactLeadingMessageIds: leading.map((record) => record.info.id) }
+                  : {}),
+                ...(options?.compactUserRequirements
+                  ? { compactUserRequirements: options.compactUserRequirements }
+                  : {}),
+              },
+            }
           : {}),
       },
     ],

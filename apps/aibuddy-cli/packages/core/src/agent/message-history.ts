@@ -98,6 +98,8 @@ export const OUTPUT_TOKEN_CONTINUATION_SOURCE =
 
 export interface RuntimeMessageMetadata {
   compactBoundary?: { boundaryId: string; preCompactDiscoveredTools?: readonly string[] };
+  /** 自动压缩时冻结的历史摘录，只随当前分支的内部摘要复用。 */
+  compactUserRequirements?: readonly string[];
   toolSearchAnnouncement?: ToolSearchAnnouncement;
   /**
    * 公告 removedNames 中仍在 registry、只因本轮限制隐藏的名称；请求投影据此渲染中性删除文案。
