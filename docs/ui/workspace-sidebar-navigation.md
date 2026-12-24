@@ -20,8 +20,8 @@
 - 每个已展开 workspace 的普通任务首屏只显示 5 条；点击“显示更多”时只增加下一批 5 条，直到全部任务可见后隐藏入口，不提供“显示更少”。
 - 分页进度是 renderer-local 的临时状态，并按 `workspaceKey = workspaceIdentity?.trim() || workspacePath` 隔离；一个 workspace 加载更多不能改变另一个 workspace 的可见条数。
 - 单个 workspace 收起、项目区收起、全部收起、离开 workspace 视图或移除 workspace 时清除对应分页进度；再次展开从默认 5 条开始。仅切换 created/updated 排序不重置当前可见条数。
-- “Task list / 任务列表”总标题使用 `text-ui-base + font-medium + text-foreground-subtle`。
-- “已置顶”“项目”“任务”属于同一级侧栏分组标题，统一使用 `text-ui-base + font-medium + text-foreground-subtlest`；标题字号不因是否可折叠或可拖拽而变化。
+- “Task list / 任务列表”总标题使用 `text-ui-base + font-medium + text-foreground`。
+- “已置顶”“项目”“任务”属于同一级侧栏分组标题，统一使用 `text-ui-base + font-medium + text-foreground-subtle`；标题字号不因是否可折叠或可拖拽而变化。
 - 点击 workspace 行会作为 trigger 切换该 workspace 的 task list 展开 / 收起，并同步把它设为当前 active workspace。
 - “新建任务”按钮和快捷键都会先尝试回到 `activeWorkspacePath`，再进入草稿态。
 - 侧栏“新建任务”按钮右侧会显示当前平台的快捷键提示：macOS 为 `Cmd+N`，Windows / Linux 为 `Ctrl+N`。

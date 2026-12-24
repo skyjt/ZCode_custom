@@ -1,6 +1,6 @@
 # 侧栏“显示更多”文字
 
-2026-09-15：项目侧栏的分页入口与任务标题、空态“暂无任务”使用相同的 `text-ui-base` 字号，随界面字号设置缩放。默认文字颜色与空态一致，使用 `text-foreground-subtlest`；hover 和键盘 focus-visible 时使用 `text-foreground`，背景保持透明。
+2026-09-15：项目侧栏的分页入口与任务标题、空态“暂无任务”使用相同的 `text-ui-base` 字号，随界面字号设置缩放。默认文字颜色与空态一致，使用 `text-foreground-subtle`；hover 和键盘 focus-visible 时使用 `text-foreground`，背景保持透明。
 
 由现有 `ProjectTaskRows` 渲染入口，保留文字缩进和分页点击行为；普通列表每次增加 5 条，置顶列表沿用原展开/收起。只调整展示 token，不新增状态、IO、协议或迁移。桌面与手机 Web 共用此组件及主题 token，continuous/replayable 传输边界不变。
 

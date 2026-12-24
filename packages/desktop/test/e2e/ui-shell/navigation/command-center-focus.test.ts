@@ -70,7 +70,7 @@ describe("组合输入框焦点", () => {
           '[data-purpose-section-drag-trigger="projects"]',
         )!;
         const titleColorProbe = document.createElement("span");
-        titleColorProbe.className = "text-foreground-subtle";
+        titleColorProbe.className = "text-foreground";
         title.parentElement!.appendChild(titleColorProbe);
         const titleColor = getComputedStyle(titleColorProbe).color;
         titleColorProbe.remove();
@@ -90,7 +90,7 @@ describe("组合输入框焦点", () => {
           titleSizeDelta:
             parseFloat(getComputedStyle(title).fontSize) -
             parseFloat(getComputedStyle(section).fontSize),
-          titleHasSecondaryColor: getComputedStyle(title).color === titleColor,
+          titleHasPrimaryColor: getComputedStyle(title).color === titleColor,
           titleTopSpacing: getComputedStyle(
             title.closest<HTMLElement>('[data-testid="sidebar-task-list-region"]')!,
           ).paddingTop,
@@ -119,7 +119,7 @@ describe("组合输入框焦点", () => {
         titleUsesBase: true,
         sectionUsesBase: true,
         titleSizeDelta: 0,
-        titleHasSecondaryColor: true,
+        titleHasPrimaryColor: true,
         titleTopSpacing: "12px",
         titleBottomSpacing: "8px",
         listDividerWidth: "1px",

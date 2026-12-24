@@ -33,9 +33,20 @@ describe("桌面侧栏主导航", () => {
         const plugins = navigation.$('[data-testid="plugin-store-sidebar-open"]');
         await automation.waitForDisplayed();
         await plugins.waitForDisplayed();
-        expect(await navigation.$(`[data-testid="${TID_TASK_NEW_BUTTON}"]`).isDisplayed()).toBe(
-          true,
-        );
+        const create = navigation.$(`[data-testid="${TID_TASK_NEW_BUTTON}"]`);
+        await create.waitForDisplayed();
+        expect(await create.getTagName()).toBe("button");
+        expect(await create.getAttribute("type")).toBe("button");
+        expect(await create.isEnabled()).toBe(true);
+        expect(
+          await browser.execute((id) => {
+            const button = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+            button.focus();
+            return (
+              document.activeElement === button && button.scrollWidth <= button.clientWidth + 1
+            );
+          }, TID_TASK_NEW_BUTTON),
+        ).toBe(true);
         await automation.click();
         await browser.waitUntil(
           async () => (await automation.getAttribute("aria-pressed")) === "true",

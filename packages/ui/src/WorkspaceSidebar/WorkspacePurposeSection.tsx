@@ -91,28 +91,26 @@ export function WorkspacePurposeSection({
               type="button"
               aria-description={dragHandleLabel}
               data-purpose-section-drag-trigger={sortableId}
-              className="flex h-7 min-w-0 flex-1 touch-none items-center gap-1 px-2.5 text-left text-ui-base font-medium text-foreground-subtlest outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+              className="flex h-7 min-w-0 flex-1 touch-none items-center gap-1 px-2.5 text-left text-ui-base font-medium text-foreground-subtle outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               <span className="min-w-0 truncate">{title}</span>
               {open ? (
                 <ChevronDown
                   aria-hidden="true"
                   data-purpose-section-chevron="expanded"
-                  className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover/purpose-section:opacity-100 group-focus-within/purpose-section:opacity-100 [@media(hover:none)]:opacity-100"
+                  className="size-3.5 shrink-0"
                 />
               ) : (
                 <ChevronRight
                   aria-hidden="true"
                   data-purpose-section-chevron="collapsed"
-                  className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover/purpose-section:opacity-100 group-focus-within/purpose-section:opacity-100 [@media(hover:none)]:opacity-100"
+                  className="size-3.5 shrink-0"
                 />
               )}
             </button>
           </CollapsibleTrigger>
           {/* 标题操作缺少项目行的 4px 间距，会让倒数第二个按钮向右偏移。 */}
-          <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover/purpose-section:opacity-100 group-focus-within/purpose-section:opacity-100 has-[[data-state=open]]:opacity-100 [@media(hover:none)]:opacity-100">
-            {action}
-          </div>
+          <div className="flex shrink-0 items-center gap-1">{action}</div>
         </div>
         <CollapsibleContent>{children}</CollapsibleContent>
       </Collapsible>

@@ -59,7 +59,7 @@ export function HomeOnlyWorkspaceRows({
   };
   return (
     <section data-testid="home-only-workspaces" className="px-2">
-      <h3 className="px-2.5 py-1 text-ui-base font-medium text-foreground-subtlest">
+      <h3 className="px-2.5 py-1 text-ui-base font-medium text-foreground-subtle">
         {intl.formatMessage({ id: "webRemoteControl.homeOnlyWorkspaces" })}
       </h3>
       {workspaces?.map((workspace) => {
@@ -117,7 +117,7 @@ export function HomeOnlyWorkspaceRows({
         );
       })}
       {workspaces?.length === 0 ? (
-        <p className="px-2.5 py-2 text-ui-base text-foreground-subtlest">
+        <p className="px-2.5 py-2 text-ui-base text-foreground-subtle">
           {intl.formatMessage({ id: "webRemoteControl.noSwitchableWorkspaces" })}
         </p>
       ) : null}
