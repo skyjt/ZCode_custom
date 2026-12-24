@@ -8681,17 +8681,29 @@ const zhCN: Record<string, string> = {
     "需先开启电脑控制，才能在输入框显示该按钮。",
   "settings.computerUse.composerEntry.saveFailed": "保存失败：{error}",
   "settings.computerUse.pluginDisabledHint": "电脑控制插件未启用。前往插件开启后即可使用电脑控制。",
-  "settings.computerUse.uos.title": "UOS 20 窗口操作（实验功能）",
+  "settings.computerUse.uos.intro":
+    "适用于 UOS 20 本机 X11 桌面。两种实验功能默认关闭，每次截图和操作都需在本机确认。",
+  "settings.computerUse.uos.vision.title": "通用电脑操作（多模态）",
+  "settings.computerUse.uos.vision.scope":
+    "模型根据截图移动鼠标、点击、拖动、滚动、使用快捷键和输入文字。请在模型设置中勾选「{image}」。",
+  "settings.computerUse.uos.vision.privacy":
+    "仅使用获准的内网多模态模型。每次共享都会将整个桌面的截图发给当前模型，截图可能保留在会话中。请先隐藏敏感信息。",
+  "settings.computerUse.uos.vision.project":
+    "仅对本地项目「{project}」生效。更改后请新建或重启会话。",
+  "settings.computerUse.uos.vision.trust": "信任并启用",
+  "settings.computerUse.uos.vision.conflict":
+    "当前项目已有冲突的 MCP 配置，已保留原设置。请在「MCP 服务器」中查看。",
+  "settings.computerUse.uos.title": "仅操作控件",
   "settings.computerUse.uos.scope":
-    "适用于本机 X11 桌面。可读取受支持应用的控件名称、点击按钮，或在空白单行输入框中填写文字。每次操作都需要你在本机确认。",
+    "读取受支持应用的控件名称、点击按钮或填写空白单行输入框。此模式不截图。",
   "settings.computerUse.uos.setup":
     "复制配置后，前往「MCP 服务器」新增服务。选择本地项目，切换到 JSON，粘贴并保存。请先确认应用安装在 /opt/AIbuddy。",
-  "settings.computerUse.uos.copy": "复制 MCP 配置",
+  "settings.computerUse.uos.copy": "复制控件配置",
   "settings.computerUse.unsupported.title": "当前环境暂不支持电脑控制",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use 暂不支持 SSH、WSL、Docker 或其他远端环境。请切换到本机 macOS 或 Windows 工作区。",
   "settings.computerUse.unsupported.linuxDescription":
-    "Linux 版暂未内置桌面控制。内置浏览器和办公文件工具可独立使用。可选的本地工具请在 MCP 设置中管理。",
+    "Linux 可使用独立的本地 MCP 服务。请前往「设置 → 电脑控制」选择配置。",
   "settings.computerUse.unsupported.badge": "当前环境不可用",
   "settings.computerUse.unsupported.group": "不可用的内置能力",
   "scheduledPreview.keepAwakeEnabled": "已开启保持唤醒",

@@ -8881,17 +8881,29 @@ const hiIN: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "सहेजा नहीं जा सका: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use प्लगइन बंद है। Computer Use इस्तेमाल करने के लिए प्लगइन सेक्शन में इसे चालू करें।",
-  "settings.computerUse.uos.title": "UOS 20 विंडो नियंत्रण (प्रायोगिक)",
+  "settings.computerUse.uos.intro":
+    "UOS 20 पर दोनों प्रयोगात्मक मोड डिफ़ॉल्ट रूप से बंद हैं। हर स्क्रीनशॉट और कार्रवाई की पुष्टि स्थानीय X11 डेस्कटॉप पर करनी होगी।",
+  "settings.computerUse.uos.vision.title": "सामान्य कंप्यूटर नियंत्रण (मल्टीमॉडल)",
+  "settings.computerUse.uos.vision.scope":
+    "मॉडल स्क्रीनशॉट देखकर पॉइंटर चला सकता है, क्लिक, ड्रैग और स्क्रॉल कर सकता है, शॉर्टकट इस्तेमाल कर सकता है और टाइप कर सकता है। मॉडल सेटिंग में “{image}” चुनें।",
+  "settings.computerUse.uos.vision.privacy":
+    "सिर्फ़ इंट्रानेट के स्वीकृत मल्टीमॉडल मॉडल का इस्तेमाल करें। हर साझा स्क्रीनशॉट में पूरा डेस्कटॉप दिखता है और वह मौजूदा मॉडल को भेजा जाता है। वह चैट में रह सकता है। पहले संवेदनशील जानकारी छिपाएँ।",
+  "settings.computerUse.uos.vision.project":
+    "सिर्फ़ स्थानीय प्रोजेक्ट “{project}” के लिए। बदलाव के बाद नया सत्र शुरू करें या मौजूदा सत्र को फिर से शुरू करें।",
+  "settings.computerUse.uos.vision.trust": "भरोसा करें और चालू करें",
+  "settings.computerUse.uos.vision.conflict":
+    "मौजूदा MCP सेटिंग में टकराव है। वे सुरक्षित हैं। MCP सर्वर में उनकी जाँच करें।",
+  "settings.computerUse.uos.title": "केवल कंट्रोल",
   "settings.computerUse.uos.scope":
-    "केवल स्थानीय X11 पर। नियंत्रण के नाम पढ़ने, बटन दबाने और खाली एक-पंक्ति फ़ील्ड भरने के लिए हर बार मंज़ूरी देनी होगी।",
+    "समर्थित ऐप में कंट्रोल के नाम पढ़ें, बटन दबाएँ या एक पंक्ति वाले खाली फ़ील्ड भरें। स्क्रीनशॉट नहीं लिए जाते।",
   "settings.computerUse.uos.setup":
     "/opt/AIbuddy के लिए स्थानीय प्रोजेक्ट में MCP सर्वर जोड़ें, JSON मोड में कॉन्फ़िगरेशन चिपकाएँ और सेव करें।",
-  "settings.computerUse.uos.copy": "MCP कॉन्फ़िगरेशन कॉपी करें",
+  "settings.computerUse.uos.copy": "कंट्रोल कॉन्फ़िगरेशन कॉपी करें",
   "settings.computerUse.unsupported.title": "Computer Use यहाँ उपलब्ध नहीं है",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use अभी SSH, WSL, Docker या अन्य रिमोट एनवायरनमेंट में समर्थित नहीं है। लोकल macOS या Windows वर्कस्पेस पर स्विच करें।",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use अभी Linux डेस्कटॉप पर समर्थित नहीं है। लोकल macOS या Windows वर्कस्पेस पर स्विच करें।",
+    "Linux पर अलग स्थानीय MCP सर्वर सेट करने के लिए सेटिंग → Computer Use में जाएँ।",
   "settings.computerUse.unsupported.badge": "यहाँ उपलब्ध नहीं है",
   "settings.computerUse.unsupported.group": "अनुपलब्ध बिल्ट-इन सुविधाएँ",
   "scheduledPreview.keepAwakeEnabled": "डिवाइस को जगाए रखना चालू है",

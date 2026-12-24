@@ -9231,17 +9231,29 @@ const trTR: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Kaydedilemedi: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use eklentisi etkin değil. Computer Use özelliğini kullanmak için Eklentiler bölümünden eklentiyi etkinleştirin.",
-  "settings.computerUse.uos.title": "UOS 20 pencere denetimi (deneysel)",
+  "settings.computerUse.uos.intro":
+    "UOS 20’de iki deneysel mod da varsayılan olarak kapalıdır. Her ekran görüntüsü ve işlem için yerel X11 masaüstünde onay gerekir.",
+  "settings.computerUse.uos.vision.title": "Genel bilgisayar denetimi (çok modlu)",
+  "settings.computerUse.uos.vision.scope":
+    "Model, ekran görüntülerini kullanarak işaretçiyi hareket ettirir, tıklar, sürükler, kaydırır, kısayolları kullanır ve metin girer. Model ayarlarında “{image}” seçeneğini etkinleştirin.",
+  "settings.computerUse.uos.vision.privacy":
+    "Yalnızca intranette onaylanmış çok modlu bir model kullanın. Paylaşılan her ekran görüntüsü masaüstünün tamamını içerir, geçerli modele gönderilir ve sohbette kalabilir. Önce hassas bilgileri gizleyin.",
+  "settings.computerUse.uos.vision.project":
+    "Yalnızca “{project}” yerel projesi için geçerlidir. Değişiklikten sonra yeni oturum açın veya mevcut oturumu yeniden başlatın.",
+  "settings.computerUse.uos.vision.trust": "Güven ve etkinleştir",
+  "settings.computerUse.uos.vision.conflict":
+    "Çakışan MCP ayarları korundu. MCP sunucuları bölümünde gözden geçirin.",
+  "settings.computerUse.uos.title": "Yalnızca denetimler",
   "settings.computerUse.uos.scope":
-    "Yalnızca yerel X11. Denetim adlarını okuma, düğmeye tıklama ve boş tek satırlı alanı doldurma için her defasında onay gerekir.",
+    "Desteklenen uygulamalarda denetim adlarını okuyun, düğmelere tıklayın veya boş tek satırlı alanları doldurun. Ekran görüntüsü alınmaz.",
   "settings.computerUse.uos.setup":
     "/opt/AIbuddy için yerel projeye MCP sunucusu ekleyin, yapılandırmayı JSON modunda yapıştırıp kaydedin.",
-  "settings.computerUse.uos.copy": "MCP yapılandırmasını kopyala",
+  "settings.computerUse.uos.copy": "Denetim yapılandırmasını kopyala",
   "settings.computerUse.unsupported.title": "Computer Use bu ortamda kullanılamıyor",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use henüz SSH, WSL, Docker veya diğer uzak ortamlarda desteklenmiyor. Yerel bir macOS veya Windows çalışma alanına geçin.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use henüz Linux masaüstü ortamlarında desteklenmiyor. Yerel bir macOS veya Windows çalışma alanına geçin.",
+    "Linux’ta ayrı bir yerel MCP sunucusu yapılandırmak için Ayarlar → Computer Use bölümüne gidin.",
   "settings.computerUse.unsupported.badge": "Bu ortamda kullanılamıyor",
   "settings.computerUse.unsupported.group": "Kullanılamayan yerleşik yetenekler",
   "scheduledPreview.keepAwakeEnabled": "Uyanık tutma etkin",

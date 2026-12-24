@@ -9331,17 +9331,29 @@ const esES: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "No se pudo guardar: {error}",
   "settings.computerUse.pluginDisabledHint":
     "El plugin de Computer Use no está activado. Actívalo en Plugins para usar Computer Use.",
-  "settings.computerUse.uos.title": "Acciones en UOS 20 (experimental)",
+  "settings.computerUse.uos.intro":
+    "Los dos modos experimentales están desactivados de forma predeterminada en UOS 20. Cada captura y acción requiere confirmación en el escritorio X11 local.",
+  "settings.computerUse.uos.vision.title": "Control general del equipo (multimodal)",
+  "settings.computerUse.uos.vision.scope":
+    "El modelo usa capturas para mover el puntero, hacer clic, arrastrar, desplazarse, usar atajos y escribir. Activa «{image}» en los ajustes del modelo.",
+  "settings.computerUse.uos.vision.privacy":
+    "Usa solo un modelo multimodal autorizado de la intranet. Cada captura compartida muestra todo el escritorio, se envía al modelo actual y puede quedar en el chat. Oculta antes los datos sensibles.",
+  "settings.computerUse.uos.vision.project":
+    "Solo se aplica al proyecto local «{project}». Inicia o reinicia una sesión después de cada cambio.",
+  "settings.computerUse.uos.vision.trust": "Confiar y activar",
+  "settings.computerUse.uos.vision.conflict":
+    "Se conservaron los ajustes de MCP en conflicto. Revísalos en Servidores MCP.",
+  "settings.computerUse.uos.title": "Solo controles",
   "settings.computerUse.uos.scope":
-    "Solo X11 local. Consulta controles, pulsa botones o rellena campos vacíos de una línea. Cada acción requiere aprobación local.",
+    "Lee nombres de controles, pulsa botones o rellena campos vacíos de una sola línea en aplicaciones compatibles. No se realizan capturas.",
   "settings.computerUse.uos.setup":
     "Para /opt/AIbuddy, añade un servidor MCP al proyecto local, pega la configuración en modo JSON y guarda.",
-  "settings.computerUse.uos.copy": "Copiar configuración MCP",
+  "settings.computerUse.uos.copy": "Copiar configuración de controles",
   "settings.computerUse.unsupported.title": "Computer Use no está disponible aquí",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use aún no es compatible con SSH, WSL, Docker ni otros entornos remotos. Cambia a un espacio de trabajo local de macOS o Windows.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use aún no es compatible con escritorios Linux. Cambia a un espacio de trabajo local de macOS o Windows.",
+    "En Linux, ve a Configuración → Computer Use para configurar un servidor MCP local independiente.",
   "settings.computerUse.unsupported.badge": "No disponible aquí",
   "settings.computerUse.unsupported.group": "Funciones integradas no disponibles",
   "scheduledPreview.keepAwakeEnabled": "Mantener el equipo activo: activado",

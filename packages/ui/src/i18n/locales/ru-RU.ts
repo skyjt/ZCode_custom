@@ -8747,17 +8747,29 @@ const ruRU: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Не удалось сохранить: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Плагин Computer Use не включён. Включите его в разделе «Плагины», чтобы пользоваться Computer Use.",
-  "settings.computerUse.uos.title": "Управление окнами UOS 20 (экспериментально)",
+  "settings.computerUse.uos.intro":
+    "Оба экспериментальных режима по умолчанию выключены в UOS 20. Каждый снимок экрана и каждое действие нужно подтверждать на локальном рабочем столе X11.",
+  "settings.computerUse.uos.vision.title": "Управление компьютером (мультимодальное)",
+  "settings.computerUse.uos.vision.scope":
+    "По снимкам экрана модель перемещает указатель, нажимает кнопки, перетаскивает объекты, прокручивает страницу, использует сочетания клавиш и вводит текст. Включите «{image}» в настройках модели.",
+  "settings.computerUse.uos.vision.privacy":
+    "Используйте только одобренную мультимодальную модель внутренней сети. Снимок всего рабочего стола отправляется текущей модели и может сохраниться в чате. Сначала скройте конфиденциальные данные.",
+  "settings.computerUse.uos.vision.project":
+    "Только для локального проекта «{project}». После изменения начните новый сеанс или перезапустите текущий.",
+  "settings.computerUse.uos.vision.trust": "Доверять и включить",
+  "settings.computerUse.uos.vision.conflict":
+    "Конфликтующие настройки MCP сохранены без изменений. Проверьте их в разделе «MCP-серверы».",
+  "settings.computerUse.uos.title": "Только элементы управления",
   "settings.computerUse.uos.scope":
-    "Только локальная X11. Чтение названий элементов, нажатие кнопок и заполнение пустых однострочных полей требуют отдельного подтверждения.",
+    "В поддерживаемых приложениях можно читать названия элементов, нажимать кнопки и заполнять пустые однострочные поля. Снимки экрана не создаются.",
   "settings.computerUse.uos.setup":
     "Для /opt/AIbuddy добавьте сервер MCP в локальный проект, вставьте настройки в режиме JSON и сохраните.",
-  "settings.computerUse.uos.copy": "Копировать настройки MCP",
+  "settings.computerUse.uos.copy": "Скопировать настройки элементов управления",
   "settings.computerUse.unsupported.title": "Computer Use здесь недоступен",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use пока не поддерживается для SSH, WSL, Docker и других удалённых сред. Переключитесь на локальное рабочее пространство macOS или Windows.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use пока не поддерживается на десктопах Linux. Переключитесь на локальное рабочее пространство macOS или Windows.",
+    "В Linux откройте «Настройки → Computer Use» для настройки отдельного локального сервера MCP.",
   "settings.computerUse.unsupported.badge": "Здесь недоступно",
   "settings.computerUse.unsupported.group": "Недоступные встроенные возможности",
   "scheduledPreview.keepAwakeEnabled": "Запрет сна включён",

@@ -8577,17 +8577,29 @@ const koKR: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "저장하지 못했습니다: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use 플러그인이 사용 설정되어 있지 않습니다. Computer Use를 사용하려면 플러그인에서 사용 설정하세요.",
-  "settings.computerUse.uos.title": "UOS 20 창 제어 (실험 기능)",
+  "settings.computerUse.uos.intro":
+    "UOS 20의 로컬 X11 데스크톱을 위한 실험 기능입니다. 두 모드 모두 기본적으로 꺼져 있으며 스크린샷과 작업마다 로컬 확인이 필요합니다.",
+  "settings.computerUse.uos.vision.title": "범용 컴퓨터 제어(멀티모달)",
+  "settings.computerUse.uos.vision.scope":
+    "모델이 스크린샷을 보고 포인터 이동, 클릭, 드래그, 스크롤, 단축키 사용과 텍스트 입력을 수행합니다. 모델 설정에서 ‘{image}’를 선택하세요.",
+  "settings.computerUse.uos.vision.privacy":
+    "승인된 인트라넷 멀티모달 모델만 사용하세요. 공유할 때마다 전체 데스크톱 스크린샷이 현재 모델로 전송되며 대화에 남을 수 있습니다. 민감한 정보는 먼저 숨기세요.",
+  "settings.computerUse.uos.vision.project":
+    "로컬 프로젝트 ‘{project}’에만 적용됩니다. 변경 후 새 세션을 시작하거나 기존 세션을 다시 시작하세요.",
+  "settings.computerUse.uos.vision.trust": "신뢰하고 활성화",
+  "settings.computerUse.uos.vision.conflict":
+    "충돌하는 기존 MCP 설정을 유지했습니다. MCP 서버에서 확인하세요.",
+  "settings.computerUse.uos.title": "컨트롤만 사용",
   "settings.computerUse.uos.scope":
-    "로컬 X11에서 지원 앱의 컨트롤 이름 확인, 버튼 클릭 및 빈 한 줄 입력란 작성 시 매번 승인이 필요합니다.",
+    "지원되는 앱에서 컨트롤 이름을 읽고 버튼을 클릭하거나 비어 있는 한 줄 입력란을 채웁니다. 스크린샷은 찍지 않습니다.",
   "settings.computerUse.uos.setup":
     "/opt/AIbuddy 설치 시 로컬 프로젝트에 MCP 서버를 추가하고 JSON 모드에 설정을 붙여넣어 저장하세요.",
-  "settings.computerUse.uos.copy": "MCP 설정 복사",
+  "settings.computerUse.uos.copy": "컨트롤 구성 복사",
   "settings.computerUse.unsupported.title": "여기서는 Computer Use를 사용할 수 없습니다",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use는 아직 SSH, WSL, Docker 또는 기타 원격 환경을 지원하지 않습니다. 로컬 macOS 또는 Windows 워크스페이스로 전환하세요.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use는 아직 Linux 데스크톱을 지원하지 않습니다. 로컬 macOS 또는 Windows 워크스페이스로 전환하세요.",
+    "Linux에서는 설정 → Computer Use에서 별도의 로컬 MCP 서버를 구성할 수 있습니다.",
   "settings.computerUse.unsupported.badge": "여기서 사용할 수 없음",
   "settings.computerUse.unsupported.group": "사용할 수 없는 기본 제공 기능",
   "scheduledPreview.keepAwakeEnabled": "절전 방지 사용",

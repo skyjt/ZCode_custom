@@ -872,12 +872,25 @@ export default {
           {
             from: "resources/uos-desktop",
             to: "uos-desktop",
-            filter: ["server.py", "desktop_access.py"],
+            filter: [
+              "server.py",
+              "desktop_access.py",
+              "vision_tools.py",
+              "vision_access.py",
+              "x11_input.py",
+            ],
           },
           {
             from: resolve(workspaceRoot, "packages/ui/src/settings/uosDesktopMcp.json"),
             to: "uos-desktop/mcp.json",
           },
+          {
+            from: resolve(workspaceRoot, "packages/ui/src/settings/uosVisionMcp.json"),
+            to: "uos-desktop/vision.json",
+          },
+          ...(targetPlatform.key === "linux-x64"
+            ? [{ from: "bundled-tools/linux-x64/uos-gtk", to: "uos-desktop/gtk37" }]
+            : []),
         ]
       : []),
     ...(targetPlatform.os === "win32"

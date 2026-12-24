@@ -9207,17 +9207,29 @@ const idID: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Gagal menyimpan: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Plugin Computer Use belum aktif. Aktifkan di menu Plugin untuk menggunakan Computer Use.",
-  "settings.computerUse.uos.title": "Kontrol jendela UOS 20 (uji coba)",
+  "settings.computerUse.uos.intro":
+    "Kedua mode eksperimental ini nonaktif secara default di UOS 20. Setiap tangkapan layar dan tindakan perlu dikonfirmasi di desktop X11 lokal.",
+  "settings.computerUse.uos.vision.title": "Kontrol komputer umum (multimodal)",
+  "settings.computerUse.uos.vision.scope":
+    "Model menggunakan tangkapan layar untuk menggerakkan penunjuk, mengeklik, menyeret, menggulir, memakai pintasan, dan mengetik. Aktifkan “{image}” di pengaturan model.",
+  "settings.computerUse.uos.vision.privacy":
+    "Gunakan hanya model multimodal intranet yang disetujui. Setiap tangkapan layar yang dibagikan menampilkan seluruh desktop, dikirim ke model saat ini, dan dapat tersimpan di obrolan. Sembunyikan informasi sensitif terlebih dahulu.",
+  "settings.computerUse.uos.vision.project":
+    "Hanya berlaku untuk proyek lokal “{project}”. Mulai sesi baru atau mulai ulang sesi setelah mengubah pengaturan.",
+  "settings.computerUse.uos.vision.trust": "Percayai dan aktifkan",
+  "settings.computerUse.uos.vision.conflict":
+    "Pengaturan MCP yang berbenturan tetap dipertahankan. Periksa di Server MCP.",
+  "settings.computerUse.uos.title": "Hanya kontrol",
   "settings.computerUse.uos.scope":
-    "Khusus X11 lokal. Membaca nama kontrol, mengeklik tombol, dan mengisi kolom kosong satu baris memerlukan persetujuan setiap kali.",
+    "Baca nama kontrol, klik tombol, atau isi kolom kosong satu baris di aplikasi yang didukung. Mode ini tidak mengambil tangkapan layar.",
   "settings.computerUse.uos.setup":
     "Untuk /opt/AIbuddy, tambahkan server MCP ke proyek lokal, tempel konfigurasi dalam mode JSON lalu simpan.",
-  "settings.computerUse.uos.copy": "Salin konfigurasi MCP",
+  "settings.computerUse.uos.copy": "Salin konfigurasi kontrol",
   "settings.computerUse.unsupported.title": "Computer Use tidak tersedia di sini",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use belum mendukung SSH, WSL, Docker, atau lingkungan jarak jauh lainnya. Beralihlah ke workspace lokal di macOS atau Windows.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use belum tersedia di desktop Linux. Beralihlah ke workspace lokal di macOS atau Windows.",
+    "Di Linux, buka Pengaturan → Computer Use untuk mengatur server MCP lokal terpisah.",
   "settings.computerUse.unsupported.badge": "Tidak tersedia di sini",
   "settings.computerUse.unsupported.group": "Fitur bawaan yang tidak tersedia",
   "scheduledPreview.keepAwakeEnabled": "Cegah mode tidur diaktifkan",

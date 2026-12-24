@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "uos_vision": {
+      "type": "stdio",
+      "command": "/usr/bin/python3",
+      "args": ["-I", "-B", "-S", "/opt/AIbuddy/resources/uos-desktop/server.py", "--vision"],
+      "protocolVersion": "legacy",
+      "isolation": "session",
+      "alwaysLoad": false,
+      "timeoutMs": 55000
+    }
+  }
+}

@@ -6,10 +6,16 @@
 //
 // Helper 权限状态走 useCuaPermissionStatus：事件驱动（进入页面 / 窗口重获焦点 / 显式 refresh）
 // 各查一次，不再定时轮询；状态存在共享缓存里，与输入框常驻入口读同一份。
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import uosDesktopMcp from "@/settings/uosDesktopMcp.json" with { type: "json" };
+import uosVisionMcp from "@/settings/uosVisionMcp.json" with { type: "json" };
 import { useSettings } from "@/hooks/useSettingService.js";
-import type { CuaOsSupport, CuaPermissionKind, RemoteTarget } from "@aibuddy/shared";
+import type {
+  CuaOsSupport,
+  CuaPermissionKind,
+  NativeMcpServerRecord,
+  RemoteTarget,
+} from "@aibuddy/shared";
 import {
   DesktopCommandIds,
   isRemoteWorkspaceIdentity,
@@ -23,6 +29,9 @@ import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { Switch } from "@/components/ui/switch.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
+import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
+import { useMcpStore } from "@/store/mcpStore.js";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useServices } from "@/hooks/useServices.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import { useCuaPermissionStatus } from "@/hooks/useCuaPermissionStatus.js";
@@ -44,7 +53,7 @@ import { runAfterSuccessfulPluginEnabledChange } from "@/settings/pluginEnabledC
 import { createCuaPermissionOnboardingOperationId } from "@/lib/cuaPermissionOnboardingOperation.js";
 import { waitForAccessibilityNotStale } from "@/settings/cuaPermissionRestartVerify.js";
 import { requiredCuaPermissionsForFreshStatus } from "@/settings/cuaPermissionPreparation.js";
-import { ExternalLink } from "lucide-react";
+import { Copy, ExternalLink, Monitor, PanelsTopLeft, ShieldAlert } from "lucide-react";
 import { resolveComputerUseAvailability } from "@/settings/computerUseAvailability.js";
 
 interface ComputerUseSectionProps {
@@ -332,7 +341,8 @@ export function ComputerUseSection({
       const operationContextKey = pluginToggleContextKey;
       // 切换 aibuddy-cua 插件 = 同步其 MCP server + skill 一起启用/禁用。
       const completed = await runAfterSuccessfulPluginEnabledChange({
-        submit: () => setPluginEnabled(AIBUDDY_CUA_OFFICIAL_PLUGIN_ID, next, pluginManagementService),
+        submit: () =>
+          setPluginEnabled(AIBUDDY_CUA_OFFICIAL_PLUGIN_ID, next, pluginManagementService),
         isCurrent: () =>
           mountedRef.current &&
           pluginToggleGenerationRef.current === operationGeneration &&
@@ -681,33 +691,11 @@ export function ComputerUseSection({
     );
   };
 
-  // Linux 仅提供显式导入的 stdio 模板，不复用原生插件开关或 macOS 权限授权。
-  if (availability.kind === "local-linux") {
-    const copyTemplate = async () => {
-      try {
-        await navigator.clipboard.writeText(JSON.stringify(uosDesktopMcp, null, 2));
-        toast(intl.formatMessage({ id: "chat.message.copy.copied" }));
-      } catch {
-        toast(intl.formatMessage({ id: "chat.toolCall.fallback.copyFailed" }));
-      }
-    };
+  // 本机项目独立启用视觉工具，旧控件模式不会因升级而取得截图权限。
+  if (availability.kind === "local-linux")
     return (
-      <div className="space-y-3 rounded-xl border border-card-border bg-card p-4">
-        <h3 className="text-ui-base font-medium text-foreground">
-          {intl.formatMessage({ id: "settings.computerUse.uos.title" })}
-        </h3>
-        <p className="text-ui-base/relaxed text-foreground-subtle">
-          {intl.formatMessage({ id: "settings.computerUse.uos.scope" })}
-        </p>
-        <p className="text-ui-base/relaxed text-foreground">
-          {intl.formatMessage({ id: "settings.computerUse.uos.setup" })}
-        </p>
-        <Button type="button" size="lg" onClick={copyTemplate} data-copy-uos-mcp="true">
-          {intl.formatMessage({ id: "settings.computerUse.uos.copy" })}
-        </Button>
-      </div>
+      <UosComputerUseSettings workspacePath={workspacePath} workspaceIdentity={workspaceIdentity} />
     );
-  }
 
   if (!supportsComputerUseSettings) {
     return (
@@ -837,6 +825,304 @@ export function ComputerUseSection({
           ) : null}
         </>
       ) : null}
+    </div>
+  );
+}
+
+const visionName = "uos_vision";
+const visionConfig = uosVisionMcp.mcpServers[visionName];
+
+// 用户配置、其他来源或自定义字段都不归本开关管理。新增首个 .aibuddy 条目会遮蔽 .agents 的项目配置。
+function visionDeclaration(
+  servers: NativeMcpServerRecord[],
+  project: string,
+): NativeMcpServerRecord | "conflict" | undefined {
+  const matches = servers.filter((s) => s.name.trim().toLowerCase() === visionName);
+  if (!matches.length) {
+    return servers.some((s) => s.scope === "workspace" && s.location?.source !== "aibuddy")
+      ? "conflict"
+      : undefined;
+  }
+  const server = matches[0]!;
+  if (
+    matches.length !== 1 ||
+    server.name !== visionName ||
+    server.location?.source !== "aibuddy" ||
+    server.scope !== "workspace" ||
+    server.projectPath !== project ||
+    !server.config
+  )
+    return "conflict";
+  const { enabled, ...actual } = server.config;
+  if (enabled !== undefined && typeof enabled !== "boolean") return "conflict";
+  if (
+    Object.keys(actual).length !== Object.keys(visionConfig).length ||
+    !Object.entries(visionConfig).every(
+      ([key, value]) => JSON.stringify(actual[key]) === JSON.stringify(value),
+    )
+  )
+    return "conflict";
+  return server;
+}
+
+function UosVisionSwitch({
+  workspacePath,
+  workspaceIdentity,
+}: {
+  workspacePath: string;
+  workspaceIdentity?: string;
+}) {
+  const { intl } = useAIbuddyIntl();
+  const { mcpSyncService: service } = useBaseWorkspaceServices();
+  const confirmDialog = useConfirmDialog();
+  const pending = useRef<AbortController | null>(null);
+  const [state, setState] = useState<"on" | "off" | "conflict" | "error">("off");
+  const [busy, setBusy] = useState(true);
+
+  const sync = useCallback(
+    async (desired?: boolean) => {
+      if (pending.current) return;
+      const controller = new AbortController();
+      pending.current = controller;
+      const { signal } = controller;
+      const workspace = { workspacePath, workspaceIdentity };
+      setBusy(true);
+      const read = async (): Promise<ReturnType<typeof visionDeclaration>> => {
+        const { servers } = await service.loadMcpFromUserDirectory({ workspacePath });
+        return visionDeclaration(servers, workspacePath);
+      };
+      const inspect = async () => {
+        const result = await service.listWorkspaceMcpServerStatuses({
+          ...workspace,
+          mode: "status",
+        });
+        const review = result.statuses[visionName]?.workspaceTrust;
+        if (!review) throw new Error("workspace_mcp_trust_unavailable");
+        return review;
+      };
+      try {
+        let server = await read();
+        if (signal.aborted) return;
+        if (server === "conflict") return setState("conflict");
+        if (desired === undefined) {
+          // 未添加或已停用时不拉起 Agent。已启用的项目声明还需核实信任状态。
+          const active = server?.enabled && (await inspect()).trusted;
+          if (!signal.aborted) setState(active ? "on" : "off");
+          return;
+        }
+        if (!server) {
+          if (!desired) return setState("off");
+          // 首次审阅依赖 Host 返回的声明摘要，先登记为停用，取消、切换项目或审阅失败均不启用。
+          await service.saveMcpToUserDirectory({
+            action: "upsert",
+            source: "aibuddyagentmcp",
+            name: visionName,
+            projectPath: workspacePath,
+            config: { ...visionConfig, enabled: false },
+          });
+          if (signal.aborted) return;
+          server = await read();
+          if (signal.aborted) return;
+          if (!server || server === "conflict") return setState("conflict");
+        }
+        if (desired) {
+          const review = await inspect();
+          if (signal.aborted) return;
+          if (!review.trusted) {
+            const confirmed = await confirmDialog(
+              {
+                title: intl.formatMessage({ id: "settings.mcp.trust.title" }, { name: visionName }),
+                description: [
+                  intl.formatMessage({ id: "settings.computerUse.uos.vision.privacy" }),
+                  ...review.sourcePaths,
+                ].join("\n\n"),
+                codeBlock: { code: review.display, language: "json" },
+                scrollableDescription: true,
+                intent: "workspace-mcp-trust",
+                confirmLabel: intl.formatMessage({ id: "settings.computerUse.uos.vision.trust" }),
+              },
+              signal,
+            );
+            if (!confirmed || signal.aborted) return;
+            const current = await read();
+            if (signal.aborted) return;
+            if (!current || current === "conflict") return setState("conflict");
+            const result = await service.setWorkspaceMcpTrust?.({
+              ...workspace,
+              serverName: visionName,
+              declarationDigest: review.declarationDigest,
+              trusted: true,
+            });
+            if (!result?.accepted) throw new Error("workspace_mcp_trust_unavailable");
+            if (signal.aborted) return;
+          }
+        }
+
+        // 复用 MCP 设置页的开关与缓存，操作前校验当前绑定，不能让迟到请求修改另一个工作区。
+        const loaded = await useMcpStore
+          .getState()
+          .ensureLoadedForWorkspace(workspacePath, service, workspaceIdentity);
+        if (signal.aborted) return;
+        const store = useMcpStore.getState();
+        if (
+          !loaded ||
+          store.currentProjectPath !== workspacePath ||
+          store.currentDirectoryService !== service ||
+          store.currentAuthorityKey ||
+          store.currentWorkspaceIdentity !== (workspaceIdentity?.trim() || undefined)
+        ) {
+          throw new Error("workspace_mcp_target_changed");
+        }
+        const current = visionDeclaration(store.nativeServers, workspacePath);
+        if (!current || current === "conflict") return setState("conflict");
+        const row = store.servers.find(
+          (item) => item.name === visionName && item.projectPath === workspacePath,
+        );
+        if (!row) throw new Error("workspace_mcp_unavailable");
+        await store.toggleServer(row.id, desired);
+        if (signal.aborted) return;
+        const saved = await read();
+        if (signal.aborted) return;
+        if (saved === "conflict") return setState("conflict");
+        if (!saved || saved.enabled !== desired) throw new Error("workspace_mcp_save_failed");
+        setState(desired ? "on" : "off");
+      } catch {
+        if (!signal.aborted) setState("error");
+      } finally {
+        if (pending.current === controller) {
+          pending.current = null;
+          setBusy(false);
+        }
+      }
+    },
+    [workspacePath, workspaceIdentity, service, confirmDialog, intl],
+  );
+
+  useLayoutEffect(() => {
+    void sync();
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [sync]);
+
+  if (state === "conflict") {
+    return (
+      <p role="status" data-uos-vision-conflict className="text-ui-base text-foreground">
+        {intl.formatMessage({ id: "settings.computerUse.uos.vision.conflict" })}
+      </p>
+    );
+  }
+  if (state === "error") {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span role="alert">{intl.formatMessage({ id: "settings.mcp.trust.failed" })}</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={busy}
+          onClick={() => void sync()}
+        >
+          {intl.formatMessage({ id: "common.retry" })}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <Switch
+      data-uos-vision-switch
+      aria-label={intl.formatMessage({ id: "settings.computerUse.uos.vision.title" })}
+      aria-describedby="uos-vision-privacy"
+      checked={state === "on"}
+      disabled={busy}
+      onCheckedChange={(checked) => void sync(checked)}
+    />
+  );
+}
+
+function UosComputerUseSettings({ workspacePath, workspaceIdentity }: ComputerUseSectionProps) {
+  const { intl } = useAIbuddyIntl();
+  const copyControls = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(uosDesktopMcp, null, 2));
+      toast(intl.formatMessage({ id: "chat.message.copy.copied" }));
+    } catch {
+      toast(intl.formatMessage({ id: "chat.toolCall.fallback.copyFailed" }));
+    }
+  };
+  return (
+    <div className="space-y-3 text-ui-base/relaxed text-foreground">
+      <p>{intl.formatMessage({ id: "settings.computerUse.uos.intro" })}</p>
+      <SettingsGroupCard>
+        <section className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="flex items-center gap-2 font-medium">
+              <Monitor className="size-4 shrink-0" aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.computerUse.uos.vision.title" })}
+            </h3>
+            {workspacePath ? (
+              <UosVisionSwitch
+                key={workspaceIdentity?.trim() || workspacePath}
+                workspacePath={workspacePath}
+                workspaceIdentity={workspaceIdentity}
+              />
+            ) : (
+              <span className="text-foreground-subtle">
+                {intl.formatMessage({ id: "automations.form.project.localRequired" })}
+              </span>
+            )}
+          </div>
+          <p className="text-foreground-subtle">
+            {intl.formatMessage(
+              { id: "settings.computerUse.uos.vision.scope" },
+              { image: intl.formatMessage({ id: "settings.modelProvider.modality.image" }) },
+            )}
+          </p>
+          {workspacePath && (
+            <p className="break-all text-ui-base">
+              {intl.formatMessage(
+                { id: "settings.computerUse.uos.vision.project" },
+                { project: workspacePath },
+              )}
+            </p>
+          )}
+          <p
+            id="uos-vision-privacy"
+            className="flex items-start gap-2 rounded-lg bg-warning-surface px-3 py-2 text-warning-surface-foreground"
+          >
+            <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            {intl.formatMessage({ id: "settings.computerUse.uos.vision.privacy" })}
+          </p>
+        </section>
+      </SettingsGroupCard>
+      <SettingsGroupCard>
+        <section className="space-y-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="flex items-center gap-2 font-medium">
+              <PanelsTopLeft className="size-4 shrink-0" aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.computerUse.uos.title" })}
+            </h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={copyControls}
+              data-copy-uos-mcp="true"
+              className="h-auto min-h-8 max-w-full gap-1.5 py-1 whitespace-normal focus-visible:ring-2 focus-visible:ring-input-border-focused"
+            >
+              <Copy aria-hidden="true" />
+              {intl.formatMessage({ id: "settings.computerUse.uos.copy" })}
+            </Button>
+          </div>
+          <p className="text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.computerUse.uos.scope" })}
+          </p>
+          <p className="text-foreground-subtle">
+            {intl.formatMessage({ id: "settings.computerUse.uos.setup" })}
+          </p>
+        </section>
+      </SettingsGroupCard>
     </div>
   );
 }

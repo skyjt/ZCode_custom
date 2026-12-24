@@ -1,6 +1,6 @@
 // 用全新用户目录检查打包后的桌面新任务入口，不接入模型或读取真实项目。
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { _electron } from "playwright-core";
@@ -13,9 +13,20 @@ const screenshots = process.argv[4];
 let app;
 try {
   await mkdir(dir, { recursive: true });
+  const project = join(home, "Local Project");
+  const configPath = join(project, ".aibuddy", "config.json");
+  await mkdir(project);
   await writeFile(
     join(dir, "setting.json"),
-    JSON.stringify({ uiLocale: locale, uiLocalePreference: locale }),
+    JSON.stringify({
+      uiLocale: locale,
+      uiLocalePreference: locale,
+      recentProjects: [project],
+      lastWorkspaceSession: [
+        { kind: "local", workspacePath: project, workspacePurpose: "project" },
+      ],
+      lastActiveTabIndex: 0,
+    }),
   );
   app = await _electron.launch({
     executablePath,
@@ -85,6 +96,21 @@ try {
       true,
     );
   }
+  // 最近项目仅用于启动预热，草稿仍可能处于全局范围。先明确选择隔离的测试项目。
+  const projectButton = page.getByTestId("composer-workspace-trigger").first();
+  if (!(await projectButton.innerText()).includes("Local Project")) {
+    await projectButton.click();
+    await page
+      .getByTestId("composer-project-menu")
+      .locator('[data-project-name="Local Project"]')
+      .click();
+    await page
+      .getByTestId("composer-workspace-trigger")
+      .filter({ hasText: "Local Project" })
+      .first()
+      .waitFor();
+    await banner.waitFor();
+  }
   await input.click();
   await page.keyboard.insertText("保留这行草稿");
   for (let i = 0; i < 4; i++) {
@@ -107,21 +133,88 @@ try {
   await banner.getByRole("button").first().click();
   const nav = page.locator('[data-settings-section-nav="computerUse"]');
   await nav.click({ timeout: 12000 });
-  const copy = page.locator("button[data-copy-uos-mcp]");
-  await copy.waitFor({ timeout: 4000 });
+  const vision = page.locator("[data-uos-vision-switch]");
+  const controls = page.locator("button[data-copy-uos-mcp]");
+  await vision.waitFor({ timeout: 12000 });
+  await controls.waitFor({ timeout: 4000 });
+  const warning = page.locator("#uos-vision-privacy");
+  assert(await warning.isVisible());
+  assert((await warning.innerText()).trim().length > 0);
+  assert.equal(await vision.getAttribute("aria-describedby"), "uos-vision-privacy");
+  const state = (enabled) =>
+    page
+      .locator('[data-uos-vision-switch][aria-checked="' + enabled + '"]:enabled')
+      .waitFor({ timeout: 25000 });
+  await state(false);
+  assert((await page.locator("body").innerText()).includes(project), "Wrong project in settings");
+  assert(
+    await vision.evaluate(
+      (b) =>
+        b.getBoundingClientRect().right <= innerWidth &&
+        b.getBoundingClientRect().bottom <= innerHeight,
+    ),
+  );
   if (screenshots) await page.screenshot({ path: join(screenshots, "uos-" + locale + ".png") });
-  await copy.click();
-  // Renderer clipboard writes complete asynchronously on X11.
+  const script = "/opt/AIbuddy/resources/uos-desktop/server.py";
+  const readProject = async () => JSON.parse(await readFile(configPath, "utf8"));
+  const readVision = async () => (await readProject()).mcp.servers.uos_vision;
+  const trust = page.locator('[data-confirm-intent="workspace-mcp-trust"]');
+  await vision.click();
+  await trust.waitFor({ timeout: 30000 });
+  assert((await trust.innerText()).includes("uos_vision"));
+  assert.deepEqual(await readVision(), {
+    type: "stdio",
+    command: "/usr/bin/python3",
+    args: ["-I", "-B", "-S", script, "--vision"],
+    protocolVersion: "legacy",
+    isolation: "session",
+    alwaysLoad: false,
+    timeoutMs: 55000,
+    enabled: false,
+  });
+  await page.keyboard.press("Escape");
+  await state(false);
+  assert.equal((await readVision()).enabled, false);
+  await vision.click();
+  await trust.getByTestId("confirm-dialog-confirm").click({ timeout: 30000 });
+  await state(true);
+  assert.notEqual((await readVision()).enabled, false);
+  await vision.click();
+  await state(false);
+  assert.equal((await readVision()).enabled, false);
+  await vision.focus();
+  await page.keyboard.press("Space");
+  await state(true);
+  await vision.click();
+  await state(false);
+  console.log("PASS", locale, "project-only vision setup, cancel, trust, disable and re-enable");
+  // 仅修改独立临时项目，模拟用户从外部手动调整声明。
+  const custom = await readProject();
+  custom.mcp.servers.uos_vision.env = { TEST_CUSTOM_SETTING: "keep" };
+  await writeFile(configPath, JSON.stringify(custom));
+  await vision.click();
+  await page.locator("[data-uos-vision-conflict]").waitFor();
+  assert.deepEqual(await readProject(), custom);
+  await controls.click();
   let clipboard = "";
-  for (let attempt = 0; attempt < 40 && !clipboard; attempt++) {
-    await page.waitForTimeout(50);
+  for (let i = 0; i < 40; i++) {
     clipboard = await app.evaluate(({ clipboard }) => clipboard.readText());
+    if (clipboard.includes('"uos_desktop"')) break;
+    await page.waitForTimeout(50);
   }
-  assert(clipboard, "Clipboard empty after clicking Copy MCP configuration");
-  const config = JSON.parse(clipboard).mcpServers.uos_desktop;
-  assert.equal(config.command, "/usr/bin/python3");
-  assert.equal(config.args.at(-1), "/opt/AIbuddy/resources/uos-desktop/server.py");
-  console.log("PASS", locale, "MCP configuration copied");
+  assert(clipboard.includes('"uos_desktop"'), "Clipboard did not receive uos_desktop");
+  const { mcpServers } = JSON.parse(clipboard);
+  assert.deepEqual(Object.keys(mcpServers), ["uos_desktop"]);
+  assert.deepEqual(mcpServers.uos_desktop.args, ["-I", "-B", "-S", script]);
+  assert.equal(mcpServers.uos_desktop.command, "/usr/bin/python3");
+  console.log("PASS", locale, "custom configuration preserved and controls MCP copied");
+} catch (error) {
+  const page = app?.windows()[0];
+  if (page && screenshots)
+    await page
+      .screenshot({ path: join(screenshots, "uos-failed-" + locale + ".png") })
+      .catch(() => {});
+  throw error;
 } finally {
   await app?.close();
   await rm(home, { recursive: true, force: true });

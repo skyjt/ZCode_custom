@@ -8791,17 +8791,29 @@ const jaJP: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "保存に失敗しました: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use プラグインが有効になっていません。Computer Use を使用するには、プラグインで有効にしてください。",
-  "settings.computerUse.uos.title": "UOS 20 のウィンドウ操作（試験機能）",
+  "settings.computerUse.uos.intro":
+    "UOS 20 のローカル X11 デスクトップ用の試験機能です。どちらも初期状態ではオフで、画面の撮影や操作のたびに手元での確認が必要です。",
+  "settings.computerUse.uos.vision.title": "汎用コンピューター操作（マルチモーダル）",
+  "settings.computerUse.uos.vision.scope":
+    "モデルは画面を見て、ポインターの移動、クリック、ドラッグ、スクロール、ショートカット操作、文字入力を行います。モデル設定で「{image}」を有効にしてください。",
+  "settings.computerUse.uos.vision.privacy":
+    "承認済みのイントラネット内のマルチモーダルモデルのみを使用してください。共有時にはデスクトップ全体の画像が現在のモデルに送られ、会話に残る場合があります。事前に機密情報を隠してください。",
+  "settings.computerUse.uos.vision.project":
+    "ローカルプロジェクト「{project}」にのみ適用されます。変更後にセッションを新規作成または再起動してください。",
+  "settings.computerUse.uos.vision.trust": "信頼して有効にする",
+  "settings.computerUse.uos.vision.conflict":
+    "競合する既存の MCP 設定を保持しました。「MCP サーバー」で確認してください。",
+  "settings.computerUse.uos.title": "コントロールのみ",
   "settings.computerUse.uos.scope":
-    "ローカル X11 専用。対応アプリのボタン名の取得、クリック、空の単一行欄への入力には毎回承認が必要です。",
+    "対応アプリのコントロール名を読み取り、ボタンを押したり空の単一行入力欄に入力したりします。画面は撮影しません。",
   "settings.computerUse.uos.setup":
     "/opt/AIbuddy にインストールされている場合、ローカルプロジェクトに MCP サーバーを追加し、JSON モードで設定を貼り付けて保存します。",
-  "settings.computerUse.uos.copy": "MCP 設定をコピー",
+  "settings.computerUse.uos.copy": "コントロール設定をコピー",
   "settings.computerUse.unsupported.title": "ここでは Computer Use を利用できません",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use は、SSH、WSL、Docker などのリモート環境ではまだサポートされていません。ローカルの macOS または Windows のワークスペースに切り替えてください。",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use は Linux デスクトップではまだサポートされていません。ローカルの macOS または Windows のワークスペースに切り替えてください。",
+    "Linux では「設定 → Computer Use」で専用のローカル MCP サーバーを設定できます。",
   "settings.computerUse.unsupported.badge": "ここでは利用不可",
   "settings.computerUse.unsupported.group": "利用できない組み込み機能",
   "scheduledPreview.keepAwakeEnabled": "スリープ防止が有効",
