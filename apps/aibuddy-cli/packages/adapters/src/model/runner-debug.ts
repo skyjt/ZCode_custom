@@ -475,8 +475,12 @@ function writeModelIODebugRecord(
     // model-I/O 诊断直接持久化 AI SDK 的 request/response headers，
     // 闲时 Provider 的 JWT、Coding Plan Key 与 ticket 因此会写入按 session 命名的文件。
     // 在统一落盘边界复用网络遥测脱敏，保证 generate/stream 及后续调用方都不会漏掉。
-    const sanitizedRecord = sanitizeModelIODebugRecord(record);
     const development = isDev ?? false;
+    // 生产默认不保留 SDK 和成功请求体内的重复消息。先裁剪再脱敏，避免每次工具调用
+    // 都递归复制两份即将丢弃的长历史。全量、开发及错误诊断仍按原规则保留并脱敏。
+    const sanitizedRecord = sanitizeModelIODebugRecord(
+      modelIoFullRetentionEnabled ? record : prepareModelIORecordForWrite(record, development),
+    );
     const dir = debugDir ?? getModelIOBaseDir(isDev ?? false);
     mkdirSync(dir, { recursive: true });
     const sessionSegment =
@@ -500,14 +504,13 @@ function writeModelIODebugRecord(
     const existingBytes = fileExists ? readFileSize(filePath) : 0;
     const maxSessionBytes = development ? MAX_DEBUG_SESSION_BYTES : MAX_ROLLOUT_SESSION_BYTES;
     const resetForSizeLimit = existingBytes >= maxSessionBytes;
-    const preparedRecord = prepareModelIORecordForWrite(sanitizedRecord, development);
     const previousState =
       fileExists && !resetForSizeLimit ? modelIOCompactionStates.get(filePath) : undefined;
-    const compacted = compactModelIORecord(preparedRecord, previousState, {
+    const compacted = compactModelIORecord(sanitizedRecord, previousState, {
       maxBaselineMessages: development
         ? MAX_DEBUG_BASELINE_MESSAGES
         : MAX_ROLLOUT_BASELINE_MESSAGES,
-      preserveFullBodyMessages: Boolean(preparedRecord.error),
+      preserveFullBodyMessages: Boolean(sanitizedRecord.error),
     });
     const recordToWrite = resetForSizeLimit
       ? {
@@ -528,7 +531,7 @@ function writeModelIODebugRecord(
     } else {
       appendFileSync(filePath, line, "utf8");
     }
-    modelIOCompactionStates.set(filePath, buildModelIOCompactionState(preparedRecord));
+    modelIOCompactionStates.set(filePath, buildModelIOCompactionState(sanitizedRecord));
   } catch {
     // Model I/O debug logging must never affect the model request path.
   }

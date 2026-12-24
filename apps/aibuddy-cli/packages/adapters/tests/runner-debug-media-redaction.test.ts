@@ -67,6 +67,26 @@ describe("model-io media dataUrl redaction", () => {
     return readFile(file, "utf-8");
   }
 
+  it("生产成功请求先裁剪重复的长历史，再对保留的规范消息做脱敏", async () => {
+    let visits = 0;
+    const history = Array.from({ length: 300 }, () => ({
+      role: "user",
+      get content() {
+        visits++;
+        return "discarded-history";
+      },
+    }));
+    const fileText = await writeAndReadMessage(
+      [{ type: "image", dataUrl: "data:image/png;base64,sensitive-picture" }],
+      { providerBody: { messages: history }, sdkMessages: history },
+    );
+    expect(visits).toBe(0);
+    expect(fileText).toContain("[dataUrl omitted from model-io: image/png");
+    expect(fileText).not.toContain("sensitive-picture");
+    expect(fileText).not.toContain("discarded-history");
+    expect(history).toHaveLength(300);
+  });
+
   it("video dataUrl 落盘前替换为占位", async () => {
     const payload = "video-model-io-sentinel";
     const fileText = await writeAndReadMessage([
