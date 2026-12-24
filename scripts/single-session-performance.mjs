@@ -1,4 +1,4 @@
-// Linux: xvfb-run -a node scripts/single-session-performance.mjs <打包后的 aibuddy> [10,50,100,200,300]
+// Linux: xvfb-run -a node scripts/single-session-performance.mjs <打包后的 aibuddy> [10,50,100,200,300] [--low-memory | --size-probe]
 // 所有文件操作限于新建的临时目录，回环模型只请求读取合成代码。测试结束后清理。
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -14,6 +14,22 @@ assert(process.argv[2], "请指定已打包的 AIbuddy 可执行文件");
 const executablePath = resolve(process.argv[2]);
 const steps = (process.argv[3] || "10,50,100,200,300").split(",").map(Number);
 assert(steps.every((n, i) => Number.isSafeInteger(n) && n > (steps[i - 1] || 0)));
+// 对照包与优化包默认不加任何内存参数。低内存测试必须与交付的桌面项一致。
+const launchFlags = [];
+const mode = process.argv[4];
+if (mode === "--low-memory") {
+  const desktop = await readFile(
+    new URL("./release/AIbuddy-low-memory.desktop", import.meta.url),
+    "utf8",
+  );
+  const flag = "--js-flags=--heap-growing-percent=25";
+  assert.equal(desktop.match(/^Exec=(.*)$/m)?.[1], "/opt/AIbuddy/aibuddy " + flag + " %U");
+  launchFlags.push(flag);
+} else if (mode === "--size-probe") {
+  launchFlags.push("--js-flags=--optimize-for-size");
+} else {
+  assert.equal(mode, undefined, "无法识别的测试参数");
+}
 const home = await mkdtemp(join(tmpdir(), "aibuddy-long-"));
 const workspace = join(home, "Sample");
 const config = join(home, ".aibuddy", "v2");
@@ -304,7 +320,7 @@ async function run() {
   delete env.ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({
     executablePath,
-    args: ["--no-sandbox", "--disable-gpu", "--lang=zh-CN"],
+    args: [...launchFlags, "--no-sandbox", "--disable-gpu", "--lang=zh-CN"],
     cwd: home,
     env,
   });

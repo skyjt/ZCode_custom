@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AIbuddy (Low Memory)
+Name[zh_CN]=AIbuddy（低内存）
+Comment=Start AIbuddy with a smaller V8 heap growth factor
+Comment[zh_CN]=完全退出 AIbuddy 后使用，适合内存紧张的电脑
+Exec=/opt/AIbuddy/aibuddy --js-flags=--heap-growing-percent=25 %U
+TryExec=/opt/AIbuddy/aibuddy
+Icon=aibuddy
+StartupWMClass=AIbuddy
+Terminal=false
+Categories=Development;
