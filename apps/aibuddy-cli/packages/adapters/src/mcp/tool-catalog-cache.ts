@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from "node:path";
 import { mcpConfigKey, resolveMcpToolVisibility } from "@aibuddy/contracts";
 import type {
   McpServerToolSnapshot,
+  McpServerConfig,
   McpCatalogToolDescriptor,
   McpStdioServerConfig,
   McpToolCatalogLookupResult,
@@ -11,6 +12,19 @@ import type {
   McpToolCatalogScope,
   McpToolDescriptor,
 } from "@aibuddy/contracts";
+import { normalizeMcpToolDescriptor } from "./descriptor.js";
+import { officeToolDefinitions } from "./office-tool-catalog.js";
+
+/** 与实时工具走同一名称、可见性和展示字段投影，离线目录本身不具备执行权限。 */
+export function getOfficeToolCatalog(name: string, config: McpServerConfig) {
+  const tools = officeToolDefinitions(name, config);
+  if (!tools) return undefined;
+  return sanitizeTools(
+    tools.map((tool) =>
+      normalizeMcpToolDescriptor(name, tool, undefined, false, config.alwaysLoad),
+    ),
+  );
+}
 
 const DEFAULT_CAPACITY = 32;
 const DEFAULT_MAX_ENTRY_BYTES = 2 * 1024 * 1024;

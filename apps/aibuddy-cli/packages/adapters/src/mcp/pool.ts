@@ -352,11 +352,22 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
       assertOpen();
       const statuses: Record<string, McpServerStatus> = {};
       const tools: McpToolDescriptor[] = [];
+      let processCount = 0;
       for (const [serverName, key] of leased) {
         const entry = entries.get(key);
         if (!entry) continue;
         const status = (await entry.adapter.status())[serverName];
         if (status) statuses[serverName] = status;
+        // 离线目录可用并不表示已启动子进程。
+        if (
+          options.telemetry &&
+          sessionId &&
+          !sessionStartupReported &&
+          status?.status === "connected" &&
+          configuredServers.get(serverName)?.type === "stdio" &&
+          !entry.adapter.getToolSnapshot()[serverName]?.deferred
+        )
+          processCount++;
         tools.push(...(await entry.adapter.listTools()));
       }
       assertOpen();
@@ -372,10 +383,7 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
           configuredCount: enabledServers.length,
           connectedCount,
           failedCount: enabledServers.length - connectedCount,
-          processCount: enabledServers.filter(
-            ([serverName, config]) =>
-              config.type === "stdio" && statuses[serverName]?.status === "connected",
-          ).length,
+          processCount,
           sessionId,
         });
       }
@@ -385,6 +393,8 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
     // 修复原因：App 连接身份必须只有一种格式。waitForAppConnection 曾直接返回 adapter 原始快照，
     // appConnectionSnapshot 却带租约连接前缀；MCP App 打开时比较两者 identity，经 pool 的连接
     // 永远判为"连接不可用"（Windows E2E 插件沙箱握手失败，日志可见两种 identity）。
+    const toLeaseIdentity = (entry: PoolEntry, identity: string) =>
+      `${entry.connectionContext.mcpConnectionId}:${identity}`;
     const toLeaseSnapshot = (
       entry: PoolEntry,
       snapshot: { identity: string; generation: number } | null | undefined,
@@ -392,7 +402,7 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
       snapshot
         ? {
             ...snapshot,
-            identity: `${entry.connectionContext.mcpConnectionId}:${snapshot.identity}`,
+            identity: toLeaseIdentity(entry, snapshot.identity),
           }
         : null;
 
@@ -427,7 +437,9 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
       appConnectionSnapshot(serverName) {
         const key = leased.get(serverName);
         const entry = key ? entries.get(key) : undefined;
-        return entry ? toLeaseSnapshot(entry, entry.adapter.appConnectionSnapshot?.(serverName)) : null;
+        return entry
+          ? toLeaseSnapshot(entry, entry.adapter.appConnectionSnapshot?.(serverName))
+          : null;
       },
       onAppConnectionInvalidated(serverName, listener) {
         const entry = requireEntry(serverName);
@@ -464,8 +476,7 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
         // 同配置重新创建 adapter 时 generation 可从头计数，必须同时固定 pool entry 身份。
         if (
           !current ||
-          `${entry.connectionContext.mcpConnectionId}:${current.identity}` !==
-            callOptions.appConnection.identity ||
+          toLeaseIdentity(entry, current.identity) !== callOptions.appConnection.identity ||
           current.generation !== callOptions.appConnection.generation
         )
           throw new Error("MCP App connection changed");
@@ -621,7 +632,16 @@ export function createMcpConnectionPool(options: McpConnectionPoolOptions): McpC
           if (!entry) continue;
           const adapterSnapshot = entry.adapter.getToolSnapshot();
           const current = adapterSnapshot[serverName];
-          if (current) {
+          if (current?.deferred) {
+            // 借用目录与真实连接必须绑定同一池条目，不能在首次握手后误判换源。
+            result[serverName] = {
+              ...current,
+              deferred: {
+                ...current.deferred,
+                identity: toLeaseIdentity(entry, current.deferred.identity),
+              },
+            };
+          } else if (current) {
             // 版本号带连接 ID：同名 server 换成新的池化连接后，版本不会与旧连接撞号。
             result[serverName] = current.toolsVersion
               ? {

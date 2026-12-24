@@ -129,9 +129,10 @@ export function createMcpSession(options: {
       return (
         row.tools ??
         // 缓存只补仍在连接的未知列表；租约释放或就绪空列表不能复活旧工具。
-        (row.status.status === "connecting" ? (publication?.lookup.byServer[name] ?? []) : []).map(
-          (tool) => ({ ...tool, catalogOnly: true }),
-        )
+        (
+          row.deferred?.tools ??
+          (row.status.status === "connecting" ? (publication?.lookup.byServer[name] ?? []) : [])
+        ).map((tool) => ({ ...tool, catalogOnly: true }))
       );
     });
     return { configuration, servers, tools };
@@ -149,7 +150,9 @@ export function createMcpSession(options: {
             statuses: Object.fromEntries(
               Object.entries(port.getToolSnapshot()).map(([name, row]) => [name, row.status]),
             ),
-            tools: Object.values(port.getToolSnapshot()).flatMap((row) => row.tools ?? []),
+            tools: Object.values(port.getToolSnapshot()).flatMap(
+              (row) => row.tools ?? row.deferred?.tools ?? [],
+            ),
           })
         : port.connectConfiguredServers(servers, options.connectOptions);
     // pool 在首次 await 前提交租约，通知尚未派发时也能读到 pending。

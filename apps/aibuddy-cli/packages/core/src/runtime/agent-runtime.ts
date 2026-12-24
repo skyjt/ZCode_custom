@@ -9,7 +9,10 @@ import {
   createAgentDefinitionsReader,
   type GetAgentDefinitions,
 } from "../subagent/definitions.js";
-import { DEFAULT_AIBUDDY_MODEL_CONTEXT_BUDGET_STRATEGY, resolveExecutionState } from "@aibuddy/shared";
+import {
+  DEFAULT_AIBUDDY_MODEL_CONTEXT_BUDGET_STRATEGY,
+  resolveExecutionState,
+} from "@aibuddy/shared";
 import type { BackgroundBashOutputResult } from "@aibuddy/shared";
 import type { ModelRequestSessionFeature } from "@aibuddy/contracts";
 import {
@@ -568,7 +571,10 @@ export class AgentRuntime {
       statuses: Object.fromEntries(
         Object.entries(view.servers).map(([name, row]) => [name, row.status]),
       ),
-      tools: view.tools.filter((tool) => !tool.catalogOnly),
+      // 借用范围包含已就绪的内置目录，仍排除连接中的历史缓存。子会话执行前重新读取父连接。
+      tools: view.tools.flatMap(({ catalogOnly, ...tool }) =>
+        catalogOnly && !view.servers[tool.serverName]?.deferred ? [] : [tool],
+      ),
     };
     const borrowed = createBorrowedSubagentMcpAccess(
       this.mcpPort,

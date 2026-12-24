@@ -43,18 +43,22 @@ export function createBorrowedSubagentMcpAccess(
     ),
   };
   const toolNames = new Set(snapshot.tools.map(toMcpToolName));
+  const currentConnection = (name: string) => parentPort.appConnectionSnapshot?.(name) ?? null;
+  // 父连接首次启动前只有目录摘要。借用时即固定来源，防止同名服务替换后被旧 child 调用。
+  const identityOf = (name: string) =>
+    currentConnection(name)?.identity ?? parentPort.getToolSnapshot()[name]?.deferred?.identity;
+  const initial = parentPort.getToolSnapshot();
   const sources = new Map(
     [...connectedServerNames].map((name) => [
       name,
-      parentPort.appConnectionSnapshot?.(name)?.identity,
+      initial[name]?.deferred?.identity ?? currentConnection(name)?.identity,
     ]),
   );
-  const currentConnection = (name: string) => parentPort.appConnectionSnapshot?.(name) ?? null;
-  const sourceIsCurrent = (name: string) => {
+  const sourceIsCurrent = (name: string, knownIdentity?: string) => {
     const identity = sources.get(name);
-    const current = currentConnection(name);
+    const current = knownIdentity ?? identityOf(name);
     // pending 恢复阶段可能暂时没有 live client；只有已确认换源才移出借用目录。
-    return identity === undefined || current === null || current.identity === identity;
+    return identity === undefined || current === undefined || current === identity;
   };
   const rejectLifecycleMutation = (): never => {
     // child 借用 parent adapter，不拥有 MCP 连接生命周期。
@@ -66,11 +70,24 @@ export function createBorrowedSubagentMcpAccess(
     getToolSnapshot: () =>
       Object.fromEntries(
         Object.entries(parentPort.getToolSnapshot())
-          .filter(([name]) => connectedServerNames.has(name) && sourceIsCurrent(name))
+          .filter(
+            ([name, row]) =>
+              connectedServerNames.has(name) && sourceIsCurrent(name, row.deferred?.identity),
+          )
           .map(([name, row]) => [
             name,
             {
               ...row,
+              ...(row.deferred
+                ? {
+                    deferred: {
+                      ...row.deferred,
+                      tools: row.deferred.tools.filter((tool) =>
+                        toolNames.has(toMcpToolName(tool)),
+                      ),
+                    },
+                  }
+                : {}),
               ...(row.tools
                 ? { tools: row.tools.filter((tool) => toolNames.has(toMcpToolName(tool))) }
                 : {}),

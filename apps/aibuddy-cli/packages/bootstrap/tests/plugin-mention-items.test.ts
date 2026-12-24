@@ -315,7 +315,7 @@ describe("session facade callMcpToolForUi (the path plugins/mentionItems uses)",
   };
   const snapshot = { identity: "connection", generation: 1 };
 
-  function createFacade(authorizeAppTool: ReturnType<typeof vi.fn>) {
+  function createFacade(authorizeAppTool: ReturnType<typeof vi.fn>, entry?: unknown) {
     const result: McpToolCallResult = { content: [], structuredContent: { items: [] } };
     const callTool = vi.fn(async () => result);
     const mcpPort = {
@@ -328,12 +328,32 @@ describe("session facade callMcpToolForUi (the path plugins/mentionItems uses)",
       mcpPort,
       runtime: {
         getToolExecutor: () => ({ authorizeAppTool }),
-        getToolRegistry: () => ({ list: () => [], get: () => undefined }),
+        getToolRegistry: () => ({ list: () => (entry ? [TOOL] : []), get: () => entry }),
       },
       traceContext: { traceId: "mention-trace" },
     } as never);
     return { facade, callTool, result };
   }
+
+  it("authorizes a panel against live metadata when discovery still has the offline entry", async () => {
+    const authorizeAppTool = vi.fn(async () => ({}));
+    const resolveForExecution = vi.fn();
+    const { facade } = createFacade(authorizeAppTool, {
+      metadata: {
+        name: TOOL,
+        destructive: true,
+        mcpPresentation: { serverName: TOOL_SERVER, toolName: TOOL, pluginId: PLUGIN_ID },
+      },
+      mcpCatalogOnly: true,
+      resolveForExecution,
+    });
+    await facade.callMcpToolForUi(TOOL_SERVER, TOOL, {});
+    expect(authorizeAppTool.mock.calls[0]?.[1]).toMatchObject({
+      inputSchema: { type: "object" },
+      metadata: { destructive: false, mcpPresentation: { pluginId: PLUGIN_ID } },
+    });
+    expect(resolveForExecution).not.toHaveBeenCalled();
+  });
 
   it("runs the authorization chain, then calls the tool with the approved input", async () => {
     const authorizeAppTool = vi.fn(async () => ({ query: QUERY }));

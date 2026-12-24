@@ -501,9 +501,14 @@ export function createSessionFacade(deps: CreateSessionFacadeDeps): SessionFacad
             entry?.metadata.mcpPresentation?.serverName === serverName &&
             entry.metadata.mcpPresentation.toolName === toolName,
         );
+      // 面板可在模型下一次刷新注册表之前打开。离线目录缺少执行注解，沿用它会误判
+      // 只读操作，也可能按过期的输入约束审批。使用已固定连接上的定义，不走模型重授权。
       const entry =
-        registered ??
-        createMcpToolEntry(toMcpToolName(descriptor), descriptor, deps.mcpPort, false);
+        registered && (!registered.mcpCatalogOnly || registered.permissionCapabilityGroup)
+          ? registered
+          : createMcpToolEntry(toMcpToolName(descriptor), descriptor, deps.mcpPort, false, {
+              pluginId: registered?.metadata.mcpPresentation?.pluginId,
+            });
       const executor = deps.runtime.getToolExecutor();
       if (!executor.authorizeAppTool) throw new Error("MCP App host authorization is unavailable");
       const input = await executor.authorizeAppTool(

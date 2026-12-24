@@ -226,6 +226,7 @@ export function createMcpToolEntry(
     // serverName 仍是官方 namespaced 名时挂单向别名；provider 继续只看规范名称。
     aliases: officialCuaProviderSpellingAliases(name, descriptor, officialCuaAuthorityVerified),
     capability: `MCP tool exposed by ${descriptor.serverName}: ${descriptor.toolName}`,
+    ...(descriptor.catalogOnly ? { mcpCatalogOnly: true } : {}),
     // 项目级 CUA 授权只能复用不可伪造的 official authority gate。
     // server/tool 名可以被第三方仿冒，因此绝不能用名称 wildcard 表达这一权限。
     ...(officialCuaAuthorityVerified

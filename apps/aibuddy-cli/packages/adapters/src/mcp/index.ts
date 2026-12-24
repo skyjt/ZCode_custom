@@ -64,6 +64,7 @@ import {
   type SharedAIbuddyCredentialStore,
 } from "../auth/shared-credentials.js";
 import { normalizeMcpToolDescriptor } from "./descriptor.js";
+import { getOfficeToolCatalog } from "./tool-catalog-cache.js";
 import {
   buildMcpStdioEnv,
   createMcpTransportFetch,
@@ -209,6 +210,8 @@ interface McpServerRecord {
   config: McpServerConfig;
   status: McpServerStatus;
   tools: McpToolDescriptor[];
+  deferred?: McpServerToolSnapshot["deferred"];
+  deferredWorkingDirectory?: string;
   /** 收到 tools/list_changed 后置位，后台刷新成功前保持；失败由本任务有限重试，耗尽后由后续通知再次触发。 */
   toolsStale?: boolean;
   /** 后台 tools/list 刷新的 single-flight；同一 record 同时只有一次。 */
@@ -226,6 +229,8 @@ interface McpServerRecord {
  * oauthTrigger：工具调用遇到授权错误，先交互授权（step-up 合并 scope），保留目录。
  */
 interface StartConnectionMode {
+  /** 仅登记配置可按需启动；执行、恢复和重试必须取得真实连接。 */
+  allowDeferred?: boolean;
   recovering?: boolean;
   oauthTrigger?: InteractiveAuthorizationTrigger;
   /**
@@ -472,7 +477,7 @@ class NodeMcpAdapter implements McpPort {
         ? this.revalidateConnection(name, existing, options)
         : this.waitForSharedConnection(name, existing, options);
     }
-    return this.startConnection(name, config, options);
+    return this.startConnection(name, config, options, { allowDeferred: true });
   }
 
   private async startConnection(
@@ -494,6 +499,23 @@ class NodeMcpAdapter implements McpPort {
     const generation = this.nextConnectionGeneration(name);
     this.lastOfficialAuthKind.delete(name);
     this.connectionDiagnosticByServer.delete(name);
+    const previous = this.records.get(name);
+    // 原先每次打开工作区就为四个面板启动 stdio 进程。内置目录能完成发现，
+    // 只在执行准入、打开面板或访问资源时通过 connectionTask 进入共享握手。
+    const catalog = mode.allowDeferred ? getOfficeToolCatalog(name, config) : undefined;
+    if (catalog) {
+      const status = this.createStatus(config, "connected", { toolCount: catalog.length });
+      this.records.set(name, {
+        config,
+        status,
+        tools: [],
+        deferred: { identity: this.connectionIdentity(name, config), tools: catalog },
+        deferredWorkingDirectory: options.workingDirectory,
+      });
+      this.notifySnapshot();
+      await this.closeRecord(name, previous);
+      return status;
+    }
     this.logger?.info("MCP server connection started", {
       event: "mcp.server.connect.started",
       mcpServerName: name,
@@ -501,7 +523,6 @@ class NodeMcpAdapter implements McpPort {
       timeoutMs,
       transport: config.type,
     });
-    const previous = this.records.get(name);
 
     if (config.enabled === false) {
       const status = this.createStatus(config, "disabled");
@@ -528,6 +549,7 @@ class NodeMcpAdapter implements McpPort {
         : connectingStatus,
       tools: keepTools ? (previous?.tools ?? []) : [],
       toolsVersion: keepTools ? previous?.toolsVersion : undefined,
+      deferred: keepTools ? previous?.deferred : undefined,
     };
     // 修复原因：过去先 await 关闭旧连接再登记新记录，这段间隙里 waitForServer 只能看到旧的
     // connected/failed 记录，会立即报告"已结束"。现在同步登记新的 connecting 记录，再关闭旧记录对象。
@@ -595,7 +617,12 @@ class NodeMcpAdapter implements McpPort {
   ): Promise<McpServerStatus> {
     const state = record.status.status;
     // 进行中的连接/恢复/授权只报告当前状态，重复刷新不能替换已有任务。
-    if (state === "connecting" || state === "disabled" || state === "untrusted") {
+    if (
+      record.deferred ||
+      state === "connecting" ||
+      state === "disabled" ||
+      state === "untrusted"
+    ) {
       return record.status;
     }
     if (state === "connected") {
@@ -611,7 +638,12 @@ class NodeMcpAdapter implements McpPort {
     const current = this.records.get(name);
     // 远程探测失败已由失效入口换成恢复记录：报告当前状态，不替换恢复，也不等它结束。
     if (current !== record) return current?.status ?? record.status;
-    return this.startConnection(name, record.config, { ...options, revalidate: false });
+    return this.startConnection(
+      name,
+      record.config,
+      { ...options, revalidate: false },
+      { allowDeferred: true },
+    );
   }
 
   async disconnectServer(name: string): Promise<McpServerStatus | undefined> {
@@ -677,7 +709,9 @@ class NodeMcpAdapter implements McpPort {
 
   async listTools(): Promise<McpToolDescriptor[]> {
     // 只读当前快照：标脏的 server 由后台刷新推进，调用方不能被刷新退避拖住。
-    return Object.values(this.getToolSnapshot()).flatMap((record) => record.tools ?? []);
+    return Object.values(this.getToolSnapshot()).flatMap(
+      (record) => record.tools ?? record.deferred?.tools ?? [],
+    );
   }
 
   getToolSnapshot(): Record<string, McpServerToolSnapshot> {
@@ -690,6 +724,9 @@ class NodeMcpAdapter implements McpPort {
         retainsCatalog(record.config, record.status);
       snapshot[name] = {
         status: { ...record.status },
+        ...(record.deferred
+          ? { deferred: { ...record.deferred, tools: [...record.deferred.tools] } }
+          : {}),
         ...(record.toolsVersion === undefined || !retainsTools
           ? {}
           : { tools: [...record.tools], toolsVersion: String(record.toolsVersion) }),
@@ -1312,6 +1349,7 @@ class NodeMcpAdapter implements McpPort {
     timeoutMessage: string,
     signal: AbortSignal | undefined,
   ): Promise<McpServerRecord & { client: McpClient }> {
+    signal?.throwIfAborted();
     const pending = this.connectionTask(serverName);
     if (pending) {
       // 等待只限制本 caller 的预算，连接任务由记录持有，不能取消其他租约的连接。
@@ -1653,6 +1691,13 @@ class NodeMcpAdapter implements McpPort {
   private connectionTask(name: string): Promise<McpServerStatus> | undefined {
     const record = this.records.get(name);
     if (!record || record.connecting) return record?.connecting;
+    if (record.deferred)
+      return this.startConnection(
+        name,
+        record.config,
+        { workingDirectory: record.deferredWorkingDirectory },
+        { retainTools: true },
+      );
     if (
       record.status.status === "disconnected" ||
       record.status.failureKind === "unexpected_disconnect"
@@ -2625,9 +2670,11 @@ class NodeMcpAdapter implements McpPort {
   ): Promise<{ identity: string; generation: number } | null> {
     const record = this.records.get(name);
     if (!record) return null;
+    // 首次打开会同步登记新代际，须在触发启动后固定代际，再等待同一个任务。
+    const connecting = record.deferred ? this.connectionTask(name) : record.connecting;
     const generation = this.connectionGenerations.get(name) ?? 0;
     // 会话恢复先于 MCP 握手完成；复用已有连接任务，避免首次打开把 connecting 误判为失败。
-    await record.connecting;
+    await connecting;
     return this.isCurrentConnection(name, generation) ? this.appConnectionSnapshot(name) : null;
   }
 
@@ -2636,19 +2683,23 @@ class NodeMcpAdapter implements McpPort {
     if (!record?.client || record.status.status !== "connected") return null;
     // 只向宿主输出摘要；配置中的凭据不进入协议或日志。配置身份与连接复用使用同一个 key。
     return {
-      identity: createHash("sha256")
-        .update(
-          JSON.stringify([
-            process.platform,
-            process.execPath,
-            this.workingDirectory ?? "",
-            name,
-            mcpConfigKey(record.config),
-          ]),
-        )
-        .digest("hex"),
+      identity: this.connectionIdentity(name, record.config),
       generation: this.connectionGenerations.get(name) ?? 0,
     };
+  }
+
+  private connectionIdentity(name: string, config: McpServerConfig): string {
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          process.platform,
+          process.execPath,
+          this.workingDirectory ?? "",
+          name,
+          mcpConfigKey(config),
+        ]),
+      )
+      .digest("hex");
   }
 
   private nextConnectionGeneration(name: string): number {
@@ -2679,6 +2730,7 @@ class NodeMcpAdapter implements McpPort {
     )
       return false;
     record.status = { ...status, toolCount: tools.length };
+    record.deferred = undefined;
     record.tools = tools;
     record.toolsVersion = ++this.toolsVersionCounter;
     record.connecting = undefined;
@@ -2690,6 +2742,7 @@ class NodeMcpAdapter implements McpPort {
   private commitUnavailable(name: string, record: McpServerRecord, status: McpServerStatus): void {
     if (this.records.get(name) !== record) return;
     record.status = status;
+    record.deferred = undefined;
     // 修复原因：授权未完成就结束、内建 server 超过重启上限时，修复前清空目录，工具离开模型视图，
     // 执行准入的重连没有入口。这两种保留目录，下一次执行准入重连；其他失败仍清空。
     if (!retainsCatalog(record.config, status)) {

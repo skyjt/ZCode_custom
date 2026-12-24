@@ -360,6 +360,11 @@ export interface McpConnectionSnapshot {
  */
 export interface McpServerToolSnapshot {
   status: McpServerStatus;
+  /**
+   * 内置服务的离线目录就绪也属于 connected。identity 只绑定借用范围，不能当作已连接的 App 凭据。
+   * 首次握手中保留，成功后以 tools 和 toolsVersion 替代。展示层只能按 catalogOnly 使用。
+   */
+  deferred?: { identity: string; tools: McpCatalogToolDescriptor[] };
   tools?: McpToolDescriptor[];
   /** 不透明版本号；同一 server 列表每次成功替换都会变化。 */
   toolsVersion?: string;
@@ -369,7 +374,7 @@ export interface McpWaitForServerOptions {
   signal?: AbortSignal;
   timeoutMs: number;
   /**
-   * 工具执行前检查与 MCP App 打开前：server 已断线时走与 callTool 相同的重连路径再等待。
+   * 工具执行前检查与 MCP App 打开前：按需启动或断线时走与 callTool 相同的连接路径再等待。
    * ToolSearch 不传，不触发自动重连。
    */
   reconnect?: boolean;
@@ -582,7 +587,7 @@ export interface McpPort {
   /** 可信配置派生的稳定来源与现有连接代际。断线时不签发新页面凭证。 */
   onAppConnectionInvalidated?(serverName: string, listener: () => void): () => void;
   appConnectionSnapshot?(serverName: string): { identity: string; generation: number } | null;
-  /** 等待目标 server 已有连接任务；不重连、不等待其它 server，owner 失效后返回 null。 */
+  /** 按需启动并等待目标 server，不重连已断开的服务，不等待其它 server，owner 失效后返回 null。 */
   waitForAppConnection?(
     serverName: string,
   ): Promise<{ identity: string; generation: number } | null>;
@@ -612,7 +617,7 @@ export interface McpPort {
    */
   getToolSnapshot(): Record<string, McpServerToolSnapshot>;
   /**
-   * 等待该 server 已有的启动任务结束（复用同一个启动 Promise，不新建连接、不重连）。
+   * 等待该 server 已有的启动任务结束。只有 reconnect 允许触发首次按需启动及重连。
    * 启动转为 OAuth 授权 pending 时也结束本次等待（不取消授权或共享连接）。
    * 超时返回 `{ timedOut: true }` 且不取消启动；signal 中止时以 signal.reason 拒绝。
    * 没有启动任务时立即返回 `{ timedOut: false }`，调用方再读 getToolSnapshot 得到结果。

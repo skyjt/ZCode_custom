@@ -441,6 +441,8 @@ export interface ToolEntry extends ToolContractDeclaration {
    * 只由宿主验证后的可信来源写入；不能从模型可见的 MCP 名称或 descriptor 推导。
    */
   permissionCapabilityGroup?: PermissionCapabilityGroup;
+  /** 离线或缓存目录只可发现。面板须使用当前连接的实时定义审批。 */
+  mcpCatalogOnly?: true;
   /**
    * provider contract 已冻结后，把 advertisement entry 原子切换为当前 live execution entry。
    * 该步骤发生在输入校验、Hook 和权限判断之前，不能改变 provider-visible contracts。
