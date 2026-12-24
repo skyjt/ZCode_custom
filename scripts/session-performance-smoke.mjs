@@ -13,6 +13,7 @@ const executablePath = resolve(process.argv[2]);
 const empty = process.argv.includes("--empty");
 const home = await mkdtemp(join(tmpdir(), "aibuddy-session-performance-"));
 const prefix = "sess_probe_retention_";
+const netLog = join(home, "net-log.json");
 let app;
 try {
   if (!empty)
@@ -39,11 +40,26 @@ try {
     executablePath,
     cwd: home,
     env,
-    args: process.platform === "linux" ? ["--no-sandbox", "--disable-gpu"] : [],
+    args: [
+      ...(process.platform === "linux" ? ["--no-sandbox", "--disable-gpu"] : []),
+      ...(empty ? ["--log-net-log=" + netLog] : []),
+    ],
   });
   const page = await app.firstWindow();
-  if (empty) await testFreshWindow(page);
-  else await testSessions(page);
+  if (empty) {
+    await testFreshWindow(page);
+    // Chromium 在应用退出时才完成日志。日志仅在合成目录中分析，不保留 URL。
+    await app.close();
+    app = undefined;
+    const { events } = JSON.parse(await readFile(netLog, "utf8"));
+    assert(events.length > 0, "Chromium 网络日志为空");
+    const external = events.filter(({ params }) => {
+      if (!/^https?:\/\//.test(params?.url)) return false;
+      return !["localhost", "127.0.0.1", "[::1]"].includes(new URL(params.url).hostname);
+    });
+    assert.equal(external.length, 0, "检测到非本机 HTTP 请求，请检查离线资源");
+    console.log("PASS: no non-local HTTP(S) URLs in the Chromium startup log");
+  } else await testSessions(page);
 } finally {
   await app?.close();
   await rm(home, { recursive: true, force: true });
@@ -63,6 +79,14 @@ async function testFreshWindow(page) {
     console.log(JSON.stringify({ services: names }));
     assert(!names.includes("aibuddy-extension-host"));
     if (process.platform === "linux") assert(!names.includes("aibuddy-preinstalled-tools"));
+  }
+  if (process.platform === "linux") {
+    const dictionaries = await readdir(join(home, "session", "Dictionaries"));
+    assert(dictionaries.some((file) => /^en-US-.*\.bdic$/.test(file)));
+    const enabled = await app.evaluate(({ session }) =>
+      session.defaultSession.isSpellCheckerEnabled(),
+    );
+    assert.equal(enabled, true);
   }
   const [first, second] = await page.evaluate(() =>
     Promise.all([
