@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
-import { TASK_OUTPUT_ALIASES, TASK_OUTPUT_TOOL_NAME, TASK_STOP_TOOL_NAME } from "@aibuddy/contracts";
+import {
+  TASK_OUTPUT_ALIASES,
+  TASK_OUTPUT_TOOL_NAME,
+  TASK_STOP_TOOL_NAME,
+} from "@aibuddy/contracts";
 import type { ModelAnomalyGuardConfig, ModelToolCall, ToolCallId } from "../deps.js";
 
+const TARGET_FIELDS = ["file_path", "filePath", "path", "command", "url"] as const;
+const FAILURE_PREFIX = "failure:";
 const DEFAULT_REPEATED_TOOL_RESULT_WARNING_THRESHOLD = 2;
 /** §4.3 的窗口：最近 10 个已结算工具批次（含当前批次）。 */
 const REPEATED_TOOL_RESULT_WINDOW_BATCHES = 10;
@@ -42,15 +48,33 @@ interface RepeatedToolResultWarningState {
   repeatedToolResultWarnedKeys?: string[];
 }
 
+export type RecoveryStrategy = "respect-denial" | "discover" | "read-back" | "diagnose";
+
+export interface ToolFailure {
+  strategy: RecoveryStrategy;
+  diagnostic: string;
+}
+
+/** 仅用于比较。目标相同而 limit、超时等选项变化时仍能识别重复故障。 */
+function recoveryTarget(input: unknown): unknown {
+  if (!input || typeof input !== "object") return input;
+  const fields = input as Record<string, unknown>;
+  const target = TARGET_FIELDS.find((key) => typeof fields[key] === "string" && fields[key]);
+  return target ? [target, fields[target], fields.cwd, fields.workdir] : input;
+}
+
 export interface SettledToolCallForAnomaly {
   toolCallId: string;
   toolName: string;
   input: unknown;
   /** 模型可见的结果内容（modelContent 优先，否则 output）；只取摘要比较，不保留原文。 */
   resultContent: unknown;
+  failure?: ToolFailure;
 }
 
 interface RepeatedToolResultWarningObservation {
+  recovery?: RecoveryStrategy;
+  readbackOnly: boolean;
   observedCount: number;
   threshold: number;
   toolCallId: ToolCallId;
@@ -76,7 +100,7 @@ export function detectRepeatedToolCallWarnings(
   const observations: RepeatedToolCallWarningObservation[] = [];
 
   for (const toolCall of toolCalls) {
-    const signature = buildRepeatedToolCallSignature(toolCall.name, toolCall.input);
+    const signature = digest(buildRepeatedToolCallSignature(toolCall.name, toolCall.input));
     if (state.repeatedToolCallSignature === signature) {
       state.repeatedToolCallStreakCount += 1;
     } else {
@@ -119,32 +143,57 @@ export function detectRepeatedToolResultWarnings(
   const maxBudgetWarningsPerTurn = config?.maxBudgetWarningsPerTurn ?? 3;
   if (threshold <= 0 || settled.length === 0) return [];
 
-  const batchKeys: string[] = [];
-  const keyedCalls: { key: string; call: SettledToolCallForAnomaly }[] = [];
+  const keyedCalls = new Map<string, SettledToolCallForAnomaly>();
+  const recoveredTargets = new Set<string>();
+  const previous = (state.repeatedToolResultHistory ?? []).slice(
+    1 - REPEATED_TOOL_RESULT_WINDOW_BATCHES,
+  );
+  const hasFailures = previous.some((batch) => batch.some((key) => key.startsWith(FAILURE_PREFIX)));
   for (const call of settled) {
     if (REPEATED_TOOL_RESULT_EXEMPT_TOOL_NAMES.has(call.toolName)) continue;
-    const key = `${buildRepeatedToolCallSignature(call.toolName, call.input)}#${digest(stableJson(call.resultContent))}`;
-    if (batchKeys.includes(key)) continue;
-    batchKeys.push(key);
-    keyedCalls.push({ key, call });
+    if (call.failure || hasFailures) {
+      const target = digest(
+        buildRepeatedToolCallSignature(call.toolName, recoveryTarget(call.input)),
+      );
+      if (call.failure) {
+        // 抛错的 output 常为 null，不同故障不能按同一个空结果处理。
+        const key = `${FAILURE_PREFIX}${target}:${digest(stableJson(call.failure))}`;
+        if (!keyedCalls.has(key)) keyedCalls.set(key, call);
+        continue;
+      }
+      recoveredTargets.add(target);
+    }
+    const signature = buildRepeatedToolCallSignature(call.toolName, call.input);
+    const key = digest(signature, stableJson(call.resultContent));
+    if (!keyedCalls.has(key)) keyedCalls.set(key, call);
   }
-  const history = [...(state.repeatedToolResultHistory ?? []), batchKeys].slice(
-    -REPEATED_TOOL_RESULT_WINDOW_BATCHES,
-  );
+  // 同一目标已有成功结果时清除旧故障，保留其他目标和成功结果的计数。
+  const keep = (key: string) =>
+    !key.startsWith(FAILURE_PREFIX) || !recoveredTargets.has(key.split(":")[1]!);
+  const retained =
+    recoveredTargets.size > 0 ? previous.map((batch) => batch.filter(keep)) : previous;
+  const history = [...retained, [...keyedCalls.keys()]];
   state.repeatedToolResultHistory = history;
-  const warnedKeys = state.repeatedToolResultWarnedKeys ?? [];
+  // 失败记录离开窗口或目标已恢复后，新的失败仍应触发回查。
+  const warnedKeys = (state.repeatedToolResultWarnedKeys ?? []).filter(
+    (key) => !key.startsWith(FAILURE_PREFIX) || retained.some((batch) => batch.includes(key)),
+  );
 
   const observations: RepeatedToolResultWarningObservation[] = [];
-  for (const { key, call } of keyedCalls) {
+  for (const [key, call] of keyedCalls) {
     if (warnedKeys.includes(key)) continue;
     const observedCount = history.filter((keys) => keys.includes(key)).length;
-    if (observedCount < threshold) continue;
-    warnedKeys.push(key);
+    const readbackOnly =
+      call.failure?.strategy === "read-back" && observedCount === 1 && threshold > 1;
+    if (!readbackOnly && observedCount < threshold) continue;
+    if (!readbackOnly) warnedKeys.push(key);
     const warningInjected = state.anomalyWarningsInjected < maxBudgetWarningsPerTurn;
     if (warningInjected) {
       state.anomalyWarningsInjected += 1;
     }
     observations.push({
+      readbackOnly,
+      recovery: call.failure?.strategy,
       observedCount,
       threshold,
       toolCallId: call.toolCallId as ToolCallId,
@@ -212,8 +261,10 @@ export function buildRepeatedToolCallSignature(toolName: string, input: unknown)
   return `${JSON.stringify(toolName)}:${stableJson(input)}`;
 }
 
-function digest(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+function digest(value: string, result?: string): string {
+  const hash = createHash("sha256").update(value);
+  if (result !== undefined) hash.update("\0").update(result);
+  return hash.digest("hex");
 }
 
 export function stableJson(value: unknown): string {
