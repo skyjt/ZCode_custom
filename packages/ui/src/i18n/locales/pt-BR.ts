@@ -9275,6 +9275,11 @@ const ptBR: Record<string, string> = {
     "Escolha um modelo autorizado da intranet que aceite entradas do tipo “{image}” e chamadas de ferramentas. Na primeira captura, autorize a tarefa toda ou envie apenas essa imagem.",
   "settings.computerUse.uos.vision.privacy":
     "A autorização da tarefa permite que o AIbuddy envie capturas de toda a área de trabalho ao modelo atual e use o mouse, o teclado e a área de transferência sem pedir nova confirmação. A autorização expira quando a tarefa termina ou é interrompida, a conexão cai ou o controle do computador fica 15 minutos sem uso. As capturas podem ser armazenadas. Oculte dados sensíveis antes de começar.",
+  "settings.computerUse.uos.fullAccess.enable": "Ativar acesso total",
+  "settings.computerUse.uos.fullAccess.hint":
+    "Permita que todas as tarefas futuras deste projeto controlem o computador. Desative para voltar a autorizar cada tarefa.",
+  "settings.computerUse.uos.fullAccess.warning":
+    "Todas as tarefas deste projeto poderão enviar capturas de toda a área de trabalho ao modelo atual e usar o mouse, o teclado e a área de transferência sem pedir nova confirmação. A autorização continua após reinicializações até você desativar o acesso total ou o controle geral do computador. As capturas podem ser armazenadas. Oculte dados sensíveis antes de começar.",
   "settings.computerUse.uos.vision.project":
     "Aplica-se apenas ao projeto local “{project}”. Inicie uma nova sessão ou reinicie a atual após a alteração.",
   "settings.computerUse.uos.vision.trust": "Confiar e ativar",

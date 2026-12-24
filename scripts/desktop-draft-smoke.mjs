@@ -34,6 +34,8 @@ try {
     cwd: home,
     env: {
       ...process.env,
+      // xvfb-run 只设置 DISPLAY，隔离的 X11 测试会话还需明确桌面类型。
+      XDG_SESSION_TYPE: process.env.XDG_SESSION_TYPE ?? "x11",
       HOME: home,
       USERPROFILE: home,
       AIBUDDY_DATA_BASE_DIR: home,
@@ -136,6 +138,11 @@ try {
   const vision = page.locator("[data-uos-vision-switch]");
   const controls = page.locator("button[data-copy-uos-mcp]");
   await vision.waitFor({ timeout: 12000 });
+  const full = page.locator("[data-uos-full-access]");
+  const fullState = (checked) =>
+    page
+      .locator('[data-uos-full-access][aria-checked="' + checked + '"]:enabled')
+      .waitFor({ timeout: 25000 });
   const legacy = page.locator("summary[data-uos-controls]");
   await legacy.waitFor({ timeout: 4000 });
   assert(await controls.isHidden(), "Manual setup should be collapsed by default");
@@ -154,6 +161,9 @@ try {
       .locator('[data-uos-vision-switch][aria-checked="' + enabled + '"]:enabled')
       .waitFor({ timeout: 25000 });
   await state(false);
+  await full.waitFor({ timeout: 4000 });
+  assert(await full.isDisabled());
+  assert.equal(await full.getAttribute("aria-checked"), "false");
   assert((await page.locator("body").innerText()).includes(project), "Wrong project in settings");
   assert(
     await vision.evaluate(
@@ -188,12 +198,48 @@ try {
   await trust.getByTestId("confirm-dialog-confirm").click({ timeout: 30000 });
   await state(true);
   assert.notEqual((await readVision()).enabled, false);
+  await fullState(false);
+  const initialProject = await readProject();
+  const warningDialog = page.locator('[data-confirm-intent="uos-full-access"]');
+  const enableFullAccess = async () => {
+    await full.click();
+    await warningDialog.waitFor();
+    assert((await warningDialog.innerText()).includes(project));
+    await warningDialog.getByTestId("confirm-dialog-confirm").click();
+    await fullState(true);
+  };
+  await full.click();
+  await warningDialog.waitFor();
+  if (screenshots)
+    await page.screenshot({ path: join(screenshots, "uos-full-confirm-" + locale + ".png") });
+  if (locale === "zh-CN") {
+    const text = await warningDialog.innerText();
+    for (const phrase of ["所有任务", "整屏截图", "鼠标", "键盘", "剪贴板"])
+      assert(text.includes(phrase));
+  }
+  await page.keyboard.press("Escape");
+  await fullState(false);
+  await enableFullAccess();
+  assert.deepEqual(await readProject(), initialProject);
+  assert.notEqual((await warning.innerText()).trim(), privacy);
+  if (screenshots)
+    await page.screenshot({ path: join(screenshots, "uos-full-" + locale + ".png") });
+  await page.locator('[data-settings-section-nav="general"]').click();
+  await full.waitFor({ state: "hidden" });
+  await nav.click();
+  await fullState(true);
+  await full.click();
+  await fullState(false);
+  assert.equal((await warning.innerText()).trim(), privacy);
+  await enableFullAccess();
   await vision.click();
   await state(false);
   assert.equal((await readVision()).enabled, false);
   await vision.focus();
   await page.keyboard.press("Space");
   await state(true);
+  await fullState(false);
+  console.log("PASS", locale, "full access cancel, grant, reopen, revoke and disable cleanup");
   await vision.click();
   await state(false);
   console.log("PASS", locale, "project-only vision setup, cancel, trust, disable and re-enable");
@@ -204,6 +250,7 @@ try {
   await vision.click();
   await page.locator("[data-uos-vision-conflict]").waitFor();
   assert.deepEqual(await readProject(), custom);
+  assert((await full.isHidden()) || (await full.isDisabled()));
   await legacy.focus();
   await page.keyboard.press("Enter");
   await controls.waitFor({ timeout: 4000 });

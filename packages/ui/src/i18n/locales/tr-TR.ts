@@ -9238,6 +9238,11 @@ const trTR: Record<string, string> = {
     "“{image}” girişini ve araç çağrılarını destekleyen onaylı bir intranet modeli seçin. İlk ekran görüntüsünde tüm göreve izin verin veya yalnızca o görüntüyü gönderin.",
   "settings.computerUse.uos.vision.privacy":
     "Göreve izin verirseniz AIbuddy yeniden onay istemeden tüm masaüstünün görüntülerini geçerli modele gönderebilir ve fareyi, klavyeyi ve panoyu kullanabilir. Görev bittiğinde veya durdurulduğunda, bağlantı koptuğunda ya da bilgisayar denetimi 15 dakika kullanılmadığında izin sona erer. Görüntüler saklanabilir. Önce hassas bilgileri gizleyin.",
+  "settings.computerUse.uos.fullAccess.enable": "Tam erişimi aç",
+  "settings.computerUse.uos.fullAccess.hint":
+    "Bu projedeki tüm gelecek görevlerin bilgisayarı denetlemesine izin verin. Tekrar görev başına onay vermek için kapatın.",
+  "settings.computerUse.uos.fullAccess.warning":
+    "Bu projedeki tüm görevler yeniden onay istemeden tüm masaüstünün görüntülerini geçerli modele gönderebilir ve fareyi, klavyeyi ve panoyu kullanabilir. Tam erişimi veya genel bilgisayar denetimini kapatana kadar izin yeniden başlatmadan sonra da sürer. Görüntüler saklanabilir. Önce hassas bilgileri gizleyin.",
   "settings.computerUse.uos.vision.project":
     "Yalnızca “{project}” yerel projesi için geçerlidir. Değişiklikten sonra yeni oturum açın veya mevcut oturumu yeniden başlatın.",
   "settings.computerUse.uos.vision.trust": "Güven ve etkinleştir",

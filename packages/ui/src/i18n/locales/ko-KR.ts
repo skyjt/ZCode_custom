@@ -8584,6 +8584,11 @@ const koKR: Record<string, string> = {
     "“{image}” 입력과 도구 호출을 지원하는 승인된 사내 모델을 선택하세요. 첫 화면 캡처 시 작업 전체를 허용하거나 해당 이미지만 보낼 수 있습니다.",
   "settings.computerUse.uos.vision.privacy":
     "작업을 허용하면 AIbuddy가 추가 확인 없이 전체 화면 캡처를 현재 모델에 보내고 마우스, 키보드, 클립보드를 사용할 수 있습니다. 작업을 완료하거나 중지할 때, 연결이 끊길 때 또는 15분간 컴퓨터 제어를 사용하지 않으면 권한이 만료됩니다. 캡처가 보관될 수 있으므로 민감한 정보는 먼저 숨기세요.",
+  "settings.computerUse.uos.fullAccess.enable": "전체 액세스 켜기",
+  "settings.computerUse.uos.fullAccess.hint":
+    "이 프로젝트의 향후 모든 작업에 컴퓨터 제어를 허용합니다. 끄면 작업마다 다시 권한을 요청합니다.",
+  "settings.computerUse.uos.fullAccess.warning":
+    "이 프로젝트의 모든 작업에서 추가 확인 없이 전체 화면 캡처를 현재 모델에 보내고 마우스, 키보드, 클립보드를 사용할 수 있습니다. 전체 액세스 또는 일반 컴퓨터 제어를 끌 때까지 재시작 후에도 권한이 유지됩니다. 캡처가 보관될 수 있으므로 민감한 정보는 먼저 숨기세요.",
   "settings.computerUse.uos.vision.project":
     "로컬 프로젝트 ‘{project}’에만 적용됩니다. 변경 후 새 세션을 시작하거나 기존 세션을 다시 시작하세요.",
   "settings.computerUse.uos.vision.trust": "신뢰하고 활성화",

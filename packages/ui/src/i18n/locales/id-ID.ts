@@ -9214,6 +9214,11 @@ const idID: Record<string, string> = {
     "Pilih model intranet yang diizinkan dan mendukung input “{image}” serta pemanggilan alat. Saat tangkapan layar pertama, izinkan seluruh tugas atau kirim gambar itu saja.",
   "settings.computerUse.uos.vision.privacy":
     "Izin tugas memungkinkan AIbuddy mengirim tangkapan layar seluruh desktop ke model saat ini dan menggunakan mouse, keyboard, serta papan klip tanpa meminta konfirmasi lagi. Izin berakhir saat tugas selesai atau dihentikan, koneksi terputus, atau kontrol komputer tidak digunakan selama 15 menit. Tangkapan layar mungkin disimpan. Sembunyikan data sensitif terlebih dahulu.",
+  "settings.computerUse.uos.fullAccess.enable": "Aktifkan akses penuh",
+  "settings.computerUse.uos.fullAccess.hint":
+    "Izinkan semua tugas berikutnya di proyek ini mengontrol komputer. Nonaktifkan untuk kembali menyetujui setiap tugas.",
+  "settings.computerUse.uos.fullAccess.warning":
+    "Semua tugas di proyek ini dapat mengirim tangkapan layar seluruh desktop ke model saat ini dan menggunakan mouse, keyboard, serta papan klip tanpa meminta konfirmasi lagi. Izin tetap berlaku setelah dimulai ulang sampai Anda menonaktifkan akses penuh atau kontrol komputer umum. Tangkapan layar mungkin disimpan. Sembunyikan informasi sensitif terlebih dahulu.",
   "settings.computerUse.uos.vision.project":
     "Hanya berlaku untuk proyek lokal “{project}”. Mulai sesi baru atau mulai ulang sesi setelah mengubah pengaturan.",
   "settings.computerUse.uos.vision.trust": "Percayai dan aktifkan",

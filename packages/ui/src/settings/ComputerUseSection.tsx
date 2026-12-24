@@ -876,10 +876,12 @@ function UosVisionSwitch({
   workspacePath,
   workspaceIdentity,
 }: {
-  workspacePath: string;
+  workspacePath?: string | null;
   workspaceIdentity?: string;
 }) {
   const { intl } = useAIbuddyIntl();
+  const platform = usePlatform();
+  const [fullAccess, setFullAccess] = useState(false);
   const { mcpSyncService: service } = useBaseWorkspaceServices();
   const confirmDialog = useConfirmDialog();
   const pending = useRef<AbortController | null>(null);
@@ -887,8 +889,8 @@ function UosVisionSwitch({
   const [busy, setBusy] = useState(true);
 
   const sync = useCallback(
-    async (desired?: boolean) => {
-      if (pending.current) return;
+    async (desired?: boolean, target: "vision" | "full" = "vision") => {
+      if (!workspacePath || pending.current) return;
       const controller = new AbortController();
       pending.current = controller;
       const { signal } = controller;
@@ -907,15 +909,66 @@ function UosVisionSwitch({
         if (!review) throw new Error("workspace_mcp_trust_unavailable");
         return review;
       };
+      const updateAccess = async (enabled?: boolean) => {
+        const actual =
+          enabled === undefined
+            ? await platform.executeDesktopCommand(DesktopCommandIds.GetUosFullAccess, workspace)
+            : await platform.executeDesktopCommand(DesktopCommandIds.SetUosFullAccess, {
+                ...workspace,
+                enabled,
+              });
+        if (typeof actual !== "boolean" || (enabled !== undefined && actual !== enabled))
+          throw new Error("workspace_access_failed");
+        if (!signal.aborted) setFullAccess(actual);
+      };
       try {
         let server = await read();
         if (signal.aborted) return;
         if (server === "conflict") return setState("conflict");
+        if (target === "full") {
+          if (desired) {
+            if (!server?.enabled) return setState("off");
+            const confirmed = await confirmDialog(
+              {
+                title: intl.formatMessage({ id: "settings.computerUse.uos.fullAccess.enable" }),
+                description: [
+                  intl.formatMessage({ id: "settings.computerUse.uos.fullAccess.warning" }),
+                  workspacePath,
+                ].join("\n\n"),
+                scrollableDescription: true,
+                intent: "uos-full-access",
+                confirmLabel: intl.formatMessage({
+                  id: "settings.computerUse.uos.fullAccess.enable",
+                }),
+                confirmVariant: "destructive",
+              },
+              signal,
+            );
+            if (!confirmed || signal.aborted) return;
+            // 确认期间声明可能已被替换或撤销，授权前重新核对本项目的声明和信任状态。
+            const current = await read();
+            if (signal.aborted) return;
+            if (current === "conflict") return setState("conflict");
+            const trusted = current?.enabled && (await inspect()).trusted;
+            if (signal.aborted) return;
+            if (!trusted) return setState("off");
+          }
+          await updateAccess(desired);
+          return;
+        }
         if (desired === undefined) {
           // 未添加或已停用时不拉起 Agent。已启用的项目声明还需核实信任状态。
           const active = server?.enabled && (await inspect()).trusted;
+          if (signal.aborted) return;
+          if (active) await updateAccess();
+          else setFullAccess(false);
           if (!signal.aborted) setState(active ? "on" : "off");
           return;
+        }
+        // 关闭项目入口时先撤销授权，防止下次启用自动恢复完全访问。
+        if (!desired) {
+          await updateAccess(false);
+          if (signal.aborted) return;
         }
         if (!server) {
           if (!desired) return setState("off");
@@ -992,7 +1045,8 @@ function UosVisionSwitch({
         if (signal.aborted) return;
         if (saved === "conflict") return setState("conflict");
         if (!saved || saved.enabled !== desired) throw new Error("workspace_mcp_save_failed");
-        setState(desired ? "on" : "off");
+        if (desired) await updateAccess();
+        if (!signal.aborted) setState(desired ? "on" : "off");
       } catch {
         if (!signal.aborted) setState("error");
       } finally {
@@ -1002,7 +1056,7 @@ function UosVisionSwitch({
         }
       }
     },
-    [workspacePath, workspaceIdentity, service, confirmDialog, intl],
+    [workspacePath, workspaceIdentity, service, confirmDialog, intl, platform],
   );
 
   useLayoutEffect(() => {
@@ -1013,38 +1067,105 @@ function UosVisionSwitch({
     };
   }, [sync]);
 
-  if (state === "conflict") {
+  const renderSwitch = () => {
+    if (!workspacePath) {
+      return (
+        <span className="text-foreground-subtle">
+          {intl.formatMessage({ id: "automations.form.project.localRequired" })}
+        </span>
+      );
+    }
+    if (state === "conflict") {
+      return (
+        <p role="status" data-uos-vision-conflict className="text-ui-base text-foreground">
+          {intl.formatMessage({ id: "settings.computerUse.uos.vision.conflict" })}
+        </p>
+      );
+    }
+    if (state === "error") {
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          <span role="alert">{intl.formatMessage({ id: "settings.mcp.trust.failed" })}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            disabled={busy}
+            onClick={() => void sync()}
+          >
+            {intl.formatMessage({ id: "common.retry" })}
+          </Button>
+        </div>
+      );
+    }
     return (
-      <p role="status" data-uos-vision-conflict className="text-ui-base text-foreground">
-        {intl.formatMessage({ id: "settings.computerUse.uos.vision.conflict" })}
-      </p>
+      <Switch
+        data-uos-vision-switch
+        aria-label={intl.formatMessage({ id: "settings.computerUse.uos.vision.title" })}
+        aria-describedby="uos-vision-privacy"
+        checked={state === "on"}
+        disabled={busy}
+        onCheckedChange={(checked) => void sync(checked)}
+      />
     );
-  }
-  if (state === "error") {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <span role="alert">{intl.formatMessage({ id: "settings.mcp.trust.failed" })}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          disabled={busy}
-          onClick={() => void sync()}
-        >
-          {intl.formatMessage({ id: "common.retry" })}
-        </Button>
-      </div>
-    );
-  }
+  };
   return (
-    <Switch
-      data-uos-vision-switch
-      aria-label={intl.formatMessage({ id: "settings.computerUse.uos.vision.title" })}
-      aria-describedby="uos-vision-privacy"
-      checked={state === "on"}
-      disabled={busy}
-      onCheckedChange={(checked) => void sync(checked)}
-    />
+    <section className="space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="flex items-center gap-2 font-medium">
+          <Monitor className="size-4 shrink-0" aria-hidden="true" />
+          {intl.formatMessage({ id: "settings.computerUse.uos.vision.title" })}
+        </h3>
+        {renderSwitch()}
+      </div>
+      {!fullAccess && (
+        <p className="text-foreground-subtle">
+          {intl.formatMessage(
+            { id: "settings.computerUse.uos.vision.scope" },
+            { image: intl.formatMessage({ id: "settings.modelProvider.modality.image" }) },
+          )}
+        </p>
+      )}
+      {workspacePath && (
+        <p className="break-all text-ui-base">
+          {intl.formatMessage(
+            { id: "settings.computerUse.uos.vision.project" },
+            { project: workspacePath },
+          )}
+        </p>
+      )}
+      {workspacePath && (
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <div className="min-w-0">
+            <p id="uos-full-access-title" className="font-medium">
+              {intl.formatMessage({ id: "chat.permission.fullAccess" })}
+            </p>
+            <p id="uos-full-access-hint" className="text-foreground-subtle">
+              {intl.formatMessage({ id: "settings.computerUse.uos.fullAccess.hint" })}
+            </p>
+          </div>
+          <Switch
+            data-uos-full-access
+            aria-labelledby="uos-full-access-title"
+            aria-describedby="uos-full-access-hint uos-vision-privacy"
+            checked={fullAccess}
+            disabled={busy || state !== "on"}
+            onCheckedChange={(checked) => void sync(checked, "full")}
+          />
+        </div>
+      )}
+      <p
+        id="uos-vision-privacy"
+        className="flex items-start gap-2 rounded-lg bg-warning-surface px-3 py-2 text-warning-surface-foreground"
+      >
+        <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        {intl.formatMessage({
+          id: fullAccess
+            ? "settings.computerUse.uos.fullAccess.warning"
+            : "settings.computerUse.uos.vision.privacy",
+        })}
+      </p>
+    </section>
   );
 }
 
@@ -1062,46 +1183,11 @@ function UosComputerUseSettings({ workspacePath, workspaceIdentity }: ComputerUs
     <div className="space-y-3 text-ui-base/relaxed text-foreground">
       <p>{intl.formatMessage({ id: "settings.computerUse.uos.intro" })}</p>
       <SettingsGroupCard>
-        <section className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2 font-medium">
-              <Monitor className="size-4 shrink-0" aria-hidden="true" />
-              {intl.formatMessage({ id: "settings.computerUse.uos.vision.title" })}
-            </h3>
-            {workspacePath ? (
-              <UosVisionSwitch
-                key={workspaceIdentity?.trim() || workspacePath}
-                workspacePath={workspacePath}
-                workspaceIdentity={workspaceIdentity}
-              />
-            ) : (
-              <span className="text-foreground-subtle">
-                {intl.formatMessage({ id: "automations.form.project.localRequired" })}
-              </span>
-            )}
-          </div>
-          <p className="text-foreground-subtle">
-            {intl.formatMessage(
-              { id: "settings.computerUse.uos.vision.scope" },
-              { image: intl.formatMessage({ id: "settings.modelProvider.modality.image" }) },
-            )}
-          </p>
-          {workspacePath && (
-            <p className="break-all text-ui-base">
-              {intl.formatMessage(
-                { id: "settings.computerUse.uos.vision.project" },
-                { project: workspacePath },
-              )}
-            </p>
-          )}
-          <p
-            id="uos-vision-privacy"
-            className="flex items-start gap-2 rounded-lg bg-warning-surface px-3 py-2 text-warning-surface-foreground"
-          >
-            <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {intl.formatMessage({ id: "settings.computerUse.uos.vision.privacy" })}
-          </p>
-        </section>
+        <UosVisionSwitch
+          key={workspaceIdentity?.trim() || workspacePath}
+          workspacePath={workspacePath}
+          workspaceIdentity={workspaceIdentity}
+        />
       </SettingsGroupCard>
       <SettingsGroupCard>
         <details className="group/advanced p-4">

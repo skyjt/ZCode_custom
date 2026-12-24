@@ -9212,6 +9212,11 @@ const enUS: Record<string, string> = {
     "Choose an approved intranet model that supports {image} input and tool calls. At the first screenshot, allow the whole task or send just that image.",
   "settings.computerUse.uos.vision.privacy":
     "Task approval lets AIbuddy send full desktop screenshots to the current model and use the mouse, keyboard and clipboard without further prompts. Access expires when the task ends, you stop it, the connection drops or computer use is idle for 15 minutes. Screenshots may be retained. Hide sensitive information first.",
+  "settings.computerUse.uos.fullAccess.enable": "Enable full access",
+  "settings.computerUse.uos.fullAccess.hint":
+    "Allow all future tasks in this project to control the computer. Turn off to approve each task again.",
+  "settings.computerUse.uos.fullAccess.warning":
+    "All tasks in this project can send full desktop screenshots to the current model and use the mouse, keyboard and clipboard without further confirmation. Access persists across restarts until you turn off full access or general computer use. Screenshots may be retained. Hide sensitive information first.",
   "settings.computerUse.uos.vision.project":
     "Applies only to the local project “{project}”. Start a new session or restart the current one after a change.",
   "settings.computerUse.uos.vision.trust": "Trust and enable",

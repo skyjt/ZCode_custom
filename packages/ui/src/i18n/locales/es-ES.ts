@@ -9338,6 +9338,11 @@ const esES: Record<string, string> = {
     "Elige un modelo autorizado de la intranet compatible con entradas de tipo «{image}» y llamadas a herramientas. En la primera captura, autoriza la tarea o envía solo esa imagen.",
   "settings.computerUse.uos.vision.privacy":
     "Al autorizar la tarea, AIbuddy puede enviar capturas de todo el escritorio al modelo actual y usar el ratón, el teclado y el portapapeles sin volver a preguntar. El permiso caduca al finalizar o detener la tarea, al desconectarse o tras 15 minutos sin usar el control del equipo. Las capturas podrían conservarse. Oculta primero los datos sensibles.",
+  "settings.computerUse.uos.fullAccess.enable": "Activar acceso total",
+  "settings.computerUse.uos.fullAccess.hint":
+    "Permite que todas las tareas futuras de este proyecto controlen el equipo. Desactívalo para volver a autorizar cada tarea.",
+  "settings.computerUse.uos.fullAccess.warning":
+    "Todas las tareas de este proyecto podrán enviar capturas de todo el escritorio al modelo actual y usar el ratón, el teclado y el portapapeles sin pedir otra confirmación. El permiso se conserva al reiniciar hasta que desactives el acceso total o el control general. Las capturas podrían conservarse. Oculta primero los datos sensibles.",
   "settings.computerUse.uos.vision.project":
     "Solo se aplica al proyecto local «{project}». Inicia o reinicia una sesión después de cada cambio.",
   "settings.computerUse.uos.vision.trust": "Confiar y activar",

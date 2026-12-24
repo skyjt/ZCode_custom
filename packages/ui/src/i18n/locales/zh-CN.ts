@@ -8688,6 +8688,11 @@ const zhCN: Record<string, string> = {
     "选择支持「{image}」和工具调用的内网模型。首次截图时可授权整个任务，也可只发送这一张图。",
   "settings.computerUse.uos.vision.privacy":
     "选择「允许本次任务」后，AIbuddy 可将整屏截图发给当前模型，使用鼠标、键盘和剪贴板，无需再次确认。任务结束、停止、连接中断或 15 分钟未使用电脑控制时，授权失效。截图可能留存，请先隐藏敏感信息。",
+  "settings.computerUse.uos.fullAccess.enable": "开启完全访问",
+  "settings.computerUse.uos.fullAccess.hint":
+    "此项目今后的所有任务都可直接操作电脑。关闭后恢复按任务授权。",
+  "settings.computerUse.uos.fullAccess.warning":
+    "此项目的所有任务都可将整屏截图发送给当前模型，使用鼠标、键盘和剪贴板，无需再次确认。重启后仍然有效，直到你关闭完全访问或通用电脑操作。截图可能留存，请先隐藏敏感信息。",
   "settings.computerUse.uos.vision.project":
     "仅对本地项目「{project}」生效。更改后请新建或重启会话。",
   "settings.computerUse.uos.vision.trust": "信任并启用",

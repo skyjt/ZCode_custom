@@ -8798,6 +8798,11 @@ const jaJP: Record<string, string> = {
     "「{image}」入力とツール呼び出しに対応した承認済みの社内モデルを選びます。最初の撮影時にタスク全体を許可するか、その画像だけを送信できます。",
   "settings.computerUse.uos.vision.privacy":
     "タスクを許可すると、AIbuddy は以降の確認なしでデスクトップ全体の画像を現在のモデルに送信し、マウス、キーボード、クリップボードを使用できます。タスクの終了・停止、接続の切断、またはコンピューター操作を 15 分間使わないと許可は失効します。画像が保存される場合があるため、機密情報は先に隠してください。",
+  "settings.computerUse.uos.fullAccess.enable": "フルアクセスを有効にする",
+  "settings.computerUse.uos.fullAccess.hint":
+    "このプロジェクトの今後のすべてのタスクにコンピューターの操作を許可します。オフにするとタスクごとの許可に戻ります。",
+  "settings.computerUse.uos.fullAccess.warning":
+    "このプロジェクトのすべてのタスクで、確認なしでデスクトップ全体の画像を現在のモデルに送信し、マウス、キーボード、クリップボードを使用できます。フルアクセスまたは汎用のコンピューター操作をオフにするまで、再起動後も許可は有効です。画像が保存される場合があるため、機密情報は先に隠してください。",
   "settings.computerUse.uos.vision.project":
     "ローカルプロジェクト「{project}」にのみ適用されます。変更後にセッションを新規作成または再起動してください。",
   "settings.computerUse.uos.vision.trust": "信頼して有効にする",
