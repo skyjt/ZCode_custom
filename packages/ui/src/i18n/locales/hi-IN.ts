@@ -6713,6 +6713,8 @@ const hiIN: Record<string, string> = {
   "chat.goalVerification.checking": "लक्ष्य की पुष्टि हो रही है",
   "chat.goalVerification.incomplete": "लक्ष्य अधूरा है, काम जारी है",
   "chat.goalVerification.complete": "लक्ष्य पूरा हो गया, टास्क समाप्त हो रहा है",
+  "chat.goalVerification.pending": "जाँच बाकी है",
+  "chat.goalVerification.recheck": "फिर जाँचें",
   "chat.goalVerification.cancelled": "लक्ष्य की पुष्टि बीच में रुक गई",
   "chat.goalVerification.openSummary": "सारांश का विस्तार करें",
   "chat.goalBanner.label": "लक्ष्य",

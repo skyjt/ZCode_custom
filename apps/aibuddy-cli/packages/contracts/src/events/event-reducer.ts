@@ -201,6 +201,10 @@ export class EventReducer {
     [EventTypes.ModelComplete]: (p, e) => {
       const payload = e.payload as ModelCompletePayload;
       if (payload.querySource === GOAL_COMPLETION_VERIFICATION_QUERY_SOURCE) {
+        // 新版由生命周期终态统一结算。原始文本即使貌似通过，也可能因截断或越界工具调用被拒绝。
+        if (p.targetCompletionVerificationTimeline.at(-1)?.status === "started") {
+          return { ...p, updatedAt: e.timestamp };
+        }
         return {
           ...p,
           targetCompletionVerifications: [
@@ -302,10 +306,10 @@ export class EventReducer {
         : [...p.targetCompletionVerificationTimeline, nextTimelineItem];
       return {
         ...p,
-        // failed_closed/cancelled 没有 model_complete 结果事件，必须把 lifecycle 结论补进摘要账本；
-        // 正常 completed 继续由既有 model_complete 投影，避免新旧事件把同一次校验计两遍。
+        // 旧事件没有 started 时仍使用 ModelComplete 兼容路径。重复终态不得重复记账。
         targetCompletionVerifications:
-          payload.status === "failed_closed" || payload.status === "cancelled"
+          payload.status !== "started" &&
+          (existing?.status === "started" || (!existing && payload.status !== "completed"))
             ? [
                 ...p.targetCompletionVerifications,
                 payload.verification ??

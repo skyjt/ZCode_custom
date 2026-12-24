@@ -6935,6 +6935,8 @@ const idID: Record<string, string> = {
   "chat.goalVerification.checking": "Sedang memverifikasi tujuan",
   "chat.goalVerification.incomplete": "Tujuan belum tercapai, tugas dilanjutkan",
   "chat.goalVerification.complete": "Tujuan tercapai, mengakhiri tugas",
+  "chat.goalVerification.pending": "Perlu verifikasi",
+  "chat.goalVerification.recheck": "Verifikasi ulang",
   "chat.goalVerification.cancelled": "Verifikasi tujuan terputus",
   "chat.goalVerification.openSummary": "Perluas ringkasan",
   "chat.goalBanner.label": "Tujuan",

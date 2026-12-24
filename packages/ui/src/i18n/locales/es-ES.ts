@@ -7048,6 +7048,8 @@ const esES: Record<string, string> = {
   "chat.goalVerification.checking": "Verificando objetivo",
   "chat.goalVerification.incomplete": "Objetivo incompleto, continuando",
   "chat.goalVerification.complete": "Objetivo completado, finalizando tarea",
+  "chat.goalVerification.pending": "Pendiente de verificación",
+  "chat.goalVerification.recheck": "Volver a verificar",
   "chat.goalVerification.cancelled": "Verificación del objetivo interrumpida",
   "chat.goalVerification.openSummary": "Expandir resumen",
   "chat.goalBanner.label": "Objetivo",

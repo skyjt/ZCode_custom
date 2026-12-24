@@ -6912,6 +6912,8 @@ const enUS: Record<string, string> = {
   "chat.goalVerification.checking": "Verifying goal",
   "chat.goalVerification.incomplete": "Goal incomplete, continuing",
   "chat.goalVerification.complete": "Goal complete, ending task",
+  "chat.goalVerification.pending": "Needs verification",
+  "chat.goalVerification.recheck": "Verify again",
   "chat.goalVerification.cancelled": "Goal verification interrupted",
   "chat.goalVerification.openSummary": "Expand summary",
   "chat.goalBanner.label": "Goal",

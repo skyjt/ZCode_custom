@@ -6991,6 +6991,8 @@ const ptBR: Record<string, string> = {
   "chat.goalVerification.checking": "Verificando objetivo",
   "chat.goalVerification.incomplete": "Objetivo incompleto, continuando",
   "chat.goalVerification.complete": "Objetivo concluído, encerrando tarefa",
+  "chat.goalVerification.pending": "Verificação pendente",
+  "chat.goalVerification.recheck": "Verificar novamente",
   "chat.goalVerification.cancelled": "Verificação do objetivo interrompida",
   "chat.goalVerification.openSummary": "Expandir resumo",
   "chat.goalBanner.label": "Objetivo",

@@ -6471,6 +6471,8 @@ const ruRU: Record<string, string> = {
   "chat.goalVerification.checking": "Проверка цели",
   "chat.goalVerification.incomplete": "Цель не достигнута, продолжаем",
   "chat.goalVerification.complete": "Цель достигнута, завершаем задачу",
+  "chat.goalVerification.pending": "Нужна проверка",
+  "chat.goalVerification.recheck": "Проверить снова",
   "chat.goalVerification.cancelled": "Проверка цели прервана",
   "chat.goalVerification.openSummary": "Развернуть сводку",
   "chat.goalBanner.label": "Цель",

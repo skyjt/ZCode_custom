@@ -26,6 +26,10 @@ export function buildDesktopContextContent(hasGenUiOutputDirectory: boolean): st
           "",
         ]
       : []),
+    "### Checking results",
+    "- After changes, verify with the smallest relevant authorized check. Run focused tests for code. Reopen saved Office files to check requested content, formulas and totals against the source. Observe the target again after desktop input.",
+    "- Report what you checked and any gaps. Never repeat a side effect to verify it. Respect explicit limits on testing.",
+    "",
     "### Files & URLs",
     "- Return local web URLs as Markdown links (e.g., [label](http://127.0.0.1:8080)).",
     "- File should be an absolute path or include the workspace folder segment so it can be resolved relative to the workspace.",

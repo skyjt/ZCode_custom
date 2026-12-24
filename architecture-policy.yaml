@@ -82,6 +82,13 @@ modules:
       - apps/aibuddy-cli/packages/bootstrap/src/active-transcript/contract.ts
     layers: {adapters: .}
     owner: conversation
+  - id: cli-goal-verification
+    roots: [apps/aibuddy-cli/packages/core/src/runtime/goal-verification]
+    managed: true
+    requires: [aibuddy-cli]
+    publicEntrypoints: [apps/aibuddy-cli/packages/core/src/runtime/goal-verification/contract.ts]
+    layers: {app: .}
+    owner: conversation
   - id: cli-session-fork-commit
     roots: [apps/aibuddy-cli/packages/core/src/runtime/session-fork-commit]
     managed: true

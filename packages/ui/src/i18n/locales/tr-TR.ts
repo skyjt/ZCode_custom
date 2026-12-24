@@ -6968,6 +6968,8 @@ const trTR: Record<string, string> = {
   "chat.goalVerification.checking": "Hedef doğrulanıyor",
   "chat.goalVerification.incomplete": "Hedefe henüz ulaşılmadı, görev sürüyor",
   "chat.goalVerification.complete": "Hedefe ulaşıldı, görev sonlandırılıyor",
+  "chat.goalVerification.pending": "Doğrulama bekleniyor",
+  "chat.goalVerification.recheck": "Tekrar doğrula",
   "chat.goalVerification.cancelled": "Hedef doğrulaması kesintiye uğradı",
   "chat.goalVerification.openSummary": "Özeti genişlet",
   "chat.goalBanner.label": "Hedef",

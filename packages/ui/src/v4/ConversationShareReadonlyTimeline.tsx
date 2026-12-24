@@ -344,13 +344,17 @@ export const ConversationTimelineMarkerDivider = memo(function ConversationTimel
       }
       case "goalVerify": {
         const running = marker.outcome === "running";
-        // pass→完成；notSatisfied/failed→未完成（沿用旧版 failed_closed 归「未完成」的处理）。
+        // 验收链路故障会暂停目标，只有明确未达成时才会自动继续。
         const statusId =
           marker.outcome === "running"
             ? "chat.goalVerification.checking"
             : marker.outcome === "pass"
               ? "chat.goalVerification.complete"
-              : "chat.goalVerification.incomplete";
+              : marker.outcome === "failed"
+                ? marker.detail === "cancelled"
+                  ? "chat.goalVerification.cancelled"
+                  : "chat.goalVerification.pending"
+                : "chat.goalVerification.incomplete";
         return {
           icon: MARKER_GOAL_ICON,
           running,

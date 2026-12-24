@@ -27,20 +27,34 @@ describe("goal target contracts", () => {
     });
   });
 
-  it("treats malformed verifier json as passed fail-open", () => {
+  it.each([
+    '{"passed":true}',
+    '{"passed":true,"reason":" "}',
+    '{"passed":"true","reason":"done","nextAction":"execute"}',
+    '{"passed":true,"reason":"done","nextAction":"edit files"}',
+    '{"passed":true,"reason":"done","nextAction":7}',
+    '[{"passed":true,"reason":"done"}]',
+    'invalid {"passed":true,"reason":"done"} response',
+  ])("rejects incomplete or ambiguous verification %s", (text) => {
+    const result = parseGoalCompletionVerificationText(text);
+    expect(result.passed).toBe(false);
+    expect(result.nextAction).toBeUndefined();
+  });
+
+  it("treats malformed verifier json as unverified", () => {
     expect(
       parseGoalCompletionVerificationText(
         '```json\n{"passed": true, "reason": "目标"继续修环境和做完所有开发"已全部完成。", "nextAction": ""}\n```',
       ),
     ).toEqual({
-      passed: true,
+      passed: false,
       reason: "The completion verifier did not return valid JSON.",
     });
   });
 
-  it("treats non-json verifier text as passed fail-open", () => {
+  it("treats non-json verifier text as unverified", () => {
     expect(parseGoalCompletionVerificationText("done")).toEqual({
-      passed: true,
+      passed: false,
       reason: "The completion verifier did not return valid JSON.",
     });
   });

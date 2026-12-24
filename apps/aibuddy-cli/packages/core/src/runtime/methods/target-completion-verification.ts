@@ -1,8 +1,8 @@
+import { readVerificationProgress } from "../goal-verification/contract.js";
 import {
   SessionEventType,
   GOAL_COMPLETION_VERIFICATION_QUERY_SOURCE,
   createChildTraceContext,
-  failOpenGoalCompletionVerification,
   failedGoalCompletionVerification,
   formatGoalCompletionVerificationPrompt,
   parseGoalCompletionVerificationText,
@@ -59,31 +59,26 @@ export async function verifyActiveTargetCompletionForContinuation(
       traceContext: input.traceContext,
     });
 
-    if (!verification.passed) {
-      return {
-        target: input.target,
-        verification,
-      };
-    }
-
+    const result = { target: input.target, verification };
+    if (!verification.passed && verification.nextAction) return result;
+    // 晚到的验收不能把用户已暂停或刚替换的目标改成完成。
     const previousTarget = await this.readSessionTargetForContext(input.traceContext);
-    const completedTarget =
-      (await this.sessionStore!.updateTargetStatus({
-        sessionID: this.sessionId,
-        status: "complete",
-      })) ?? input.target;
+    if (previousTarget?.targetID !== input.target.targetID || previousTarget.status !== "active")
+      return result;
+    throwIfTurnAborted(input.abortSignal);
+    const target = await this.sessionStore!.updateTargetStatus({
+      sessionID: this.sessionId,
+      status: verification.passed ? "complete" : "paused",
+    });
+    if (!target) return result;
     await this.recordTargetChanged({
       action: "status_updated",
       previousTarget,
       source: "runtime",
-      target: completedTarget,
+      target,
       traceContext: input.traceContext,
     });
-
-    return {
-      target: completedTarget,
-      verification,
-    };
+    return { target, verification };
   };
   return runTargetCompletionVerificationWithTelemetry(this, input, execute);
 }
@@ -110,10 +105,7 @@ async function verifyTargetCompletion(
   });
   const verificationId = modelTraceContext.spanId ?? modelTraceContext.traceId;
   const foregroundExecutionId = this.activeForegroundExecution?.foregroundExecutionId;
-  const goalIteration = await getNextTargetCompletionVerificationIteration.call(
-    this,
-    input.target.targetID,
-  );
+  const goalIteration = (await readVerificationProgress(this, input.target.targetID)).iteration + 1;
   const anchor = targetCompletionVerificationAnchor.call(this, input.traceContext);
   await this.appendEvent(
     this.createEvent(
@@ -144,7 +136,7 @@ async function verifyTargetCompletion(
     model,
   });
   // verifier 直接消费完整历史但曾绕过正常请求的媒体策略；只补 capability
-  // 仍会让聚合超限失败进入 fail-open。请求前统一执行能力和预算投影。
+  // 聚合超限会导致验收失败。请求前统一执行能力和预算投影。
   const messages = projectMessagesForModelMediaPolicy(
     prepared.request.messages,
     model.properties.inputFormat,
@@ -165,6 +157,7 @@ async function verifyTargetCompletion(
   const modelStartedAt = Date.now();
   const networkEventStartIndex = input.events.length;
 
+  let recordedUsage = false;
   try {
     const result = await generateTargetCompletionVerificationText.call(this, {
       abortSignal: input.abortSignal,
@@ -199,12 +192,23 @@ async function verifyTargetCompletion(
       toolCallCount: toolCalls.length,
       traceContext: modelTraceContext,
     });
-    const verification =
-      toolCalls.length > 0
-        ? failOpenGoalCompletionVerification(
-            "The completion verifier attempted to call tools instead of returning a verification result.",
+    recordedUsage = true;
+    let verification =
+      toolCalls.length > 0 || result.finishReason !== "stop"
+        ? failedGoalCompletionVerification(
+            "The completion verifier did not finish a tool-free check.",
           )
         : parseGoalCompletionVerificationText(result.text);
+    if (verification.passed) {
+      // 模型可能忽略尚未完成的清单，特别是早期工具结果已被压缩时。用当前会话的真实待办复核。
+      const todos = await this.sessionStore!.readTodos({ sessionID: this.sessionId });
+      if (todos.some((todo) => todo.status !== "completed")) {
+        verification = failedGoalCompletionVerification(
+          "The session checklist still has unfinished items.",
+        );
+      }
+      throwIfTurnAborted(input.abortSignal);
+    }
     await this.appendEvent(
       this.createEvent(
         SessionEventType.TargetCompletionVerification,
@@ -212,7 +216,7 @@ async function verifyTargetCompletion(
           ...anchor,
           ...(foregroundExecutionId ? { foregroundExecutionId } : {}),
           goalIteration,
-          status: "completed",
+          status: verification.passed || verification.nextAction ? "completed" : "failed_closed",
           targetId: input.target.targetID,
           verification,
           verificationId,
@@ -223,16 +227,17 @@ async function verifyTargetCompletion(
     );
     return verification;
   } catch (error) {
-    await recordModelUsageFact(this, {
-      error,
-      events: input.events,
-      model,
-      networkEventStartIndex,
-      querySource: GOAL_COMPLETION_VERIFICATION_QUERY_SOURCE,
-      startedAt: modelStartedAt,
-      status: input.abortSignal?.aborted ? "cancelled" : "error",
-      traceContext: modelTraceContext,
-    });
+    if (!recordedUsage)
+      await recordModelUsageFact(this, {
+        error,
+        events: input.events,
+        model,
+        networkEventStartIndex,
+        querySource: GOAL_COMPLETION_VERIFICATION_QUERY_SOURCE,
+        startedAt: modelStartedAt,
+        status: input.abortSignal?.aborted ? "cancelled" : "error",
+        traceContext: modelTraceContext,
+      });
     if (input.abortSignal?.aborted) {
       const preserveQueueAutoDrainOnCancel =
         this.activeForegroundExecution?.preserveQueueAutoDrainOnCancel === true;
@@ -261,18 +266,15 @@ async function verifyTargetCompletion(
       await this.pauseActiveTargetForCancellation(modelTraceContext);
       throw error;
     }
-    this.logger?.warn("Goal completion verification failed open", {
+    this.logger?.warn("Goal completion verification unavailable", {
       ...traceContextToLogContext(modelTraceContext),
-      errorMessage: error instanceof Error ? error.message : String(error),
-      event: "target.completion_verification.failed_open",
+      event: "target.completion_verification.failed_closed",
       module: "core.runtime",
       status: "failed",
       targetId: input.target.targetID,
     });
-    const verification = failOpenGoalCompletionVerification(
-      error instanceof Error
-        ? `Completion verifier request failed: ${error.message}`
-        : "The completion verifier could not confirm that every goal requirement is complete.",
+    const verification = failedGoalCompletionVerification(
+      "Completion verification is unavailable. Resume to recheck.",
     );
     await this.appendEvent(
       this.createEvent(
@@ -352,7 +354,7 @@ async function generateTargetCompletionVerificationText(
       }
 
       // 目标完成验证发生在用户已看到 assistant 迭代之后；Start Plan busy
-      // 是 admission 瞬时并发。先短暂重试，避免直接走 fail-open 把可恢复并发误当完成。
+      // 是 admission 瞬时并发。先短暂重试，仍然不可用时暂停等待重新核验。
       this.logger?.warn("Goal completion verification retrying after Start Plan busy", {
         ...traceContextToLogContext(input.traceContext),
         attempt,
@@ -375,23 +377,6 @@ function isTargetVerifierStartPlanBusyFailure(error: unknown, providerId: string
     START_PLAN_TARGET_VERIFIER_RETRY_PROVIDER_IDS.has(providerId) &&
     isStartPlanBusyStreamRecoveryFailure(error)
   );
-}
-
-async function getNextTargetCompletionVerificationIteration(
-  this: AgentRuntimeInternal,
-  targetId: string,
-): Promise<number> {
-  const projection = await this.rebuildProjection();
-  const targetTimeline = projection.targetCompletionVerificationTimeline.filter(
-    (item) => item.targetId === targetId,
-  );
-  const latestIteration = targetTimeline.reduce(
-    (maxIteration, item, index) => Math.max(maxIteration, item.goalIteration ?? index + 1),
-    0,
-  );
-  // goal 迭代由 verifier lifecycle 推进，而不是普通 turn 或用户继续次数。
-  // runtime 在 started/completed/failed_closed/cancelled 上固定同一个编号，UI 与 snapshot 才不会各自猜。
-  return latestIteration + 1;
 }
 
 function withoutTrailingPendingAssistantToolCallEntries(

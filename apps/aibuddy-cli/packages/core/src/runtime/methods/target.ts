@@ -1,3 +1,4 @@
+import { readVerificationProgress } from "../goal-verification/contract.js";
 import {
   CoreErrorType,
   SessionEventType,
@@ -82,10 +83,12 @@ export async function executeTargetContinuationCommand(
   const target = await targetContinuationCandidateForCommand.call(this, traceContext);
   if (!target) return null;
 
-  if (
-    options.verifyBeforeContinue === true &&
-    (await hasRunningBackgroundTaskForGoalContinuation.call(this))
-  ) {
+  // 显式恢复待核验目标时，先重试无工具的核验，避免重做已成功的写操作。
+  const verifyBeforeContinue =
+    options.verifyBeforeContinue === true ||
+    (this.config.targetCompletionVerification?.enabled !== false &&
+      (await readVerificationProgress(this, target.targetID)).needsCheck);
+  if (verifyBeforeContinue && (await hasRunningBackgroundTaskForGoalContinuation.call(this))) {
     this.logger?.info("Goal continuation deferred while background tasks are running", {
       ...traceContextToLogContext(traceContext),
       event: "target.continuation.deferred_background_running",
@@ -96,7 +99,7 @@ export async function executeTargetContinuationCommand(
     return null;
   }
 
-  const verificationResult = options.verifyBeforeContinue
+  const verificationResult = verifyBeforeContinue
     ? await verifyActiveTargetCompletionForContinuation.call(this, {
         abortSignal: options.abortSignal,
         target,

@@ -6628,76 +6628,165 @@ describe("AgentRuntime tool loop", () => {
     }
   });
 
-  it("completes the goal when post-turn completion verification fails open", async () => {
-    const sessionId = createSessionId("runtime-target-verify-error-fail-open");
-    const eventStore = createTestSessionEventStore();
-    const sessionStore = new RecordingSessionStore();
-    let modelCallCount = 0;
-    const providerId = "custom-openai";
+  it.each(["busy", "invalid", "truncated", "tool", "no-action", "open-todo"])(
+    "pauses and rechecks before more work after %s verification",
+    async (failure) => {
+      const sessionId = createSessionId("runtime-target-verify-error-recheck");
+      const eventStore = createTestSessionEventStore();
+      const sessionStore = new RecordingSessionStore();
+      let modelCallCount = 0;
+      const providerId = "custom-openai";
 
+      const runtime = createTestAgentRuntime(
+        sessionId,
+        {
+          mode: "build",
+          modelSelection: {
+            modelId: "gpt-5" as never,
+            providerId: providerId as never,
+          },
+          workingDirectory: "/tmp/aibuddy-runtime-target",
+        },
+        {
+          eventStore,
+          modelFactory: createTestModelFactory({
+            async generateText(request: any) {
+              modelCallCount++;
+              if (modelCallCount === 1) {
+                return {
+                  finishReason: "stop",
+                  providerMetadata: undefined,
+                  text: "turn done",
+                  usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                };
+              }
+              expect(request.tools).toEqual([]);
+              const inconclusive = modelCallCount === 2;
+              if (inconclusive && failure === "busy") throw createProviderBusyError(providerId);
+              if (modelCallCount > 3) throw new Error("unexpected continuation");
+              return {
+                finishReason: inconclusive && failure === "truncated" ? "length" : "stop",
+                text:
+                  inconclusive && failure === "invalid"
+                    ? "broken"
+                    : JSON.stringify({
+                        passed: !(inconclusive && failure === "no-action"),
+                        reason: "checked",
+                      }),
+                ...(inconclusive && failure === "tool"
+                  ? { toolCalls: [{ name: "Read", id: "x", input: {} }] }
+                  : {}),
+                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+              };
+            },
+          } as never),
+          sessionStore,
+        },
+      );
+
+      await runtime.ensureSessionPersistedForExternalActivity("/goal Verify error");
+      await sessionStore.setTarget({
+        objective: "Ship target after verifier error",
+        sessionID: sessionId,
+      });
+
+      if (failure === "open-todo") {
+        await sessionStore.updateTodos({
+          sessionID: sessionId,
+          todos: [{ content: "Verify totals", status: "pending", priority: "high" }],
+        });
+      }
+      await runtime.executeTurn("finish target before verification");
+      const result = await runtime.continueActiveTargetIfIdle({
+        verifyBeforeContinue: true,
+      });
+      const stored = await sessionStore.readTarget({ sessionID: sessionId });
+      const events = await eventStore.getEvents(sessionId);
+      const failedVerification = events.find(
+        (event) =>
+          event.type === SessionEventType.TargetCompletionVerification &&
+          (event.payload as any).status === "failed_closed",
+      );
+
+      expect(result).toBeNull();
+      expect(modelCallCount).toBe(2);
+      expect(stored?.status).toBe("paused");
+      expect(failedVerification?.payload).toMatchObject({
+        goalIteration: 1,
+        status: "failed_closed",
+        verification: {
+          passed: false,
+          reason: expect.any(String),
+        },
+      });
+      expect(
+        ((failedVerification?.payload as any)?.verification as { nextAction?: string } | undefined)
+          ?.nextAction,
+      ).toBeUndefined();
+
+      expect(JSON.stringify(failedVerification?.payload)).not.toContain(
+        "concurrency limit exceeded",
+      );
+      expect((await runtime.getProjection()).targetCompletionVerifications).toHaveLength(1);
+      await sessionStore.updateTodos({ sessionID: sessionId, todos: [] });
+      await sessionStore.updateTargetStatus({ sessionID: sessionId, status: "active" });
+      await runtime.continueActiveTargetLoop({
+        trigger: "manual",
+        verifyBeforeFirstContinue: false,
+      });
+      expect(modelCallCount).toBe(3);
+      expect((await sessionStore.readTarget({ sessionID: sessionId }))?.status).toBe("complete");
+    },
+  );
+
+  it("rechecks an unverified goal after a cold start before granting any tool access", async () => {
+    const sessionId = createSessionId("target-recheck-cold");
+    const sessionStore = new RecordingSessionStore();
+    const eventStore = createTestSessionEventStore();
+    const requests: any[] = [];
     const runtime = createTestAgentRuntime(
       sessionId,
+      { mode: "build", workingDirectory: "/tmp/aibuddy-runtime-cold" },
       {
-        mode: "build",
-        modelSelection: {
-          modelId: "gpt-5" as never,
-          providerId: providerId as never,
-        },
-        workingDirectory: "/tmp/aibuddy-runtime-target",
-      },
-      {
+        sessionStore,
         eventStore,
         modelFactory: createTestModelFactory({
           async generateText(request: any) {
-            modelCallCount++;
-            if (modelCallCount === 1) {
-              return {
-                finishReason: "stop",
-                providerMetadata: undefined,
-                text: "turn done",
-                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-              };
-            }
-            throw createProviderBusyError(providerId);
+            requests.push(request);
+            return {
+              finishReason: "stop",
+              text: JSON.stringify({ passed: true, reason: "verified table totals" }),
+              usage: {},
+            };
           },
         } as never),
-        sessionStore,
       },
     );
-
-    await runtime.ensureSessionPersistedForExternalActivity("/goal Verify error");
-    await sessionStore.setTarget({
-      objective: "Ship target after verifier error",
+    await runtime.ensureSessionPersistedForExternalActivity("/goal Check totals");
+    const target = await sessionStore.setTarget({
       sessionID: sessionId,
+      objective: "Check totals",
     });
-
-    await runtime.executeTurn("finish target before verification");
-    const result = await runtime.continueActiveTargetIfIdle({
-      verifyBeforeContinue: true,
-    });
-    const stored = await sessionStore.readTarget({ sessionID: sessionId });
-    const events = await eventStore.getEvents(sessionId);
-    const failedVerification = events.find(
-      (event) =>
-        event.type === SessionEventType.TargetCompletionVerification &&
-        (event.payload as any).status === "failed_closed",
-    );
-
-    expect(result).toBeNull();
-    expect(modelCallCount).toBe(2);
-    expect(stored?.status).toBe("complete");
-    expect(failedVerification?.payload).toMatchObject({
-      goalIteration: 1,
-      status: "failed_closed",
-      verification: {
-        passed: true,
-        reason: "Completion verifier request failed: model admission concurrency limit exceeded",
-      },
-    });
+    for (const [id, targetId, status] of [
+      ["first", target.targetID, "started"],
+      ["last", target.targetID, "failed_closed"],
+      ["unrelated", "other", "completed"],
+    ] as const) {
+      await sessionStore.saveSessionEntry({
+        sessionID: sessionId,
+        id,
+        type: SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
+        time: { created: 1, updated: 1 },
+        data: { payload: { targetId, goalIteration: 4, status } },
+      });
+    }
+    await runtime.continueActiveTargetLoop({ trigger: "manual", verifyBeforeFirstContinue: false });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].tools).toEqual([]);
     expect(
-      ((failedVerification?.payload as any)?.verification as { nextAction?: string } | undefined)
-        ?.nextAction,
-    ).toBeUndefined();
+      (await runtime.getProjection()).targetCompletionVerificationTimeline.at(-1),
+    ).toMatchObject({ goalIteration: 5, status: "completed" });
+    expect((await sessionStore.readTarget({ sessionID: sessionId }))?.status).toBe("complete");
   });
 
   it("projects historical media capability and budget before target completion verification", async () => {
@@ -7152,95 +7241,101 @@ describe("AgentRuntime tool loop", () => {
     expect(modelCallCount).toBe(2);
   });
 
-  it("does not continue the old goal when it is replaced while the verifier is running", async () => {
-    const sessionId = createSessionId("runtime-target-verifier-replace-race");
-    const eventStore = createTestSessionEventStore();
-    const sessionStore = new RecordingSessionStore();
-    const verifierStarted = deferred();
-    const verifierMayFinish = deferred();
-    const requestOrder: string[] = [];
+  it.each(["passed", "failed", "invalid"])(
+    "does not change a replacement goal on late %s verification",
+    async (outcome) => {
+      const sessionId = createSessionId("runtime-target-verifier-replace-race");
+      const eventStore = createTestSessionEventStore();
+      const sessionStore = new RecordingSessionStore();
+      const verifierStarted = deferred();
+      const verifierMayFinish = deferred();
+      const requestOrder: string[] = [];
 
-    const initialTarget: SessionGoal = {
-      sessionID: sessionId,
-      targetID: "target_replace_old",
-      objective: "Old objective",
-      summaryTitle: null,
-      status: "active",
-      tokenBudget: null,
-      tokensUsed: 0,
-      timeUsedSeconds: 0,
-      time: { created: 1, updated: 1 },
-    };
-    const replacementTarget: SessionGoal = {
-      ...initialTarget,
-      targetID: "target_replace_new",
-      objective: "Replacement objective",
-      time: { created: 2, updated: 2 },
-    };
+      const initialTarget: SessionGoal = {
+        sessionID: sessionId,
+        targetID: "target_replace_old",
+        objective: "Old objective",
+        summaryTitle: null,
+        status: "active",
+        tokenBudget: null,
+        tokensUsed: 0,
+        timeUsedSeconds: 0,
+        time: { created: 1, updated: 1 },
+      };
+      const replacementTarget: SessionGoal = {
+        ...initialTarget,
+        targetID: "target_replace_new",
+        objective: "Replacement objective",
+        time: { created: 2, updated: 2 },
+      };
 
-    const runtime = createTestAgentRuntime(
-      sessionId,
-      { mode: "build", workingDirectory: "/tmp/aibuddy-runtime-target-replace-race" },
-      {
-        eventStore,
-        modelFactory: createTestModelFactory({
-          async generateText(request: any) {
-            const latestText = providerContentToText(
-              withoutAgentListingMessages(request.messages).at(-1)?.content,
-            );
-            if (latestText.includes("Verify whether the active session goal")) {
-              requestOrder.push("verifier-old");
-              verifierStarted.resolve();
-              await verifierMayFinish.promise;
-              return {
-                finishReason: "stop",
-                providerMetadata: undefined,
-                text: JSON.stringify({
-                  nextAction: "Continue the old objective.",
-                  passed: false,
-                  reason: "The old target is not complete.",
-                }),
-                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-              };
-            }
-            if (latestText.includes("Continue working toward the active session goal.")) {
-              requestOrder.push(
-                latestText.includes("Replacement objective")
-                  ? "continuation-new"
-                  : "continuation-old",
+      const runtime = createTestAgentRuntime(
+        sessionId,
+        { mode: "build", workingDirectory: "/tmp/aibuddy-runtime-target-replace-race" },
+        {
+          eventStore,
+          modelFactory: createTestModelFactory({
+            async generateText(request: any) {
+              const latestText = providerContentToText(
+                withoutAgentListingMessages(request.messages).at(-1)?.content,
               );
-              return {
-                finishReason: "stop",
-                providerMetadata: undefined,
-                text: "continued replacement goal",
-                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-              };
-            }
-            throw new Error(`unexpected request: ${latestText}`);
-          },
-        } as never),
-        sessionStore,
-      },
-    );
+              if (latestText.includes("Verify whether the active session goal")) {
+                requestOrder.push("verifier-old");
+                verifierStarted.resolve();
+                await verifierMayFinish.promise;
+                return {
+                  finishReason: "stop",
+                  providerMetadata: undefined,
+                  text:
+                    outcome === "invalid"
+                      ? "invalid"
+                      : JSON.stringify({
+                          nextAction: outcome === "passed" ? "" : "Continue the old objective.",
+                          passed: outcome === "passed",
+                          reason: "Old target verdict",
+                        }),
+                  usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                };
+              }
+              if (latestText.includes("Continue working toward the active session goal.")) {
+                requestOrder.push(
+                  latestText.includes("Replacement objective")
+                    ? "continuation-new"
+                    : "continuation-old",
+                );
+                return {
+                  finishReason: "stop",
+                  providerMetadata: undefined,
+                  text: "continued replacement goal",
+                  usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                };
+              }
+              throw new Error(`unexpected request: ${latestText}`);
+            },
+          } as never),
+          sessionStore,
+        },
+      );
 
-    await runtime.ensureSessionPersistedForExternalActivity("/goal Replace during verifier");
-    sessionStore.targets.set(sessionId, initialTarget);
+      await runtime.ensureSessionPersistedForExternalActivity("/goal Replace during verifier");
+      sessionStore.targets.set(sessionId, initialTarget);
 
-    const pendingOldContinuation = runtime.continueActiveTargetIfIdle({
-      verifyBeforeContinue: true,
-    });
-    await verifierStarted.promise;
-    sessionStore.targets.set(sessionId, replacementTarget);
-    verifierMayFinish.resolve();
+      const pendingOldContinuation = runtime.continueActiveTargetIfIdle({
+        verifyBeforeContinue: true,
+      });
+      await verifierStarted.promise;
+      sessionStore.targets.set(sessionId, replacementTarget);
+      verifierMayFinish.resolve();
 
-    await expect(pendingOldContinuation).resolves.toBeNull();
-    const replacementContinuation = await runtime.continueActiveTargetIfIdle({
-      verifyBeforeContinue: false,
-    });
+      await expect(pendingOldContinuation).resolves.toBeNull();
+      const replacementContinuation = await runtime.continueActiveTargetIfIdle({
+        verifyBeforeContinue: false,
+      });
 
-    expect(replacementContinuation?.response).toBe("continued replacement goal");
-    expect(requestOrder).toEqual(["verifier-old", "continuation-new"]);
-  });
+      expect(replacementContinuation?.response).toBe("continued replacement goal");
+      expect(requestOrder).toEqual(["verifier-old", "continuation-new"]);
+    },
+  );
 
   it("appends a plan-mode reminder at request time without filtering tool contracts", async () => {
     const sessionId = createSessionId("runtime-plan-mode-reminder");

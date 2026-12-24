@@ -6433,6 +6433,8 @@ const zhCN: Record<string, string> = {
   "chat.goalVerification.checking": "目标校验中",
   "chat.goalVerification.incomplete": "目标未完成，任务继续",
   "chat.goalVerification.complete": "目标已完成，任务结束",
+  "chat.goalVerification.pending": "待核验",
+  "chat.goalVerification.recheck": "重新核验",
   "chat.goalVerification.cancelled": "目标校验已中断",
   "chat.goalVerification.openSummary": "展开摘要",
   "chat.goalBanner.label": "目标",

@@ -87,6 +87,9 @@ describe("goal tools", () => {
     );
     expect(verifierPrompt).toContain("primary natural language of the objective");
     expect(verifierPrompt).toContain("Keep JSON property names exactly in English");
+    expect(verifierPrompt).toContain("final change");
+    expect(verifierPrompt).toContain("formulas");
+    expect(verifierPrompt).toContain("fresh observation");
     expect(verifierPrompt).toContain("First classify the objective");
     expect(verifierPrompt).toContain("inspect any todo list, TodoRead result, or TodoWrite result");
     expect(verifierPrompt).toContain("complete the unfinished todo before other work");
@@ -142,15 +145,15 @@ describe("goal tools", () => {
     });
   });
 
-  it("defaults verifier infrastructure failures to passed without nextAction", () => {
+  it("keeps historical failure helpers fail-closed without nextAction", () => {
     expect(
       failOpenGoalCompletionVerification("The completion verifier did not return valid JSON."),
     ).toEqual({
-      passed: true,
+      passed: false,
       reason: "The completion verifier did not return valid JSON.",
     });
     expect(parseGoalCompletionVerificationText("not json")).toEqual({
-      passed: true,
+      passed: false,
       reason: "The completion verifier did not return valid JSON.",
     });
   });

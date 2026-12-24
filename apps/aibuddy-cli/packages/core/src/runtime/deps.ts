@@ -92,7 +92,6 @@ export {
   formatTodoStateForModel,
   formatGoalStateForModel,
   formatGoalContinuationPrompt,
-  failOpenGoalCompletionVerification,
   failedGoalCompletionVerification,
   formatGoalCompletionVerificationFailurePrompt,
   formatGoalCompletionVerificationPassedContent,

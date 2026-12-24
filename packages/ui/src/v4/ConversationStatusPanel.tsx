@@ -90,6 +90,7 @@ import type { ConversationStatusPanelWorkflowRunTarget } from "@/v4/conversation
 import { workflowRunOpenTarget } from "@/v4/conversationStatusPanelModel.js";
 import {
   buildConversationGoalIterationSummaries,
+  goalNeedsVerification,
   getConversationGoalElapsedSeconds,
 } from "@/v4/conversationGoalSummaryModel.js";
 
@@ -461,6 +462,9 @@ function GoalStatusSection({
     getConversationGoalElapsedSeconds(goal, now),
     intl.formatMessage,
   );
+  const resumeLabel = intl.formatMessage({
+    id: goalNeedsVerification(goal) ? "chat.goalVerification.recheck" : "chat.target.resume",
+  });
   const control = isPausable ? (
     <ControlHintTooltip title={intl.formatMessage({ id: "chat.target.pause" })}>
       <Button
@@ -478,7 +482,7 @@ function GoalStatusSection({
       </Button>
     </ControlHintTooltip>
   ) : isPaused ? (
-    <ControlHintTooltip title={intl.formatMessage({ id: "chat.target.resume" })}>
+    <ControlHintTooltip title={resumeLabel}>
       <Button
         type="button"
         variant="ghost"
@@ -486,11 +490,11 @@ function GoalStatusSection({
         className="shrink-0"
         data-goal-action="resume"
         disabled={!onResumeGoal}
-        aria-label={intl.formatMessage({ id: "chat.target.resume" })}
+        aria-label={resumeLabel}
         onClick={onResumeGoal}
       >
         <PlayIcon className="size-3.5" />
-        {intl.formatMessage({ id: "chat.target.resume" })}
+        {resumeLabel}
       </Button>
     </ControlHintTooltip>
   ) : isDone ? (
@@ -1466,7 +1470,11 @@ function ConversationStatusPanelImpl(props: ConversationStatusPanelProps) {
   const goalDuration = formatDurationUnits(goalSeconds, intl.formatMessage);
   const goalStatus =
     goal && goal.status !== "active"
-      ? intl.formatMessage({ id: `chat.capsule.goal.${goal.status}` })
+      ? intl.formatMessage({
+          id: goalNeedsVerification(goal)
+            ? "chat.goalVerification.pending"
+            : `chat.capsule.goal.${goal.status}`,
+        })
       : "";
   const todoStatus = model.plan?.items.some((item) => item.status === "inProgress")
     ? "running"

@@ -57,10 +57,27 @@ The verifier returns a structured pass/fail result:
 
 - pass: runtime updates the goal to `complete` and skips further continuation;
 - fail with a usable `nextAction`: keep the goal `active` and inject `Continue working toward the active session goal. <nextAction>` into the next model-only continuation turn.
-- invalid verifier JSON: treat the verification as passed, update the goal to `complete`, and skip further continuation.
-- verifier request/system error: keep the goal `active` but do not invent a continuation step when there is no usable `nextAction`.
+- Before accepting a positive result, cross-check any checklist in the active session against the authoritative todo store. An unresolved item or unreadable checklist blocks success. Ask the user to review it without replaying work.
+- For an unavailable verifier, malformed or contradictory answer, truncated output, tool call or missing action on rejection, emit `failed_closed` with `passed: false`, no next action, then pause the same active goal. Never copy provider errors into the result.
+- The CLI owns verification and the session store owns the goal. Recheck identity and status before changing it. A person resuming a pending verification requests a new tool-free check first. Only a valid rejection with a next action may start further work. This also applies after cold resume using the saved lifecycle entries. Cancellation follows the existing Stop path.
+- Desktop and replay clients render pending verification from the paused goal and its last failed verification. Keep the existing resume command, statuses, storage and disabled-verifier behavior. Old completed goals remain unchanged.
+- For ordinary desktop work the existing desktop context requests concrete evidence after changes. Use focused tests for code, reopen office documents to check the requested content and totals, and observe the target after UI input. Do not repeat an action to verify it. No extra verifier call for ordinary chat.
 
-The verifier JSON shape is `{"passed": boolean, "reason": string, "nextAction": string}`. The parser accepts a raw JSON object and tolerates model responses that wrap that object in a Markdown fenced code block with a `json` language marker. If the verifier emits malformed JSON, the runtime treats that verifier output as a pass because there is no trustworthy continuation condition to drive another goal iteration. If the verifier concludes the goal cannot be satisfied in the current session, it still returns `passed: false`, explains the blocker in `reason`, and puts the smallest useful user-facing unblock step in `nextAction`. `nextAction` is also projected to the AIbuddy app runtime snapshot so the summary panel can replace the next iteration title. The verifier result is runtime projection data, not goal business state. A dynamic switch can disable the verifier by setting the compatibility config key `targetCompletionVerification.enabled` to `false`; when disabled, runtime skips the verifier and continues the active goal until another control surface pauses, clears, or replaces it.
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant V as Verifier
+    participant S as Session store
+    participant U as Client
+    A->>V: Inspect evidence without tools
+    V-->>A: Missing or invalid result
+    A->>S: failed_closed, pause matching goal
+    S-->>U: Live event or restored snapshot
+    U->>A: Explicit resume
+    A->>V: Check again before any further work
+```
+
+The verifier JSON shape is `{"passed": boolean, "reason": string, "nextAction": string}`. The parser accepts a raw JSON object and tolerates model responses that wrap that object in a Markdown fenced code block with a `json` language marker. Require one JSON object with a boolean verdict and a nonempty reason. A passing answer cannot request more work. If the verifier concludes the goal cannot be satisfied in the current session, it still returns `passed: false`, explains the blocker in `reason`, and puts the smallest useful user-facing unblock step in `nextAction`. `nextAction` is also projected to the AIbuddy app runtime snapshot so the summary panel can replace the next iteration title. The verifier result is runtime projection data, not goal business state. A dynamic switch can disable the verifier by setting the compatibility config key `targetCompletionVerification.enabled` to `false`; when disabled, runtime skips the verifier and continues the active goal until another control surface pauses, clears, or replaces it.
 
 Continuation is skipped when:
 
@@ -268,7 +285,7 @@ calls retain their own existing policy.
 - Goal prompts escape user-provided objectives before embedding them in system-reminder XML and explicitly say that plans, todos, checklists, proxy signals, and elapsed effort are not completion evidence by themselves. The verifier prompt also requires unfinished todos to be completed before the goal can pass.
 - Successful goal mutations emit `target_changed`; projection updates `SessionProjection.target`; AIbuddy app-server forwards the event through `_meta.aibuddy.target`.
 - Runtime verifies post-turn goal completion through a separate no-tool model request; tests cover verifier pass, verifier fail continuation, disabled verifier, and prompt/query source projection.
-- Verifier malformed JSON is treated as pass so an unparseable verifier response cannot leave an otherwise finished goal active without a continuation condition.
+- Malformed responses and request failures pause the goal. Tests cover recovery, cancellation, cold replay and a replacement goal during verification.
 - Resume injects goal state into model history.
 - Runtime accounts goal usage for turns that started with an active goal.
 - Runtime generates goal summary titles with the title sidecar and emits `summary_updated` without blocking goal continuation.

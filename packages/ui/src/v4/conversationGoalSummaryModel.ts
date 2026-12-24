@@ -21,6 +21,13 @@ function visibleNextAction(value: string | undefined): string | null {
   return nextAction;
 }
 
+export function goalNeedsVerification(goal: GoalState): boolean {
+  const latest = goal.verifications.at(-1);
+  return (
+    goal.status === "paused" && latest?.iteration === goal.iteration && latest.outcome === "failed"
+  );
+}
+
 function requiredIterationCount(goal: GoalState): number {
   const maxTodoIteration = (goal.iterations ?? []).reduce(
     (maximum, entry) => Math.max(maximum, entry.iteration),
@@ -37,9 +44,7 @@ function requiredIterationCount(goal: GoalState): number {
     goal.status === "active" ||
     goal.status === "notSatisfied" ||
     (goal.status === "paused" && latestVerification?.outcome === "notSatisfied");
-  const statusIteration = continuationIsOpen
-    ? goal.iteration + 1
-    : Math.max(1, goal.iteration);
+  const statusIteration = continuationIsOpen ? goal.iteration + 1 : Math.max(1, goal.iteration);
   return Math.max(1, statusIteration, maxTodoIteration, maxVerificationIteration);
 }
 
@@ -63,7 +68,7 @@ export function buildConversationGoalIterationSummaries(
       iteration,
       title:
         iteration === 1
-          ? (goal.summaryTitle?.trim() || goal.objective.trim() || null)
+          ? goal.summaryTitle?.trim() || goal.objective.trim() || null
           : visibleNextAction(previousVerification?.nextAction),
       items,
       completedCount,

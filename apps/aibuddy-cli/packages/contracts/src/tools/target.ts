@@ -16,17 +16,11 @@ export const GoalStatus = {
 export type GoalStatus = (typeof GoalStatus)[keyof typeof GoalStatus];
 
 export const MAX_GOAL_OBJECTIVE_CHARS = 4_000;
-export const GOAL_COMPLETION_VERIFICATION_QUERY_SOURCE =
-  "target_completion_verification";
+export const GOAL_COMPLETION_VERIFICATION_QUERY_SOURCE = "target_completion_verification";
 export const GOAL_COMPLETION_VERIFICATION_FALLBACK_REASON =
   "The completion verifier could not confirm that every goal requirement is complete.";
 
-export const GoalStatusSchema = z.enum([
-  "active",
-  "paused",
-  "budget_limited",
-  "complete",
-]);
+export const GoalStatusSchema = z.enum(["active", "paused", "budget_limited", "complete"]);
 
 export const GoalTokenBudgetSchema = z
   .number()
@@ -119,8 +113,7 @@ export function normalizeGoalObjective(value: string): string {
 export function formatGoalStateForModel(goal: SessionGoal | null): string {
   if (!goal) return "";
 
-  const budget =
-    goal.tokenBudget === null ? "none" : goal.tokenBudget.toString();
+  const budget = goal.tokenBudget === null ? "none" : goal.tokenBudget.toString();
   return [
     "Current session goal state (authoritative):",
     `Status: ${goal.status}`,
@@ -136,13 +129,9 @@ export function formatGoalStateForModel(goal: SessionGoal | null): string {
 
 export function formatGoalContinuationPrompt(
   goal: SessionGoal,
-  verification?: Pick<
-    GoalCompletionVerificationOutput,
-    "nextAction" | "reason"
-  > | null,
+  verification?: Pick<GoalCompletionVerificationOutput, "nextAction" | "reason"> | null,
 ): string {
-  const tokenBudget =
-    goal.tokenBudget === null ? "none" : goal.tokenBudget.toString();
+  const tokenBudget = goal.tokenBudget === null ? "none" : goal.tokenBudget.toString();
   const remainingTokens =
     goal.tokenBudget === null
       ? "unbounded"
@@ -193,11 +182,8 @@ export function formatGoalContinuationPrompt(
   ].join("\n");
 }
 
-export function formatGoalCompletionVerificationPrompt(
-  goal: SessionGoal,
-): string {
-  const tokenBudget =
-    goal.tokenBudget === null ? "none" : goal.tokenBudget.toString();
+export function formatGoalCompletionVerificationPrompt(goal: SessionGoal): string {
+  const tokenBudget = goal.tokenBudget === null ? "none" : goal.tokenBudget.toString();
 
   return [
     "Verify whether the active session goal is actually complete.",
@@ -237,6 +223,8 @@ export function formatGoalCompletionVerificationPrompt(
     "",
     "Use the conversation context before this verification request as the evidence source.",
     "Pass only if the conversation and current known state show that every explicit requirement, named file, command, test, gate, and deliverable in the objective is complete.",
+    "For changes, require evidence after the final change. Look for relevant code checks, a reopened document with the requested sections or slides, or workbook values, formulas and totals checked against the source. For desktop input, require a fresh observation of the result. A write or input acknowledgement alone cannot establish correctness.",
+    "Ask for the smallest authorized check that would resolve any gap. Never ask to repeat a potentially completed action to test it. Respect user limits on testing and permission boundaries.",
     "Before passing, inspect any todo list, TodoRead result, or TodoWrite result in the conversation context. If any todo is still pending or in_progress, return passed false and make nextAction the smallest useful action to complete the unfinished todo before other work.",
     "Fail if any requirement is missing, incomplete, weakly verified, or only represented by a plan, todo/checklist update, planning phase completion, elapsed effort, or plausible final answer.",
     "When failing, put the next smallest useful action in nextAction. This nextAction will become the next iteration title in the app UI.",
@@ -280,39 +268,29 @@ export function formatGoalCompletionVerificationPassedContent(input: {
 }
 
 export function escapeGoalPromptText(input: string): string {
-  return input
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+  return input.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 export function parseGoalCompletionVerificationText(
   text: string,
 ): GoalCompletionVerificationOutput {
   const parsed = parseJsonObject(text);
-  if (!parsed) {
-    // verifier 是 goal 完成闸门，但 provider 偶发坏 JSON 属于裁判链路故障；
-    // 按产品语义 fail-open，避免已经交付的 goal 被格式错误卡在继续迭代。
-    return failOpenGoalCompletionVerification(
-      "The completion verifier did not return valid JSON.",
-    );
-  }
-
-  const passed = parsed.passed === true;
-  const reason =
-    readString(parsed.reason) ?? GOAL_COMPLETION_VERIFICATION_FALLBACK_REASON;
+  // 只有明确结论才能改变目标状态。非法字段不能被宽松转换成通过或续跑指令。
+  if (!parsed)
+    return failedGoalCompletionVerification("The completion verifier did not return valid JSON.");
+  const reason = readString(parsed.reason);
   const nextAction = readString(parsed.nextAction);
-
-  return {
-    ...(nextAction ? { nextAction } : {}),
-    passed,
-    reason,
-  };
+  if (
+    typeof parsed.passed !== "boolean" ||
+    !reason ||
+    (parsed.nextAction !== undefined && typeof parsed.nextAction !== "string") ||
+    (parsed.passed && nextAction)
+  )
+    return failedGoalCompletionVerification(GOAL_COMPLETION_VERIFICATION_FALLBACK_REASON);
+  return { ...(nextAction ? { nextAction } : {}), passed: parsed.passed, reason };
 }
 
-export function failedGoalCompletionVerification(
-  reason: string,
-): GoalCompletionVerificationOutput {
+export function failedGoalCompletionVerification(reason: string): GoalCompletionVerificationOutput {
   // 这个兜底表示 verifier 自身失败，不是模型给出的下一步。
   // 若写入 nextAction，UI 会把内部控制文案当成下一轮迭代标题展示。
   return {
@@ -321,63 +299,18 @@ export function failedGoalCompletionVerification(
   };
 }
 
-export function failOpenGoalCompletionVerification(
-  reason: string,
-): GoalCompletionVerificationOutput {
-  // 这里表示 verifier 基础设施/格式失败，不是 verifier 明确判定目标未完成。
-  // 默认通过能避免 goal 因裁判链路偶发失败被无限卡住，同时保留 reason 供日志和 UI 排查。
-  return {
-    passed: true,
-    reason,
-  };
-}
+/** @deprecated 兼容旧调用方的导出名。校验失败统一暂停，不再自动通过。 */
+export const failOpenGoalCompletionVerification = failedGoalCompletionVerification;
 
 function parseJsonObject(text: string): Record<string, unknown> | undefined {
-  const candidates = collectJsonObjectCandidates(text);
-
-  for (const candidate of candidates) {
-    const parsed = parseJsonObjectCandidate(candidate);
-    if (parsed) return parsed;
-  }
-  return undefined;
-}
-
-function collectJsonObjectCandidates(text: string): string[] {
   const trimmed = text.trim();
-  const candidates = [trimmed];
-  const stringValue = parseJsonString(trimmed);
-  if (stringValue) candidates.push(stringValue);
-  const fenced = extractFencedJsonCandidate(trimmed);
-  if (fenced) candidates.push(fenced);
-  if (stringValue) {
-    const fencedStringValue = extractFencedJsonCandidate(stringValue);
-    if (fencedStringValue) candidates.push(fencedStringValue);
-  }
-  return candidates;
-}
-
-function parseJsonObjectCandidate(
-  text: string,
-): Record<string, unknown> | undefined {
-  const trimmed = text.trim();
-  const start = trimmed.indexOf("{");
-  const end = trimmed.lastIndexOf("}");
-  if (start < 0 || end < start) return undefined;
   try {
-    const parsed = JSON.parse(trimmed.slice(start, end + 1));
+    // 内网端点可能在 JSON 外加一层字符串或完整 Markdown 围栏。拒绝截取夹杂在其他文本中的对象。
+    const value = JSON.parse(extractFencedJsonCandidate(trimmed) ?? trimmed) as unknown;
+    const parsed: unknown =
+      typeof value === "string" ? JSON.parse(extractFencedJsonCandidate(value) ?? value) : value;
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function parseJsonString(text: string): string | undefined {
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    return typeof parsed === "string" && parsed.trim().length > 0
-      ? parsed.trim()
       : undefined;
   } catch {
     return undefined;
@@ -387,16 +320,12 @@ function parseJsonString(text: string): string | undefined {
 function extractFencedJsonCandidate(text: string): string | undefined {
   // goal verifier 偶尔会把结构化 JSON 包进 Markdown code fence，
   // 甚至被外层编码成字符串；这里统一剥出 fenced 内容后再走同一个 JSON object 解析。
-  const match = text
-    .trim()
-    .match(/^```[ \t]*(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n?```$/i);
+  const match = text.trim().match(/^```[ \t]*(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n?```$/i);
   return match?.[1]?.trim();
 }
 
 function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : undefined;
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }
 
 export const TargetStatus = GoalStatus;
@@ -415,23 +344,17 @@ export const TargetReadInputJsonSchema = GoalReadInputJsonSchema;
 export const TargetReadOutputSchema = GoalReadOutputSchema;
 export type TargetReadOutput = GoalReadOutput;
 export const TargetReadOutputJsonSchema = GoalReadOutputJsonSchema;
-export const TargetCompletionVerificationOutputSchema =
-  GoalCompletionVerificationOutputSchema;
-export type TargetCompletionVerificationOutput =
-  GoalCompletionVerificationOutput;
+export const TargetCompletionVerificationOutputSchema = GoalCompletionVerificationOutputSchema;
+export type TargetCompletionVerificationOutput = GoalCompletionVerificationOutput;
 export const normalizeTargetObjective = normalizeGoalObjective;
 export const formatTargetStateForModel = formatGoalStateForModel;
 export const formatTargetContinuationPrompt = formatGoalContinuationPrompt;
-export const formatTargetCompletionVerificationPrompt =
-  formatGoalCompletionVerificationPrompt;
+export const formatTargetCompletionVerificationPrompt = formatGoalCompletionVerificationPrompt;
 export const formatTargetCompletionVerificationFailurePrompt =
   formatGoalCompletionVerificationFailurePrompt;
 export const formatTargetCompletionVerificationPassedContent =
   formatGoalCompletionVerificationPassedContent;
-export const parseTargetCompletionVerificationText =
-  parseGoalCompletionVerificationText;
-export const failedTargetCompletionVerification =
-  failedGoalCompletionVerification;
-export const failOpenTargetCompletionVerification =
-  failOpenGoalCompletionVerification;
+export const parseTargetCompletionVerificationText = parseGoalCompletionVerificationText;
+export const failedTargetCompletionVerification = failedGoalCompletionVerification;
+export const failOpenTargetCompletionVerification = failOpenGoalCompletionVerification;
 export const escapeTargetPromptText = escapeGoalPromptText;

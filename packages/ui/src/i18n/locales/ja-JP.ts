@@ -6489,6 +6489,8 @@ const jaJP: Record<string, string> = {
   "chat.goalVerification.checking": "ゴールを検証中",
   "chat.goalVerification.incomplete": "ゴール未達成のため続行します",
   "chat.goalVerification.complete": "ゴールを達成したため、タスクを終了します",
+  "chat.goalVerification.pending": "要確認",
+  "chat.goalVerification.recheck": "再確認",
   "chat.goalVerification.cancelled": "ゴールの検証が中断されました",
   "chat.goalVerification.openSummary": "概要を展開",
   "chat.goalBanner.label": "ゴール",

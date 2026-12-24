@@ -6328,6 +6328,8 @@ const koKR: Record<string, string> = {
   "chat.goalVerification.checking": "목표 검증 중",
   "chat.goalVerification.incomplete": "목표 미완료, 계속 진행",
   "chat.goalVerification.complete": "목표 완료, 작업 종료",
+  "chat.goalVerification.pending": "확인 필요",
+  "chat.goalVerification.recheck": "다시 확인",
   "chat.goalVerification.cancelled": "목표 검증이 중단되었습니다",
   "chat.goalVerification.openSummary": "요약 펼치기",
   "chat.goalBanner.label": "목표",

@@ -54,7 +54,7 @@ const capsuleServices={projectService:{resolveSessionDirectories:async()=>({cwd:
 }};
 function Fixture() {
  const [session, setSession] = useState("a");
- const [goalStatus, setGoalStatus] = useState("active");
+ const [goalStatus, setGoalStatus] = useState(query.has("unverified") ? "paused" : "active");
  const [todoVisible, setTodoVisible] = useState(true);
  const [todoState, setTodoState] = useState("pending");
  const [gitVisible, setGitVisible] = useState(true);
@@ -87,7 +87,7 @@ function Fixture() {
     {query.has("banner") ? <ChatErrorBanner error={{code:"LAYOUT_SAMPLE",message:"Current model unavailable"}} /> : null}
     <ComposerStatusRow key={session}>
      {real ? <ConversationStatusPanel workspacePath="/example" parentSessionId="parent"
-      goal={{targetId:"g",objective:"Full objective for capsule verification",summaryTitle:query.has("long") ? "Long objective title for verifying capsule responsive shrinking and trailing mask" : "Short objective",status:goalStatus,summaryHidden:query.has("goalHidden"),timeUsedSeconds:12,activeRunStartedAtMs:null,iteration:0,verifications:[],iterations:[]}}
+      goal={{targetId:"g",objective:"Full objective for capsule verification",summaryTitle:query.has("long") ? "Long objective title for verifying capsule responsive shrinking and trailing mask" : "Short objective",status:goalStatus,summaryHidden:query.has("goalHidden"),timeUsedSeconds:12,activeRunStartedAtMs:null,iteration:query.has("unverified") ? 1 : 0,verifications:query.has("unverified") ? [{iteration:1,outcome:"failed",at:1,anchorRowId:1}] : [],iterations:[]}}
       latestFileChanges={gitVisible ? {kind:"turnHeader",rowId:1,entityId:"turn-a",turnId:"turn-a",state:"completed",fileChanges:{files:changeItems.length,additions:3,deletions:1,version:1,state:"active"}} : null}
       worktreeRoot={query.has("worktree")?primaryDirectory:undefined}
       fileChangesContext={{workspacePath:"/example",sessionId:session,logEpoch:"epoch",fetchFileChanges,onOpenCodeViewer:source=>{window.openedSource=source;setResult(source.type === "agent-turn-review" ? "review:"+source.items.length : "patch:"+(source.path || "all"));if(source.type === "agent-turn-review")setReviewState(current=>stampSidePaneTabsOwnership(openCodeViewerSidePane(current,source,session),{workspaceKey:"/example",ownerTaskId:session}));}}}
@@ -233,6 +233,26 @@ for (const mobile of [false, true])
           await page.close();
         }
       });
+
+test("paused unverified goal has a distinct recheck action", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin + "fixture?theme=light&locale=zh-CN&real=1&unverified=1", {
+      timeout: 120_000,
+    });
+    const goal = page.locator('[data-status-capsule="goal"]');
+    await goal.waitFor({ timeout: 120_000 });
+    assert.match(await goal.innerText(), /待核验/);
+    await goal.click();
+    const resume = page.locator('[data-goal-action="resume"]');
+    assert.match(await resume.innerText(), /重新核验/);
+    await resume.click();
+    await page.locator('[data-goal-action="pause"]').waitFor();
+    assert.doesNotMatch(await goal.innerText(), /待核验/);
+  } finally {
+    await page.close();
+  }
+});
 
 test("real Goal, Todo and activity controls preserve their owners", async () => {
   const page = await browser.newPage();
