@@ -8,6 +8,7 @@ import {
   parseBuiltInModelInheritParent,
   parsePluginSubagentModelSelectionOverrides,
   DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
+  isIntranetExcludedPluginId,
   AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID,
   modelSelectionSchema,
   type SubagentRuntimeConfig,
@@ -92,7 +93,9 @@ interface PluginAgentDiscovery {
 
 const BUILT_IN_AGENT_NAMES = new Set(["general-purpose", "Explore"]);
 /** 保留名比较用：落盘文件名会转小写，所以任何大小写写法都算同一个保留名。 */
-const BUILT_IN_AGENT_NAMES_LOWERCASE = new Set([...BUILT_IN_AGENT_NAMES].map((n) => n.toLowerCase()));
+const BUILT_IN_AGENT_NAMES_LOWERCASE = new Set(
+  [...BUILT_IN_AGENT_NAMES].map((n) => n.toLowerCase()),
+);
 const PLUGIN_MANIFEST_PATHS = [
   join(".aibuddy-plugin", "plugin.json"),
   join(".zcode-plugin", "plugin.json"),
@@ -144,7 +147,7 @@ function createBuiltInAgents(
       modelSelectionOverride: exploreOverride,
       ...(inheritParent.includes("Explore") ? { inheritParentModel: true } : {}),
       systemPrompt: "",
-      tools: ["Bash", "Glob", "Grep", "Read", "WebFetch", "WebSearch", "TodoWrite"],
+      tools: ["Bash", "Glob", "Grep", "Read", "WebFetch", "TodoWrite"],
       path: "built-in:Explore",
       scope: "built-in",
       source: "built-in",
@@ -460,6 +463,7 @@ async function readEnabledPluginRecords(
   const installed = await readInstalledPluginRecords(pluginStorageRoot);
   const records = installed.filter(
     (record) =>
+      !isIntranetExcludedPluginId(record.id) &&
       config.enabledPlugins[record.id] === true &&
       // 卸载抑制优先于遗留的安装/启用记录，不能只在缓存兜底时检查而复活官方插件。
       !(
@@ -470,7 +474,8 @@ async function readEnabledPluginRecords(
   const seenIds = new Set(installed.map((record) => record.id));
   for (const cacheRoot of await scanOfficialPluginCacheRoots(pluginStorageRoot)) {
     const id = `${cacheRoot.name}@${AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID}`;
-    if (seenIds.has(id) || config.suppressedBuiltins.includes(id)) continue;
+    if (isIntranetExcludedPluginId(id) || seenIds.has(id) || config.suppressedBuiltins.includes(id))
+      continue;
     const enabled = config.enabledPlugins[id] ?? DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.has(id);
     if (!enabled) continue;
     for (const versionRoot of cacheRoot.versionRoots) {

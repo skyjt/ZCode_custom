@@ -28,7 +28,6 @@ import type { AIbuddyAppOptions } from "../src/app/types.js";
 import {
   configureAIbuddyPlugin,
   describeAIbuddyPlugin,
-  enrichCachedClaudeMarketplaceIconsForOverview,
   getAIbuddyPluginsOverview,
   installAIbuddyMarketplacePlugin,
   listAIbuddyPlugins,
@@ -179,7 +178,7 @@ describe("AIbuddy plugins", () => {
     }
   });
 
-  it("starts cached Claude icon migration without blocking overview callers", async () => {
+  it("does not fetch icons from stale Claude cache", async () => {
     const root = await mkdtemp(join(tmpdir(), "aibuddy-bootstrap-icon-migration-"));
     const pluginStorageRoot = join(root, "plugins");
     const marketplaceRoot = join(pluginStorageRoot, "marketplaces", "claude-plugins-official");
@@ -192,43 +191,50 @@ describe("AIbuddy plugins", () => {
           plugins: [{ name: "figma", source: "./figma" }],
         }),
       );
-      let resolveFetch!: (response: Response) => void;
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(
-          () =>
-            new Promise<Response>((resolve) => {
-              resolveFetch = resolve;
-            }),
-        ),
-      );
-
-      expect(
-        enrichCachedClaudeMarketplaceIconsForOverview({
-          env: {},
-          pluginStorageRoot,
-          skipUserConfig: true,
-          workingDirectory: root,
-        }),
-      ).toBeUndefined();
-
-      resolveFetch(
-        new Response(
-          JSON.stringify([{ name: "figma", icon: "figma/icon.png", mimeType: "image/png" }]),
-          { status: 200 },
-        ),
-      );
-      await vi.waitFor(async () => {
-        const saved = JSON.parse(
-          await readFile(join(marketplaceRoot, "marketplace.json"), "utf8"),
-        ) as { plugins: Array<{ icon?: string }> };
-        expect(saved.plugins[0]?.icon).toBe(
-          "https://cdn-zcode.z.ai/zcode/official-plugin/assets/figma/icon.png",
-        );
+      const fetch = vi.fn(() => {
+        throw new Error("unexpected external request");
       });
+      vi.stubGlobal("fetch", fetch);
+      const overview = await getAIbuddyPluginsOverview({
+        env: {},
+        pluginStorageRoot,
+        skipUserConfig: true,
+        workingDirectory: root,
+      });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(overview.marketplaces.map((marketplace) => marketplace.id)).toEqual([
+        "zcode-plugins-official",
+      ]);
+      const saved = JSON.parse(await readFile(join(marketplaceRoot, "marketplace.json"), "utf8"));
+      expect(saved.plugins[0]).not.toHaveProperty("icon");
     } finally {
       vi.unstubAllGlobals();
       await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("keeps offline plugin definitions without public-only tools or icon URLs", () => {
+    expect(OFFICIAL_PLUGIN_DEFINITIONS.map(({ name }) => name).sort()).toEqual([
+      "android-emulator",
+      "browser-use",
+      "computer-use",
+      "design",
+      "documents",
+      "intranet-skills",
+      "ios-simulator",
+      "node-repl-host",
+      "officecli",
+      "pdf",
+      "plugin-creator",
+      "presentations",
+      "restore-legacy-sessions",
+      "skill-creator",
+      "spreadsheets",
+      "visualize",
+      "zcode-guide",
+    ]);
+    for (const plugin of OFFICIAL_PLUGIN_DEFINITIONS) {
+      expect(plugin.listing?.icon ?? "").not.toMatch(/^https?:/i);
     }
   });
 
@@ -400,7 +406,7 @@ describe("AIbuddy plugins", () => {
         workingDirectory: root,
       });
       expect(outcome.plugins.find((plugin) => plugin.name === "documents")?.enabled).toBe(false);
-      for (const name of ["pdf", "presentations", "spreadsheets", "image-search"])
+      for (const name of ["pdf", "presentations", "spreadsheets"])
         expect(outcome.plugins.find((plugin) => plugin.name === name)?.enabled).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -756,7 +762,7 @@ describe("AIbuddy plugins", () => {
     }
   });
 
-  it("includes the merged AIbuddy official marketplace and Claude marketplace for empty storage", async () => {
+  it("exposes only the bundled marketplace for empty storage without remote registration", async () => {
     const root = await mkdtemp(join(tmpdir(), "aibuddy-bootstrap-default-marketplace-"));
 
     try {
@@ -768,42 +774,24 @@ describe("AIbuddy plugins", () => {
         workingDirectory: root,
       });
 
-      expect(overview.marketplaces).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            id: "zcode-plugins-official",
-            isOfficial: true,
-            name: "zcode-plugins-official",
-            pluginCount: 18,
-            source: {
-              source: "url",
-              url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
-            },
-          }),
-          expect.objectContaining({
-            id: "claude-plugins-official",
-            isOfficial: true,
-            name: "claude-plugins-official",
-            pluginCount: 0,
-            source: {
-              repo: "anthropics/claude-plugins-official",
-              source: "github",
-            },
-          }),
-        ]),
-      );
-      expect(
-        JSON.parse(await readFile(join(pluginStorageRoot, "known_marketplaces.json"), "utf8")),
-      ).toMatchObject({
-        marketplaces: [
-          expect.objectContaining({
-            id: "zcode-plugins-official",
-          }),
-          expect.objectContaining({
-            id: "claude-plugins-official",
-          }),
-        ],
-      });
+      expect(overview.marketplaces).toEqual([
+        expect.objectContaining({
+          id: "zcode-plugins-official",
+          isOfficial: true,
+          name: "zcode-plugins-official",
+          pluginCount: 16,
+          source: {
+            source: "file",
+            path: join(
+              pluginStorageRoot,
+              "marketplaces",
+              "zcode-plugins-official",
+              "marketplace.json",
+            ),
+          },
+        }),
+      ]);
+      expect(existsSync(join(pluginStorageRoot, "known_marketplaces.json"))).toBe(false);
     } finally {
       await rm(root, { force: true, recursive: true });
     }
@@ -1643,7 +1631,7 @@ describe("AIbuddy plugins", () => {
     }
   });
 
-  it("clears stale builtin suppression when an official CDN entry with the same id is installed", async () => {
+  it("restores bundled content even when an old official CDN entry has the same id", async () => {
     const root = await mkdtemp(join(tmpdir(), "aibuddy-bootstrap-cdn-suppression-"));
     const pluginStorageRoot = join(root, "plugins");
     const userConfigPath = join(root, "config.json");
@@ -1709,7 +1697,7 @@ describe("AIbuddy plugins", () => {
         plugins?: { suppressedBuiltins?: string[] };
       };
       expect(config.plugins?.suppressedBuiltins ?? []).not.toContain(DOCUMENTS_PLUGIN_ID);
-      expect(existsSync(join(pluginStorageRoot, "installed_plugins.json"))).toBe(true);
+      expect(existsSync(join(pluginStorageRoot, "installed_plugins.json"))).toBe(false);
     } finally {
       await rm(root, { force: true, recursive: true });
     }
@@ -2528,10 +2516,7 @@ describe("AIbuddy plugins", () => {
         expect.arrayContaining([expect.objectContaining({ id: `${pluginName}@${marketplaceId}` })]),
       );
       expect(existsSync(join(pluginStorageRoot, "marketplaces", marketplaceId))).toBe(false);
-      const knownBeforeRefresh = JSON.parse(
-        await readFile(join(pluginStorageRoot, "known_marketplaces.json"), "utf8"),
-      ) as { marketplaces: Array<{ id: string }> };
-      expect(knownBeforeRefresh.marketplaces.some((item) => item.id === marketplaceId)).toBe(false);
+      expect(existsSync(join(pluginStorageRoot, "known_marketplaces.json"))).toBe(false);
 
       const dryRun = await installAIbuddyMarketplacePlugin({
         dryRun: true,
@@ -2726,10 +2711,15 @@ describe("AIbuddy plugins", () => {
       expect(
         overview.marketplaces.find((marketplace) => marketplace.id === "zcode-plugins-official"),
       ).toMatchObject({
-        pluginCount: 18,
+        pluginCount: 16,
         source: {
-          source: "url",
-          url: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
+          source: "file",
+          path: join(
+            pluginStorageRoot,
+            "marketplaces",
+            "zcode-plugins-official",
+            "marketplace.json",
+          ),
         },
       });
       expect(overview.diagnostics).toEqual(

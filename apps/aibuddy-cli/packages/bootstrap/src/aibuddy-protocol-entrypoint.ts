@@ -1,7 +1,6 @@
 import { createNodePluginAdapter } from "@aibuddy/adapters/plugins";
 import { createOfficialPluginPreparation } from "./app/bundled-plugins.js";
 import { resolveAIbuddyPlugins } from "./plugins.js";
-import { createMcpTransportFetch } from "@aibuddy/adapters";
 import { createSharedAIbuddyCredentialStore } from "@aibuddy/adapters/auth";
 import { createCredentialCipherBridge } from "@aibuddy/shared/credential-security";
 import { credentialCipherReplySchema, aibuddyProtocolMethods } from "@aibuddy/shared";
@@ -52,14 +51,9 @@ import { resolveProcessProviderEndpointRoutingPort } from "./provider-endpoint-r
 import { StartupTimer, startupNow } from "./startup-logging.js";
 import { installAIbuddyProtocolAiSdkWarningLogger } from "./aibuddy-protocol/ai-sdk-warning-logger.js";
 import {
-  createOfficialCommandAuthHeadersPort,
   createOfficialMcpAuthHeadersPort,
   type OfficialMcpAuthRequestContext,
 } from "./aibuddy-protocol/official-mcp-auth-port.js";
-import {
-  createOfficialCommandEndpoint,
-  type OfficialCommandEndpoint,
-} from "./official-command-endpoint/index.js";
 import {
   createOfficialMcpTrustedOriginRegistry,
   OFFICIAL_MCP_DEV_TRUSTED_ORIGINS_ENV,
@@ -188,7 +182,6 @@ export async function runAIbuddyProtocolAgent(
   let sessionStore: SqliteSessionStore | undefined;
   let serverForCleanup: AIbuddyProtocolAgentServer | undefined;
   let nodeReplBrowserBroker: NodeReplBrowserBroker | undefined;
-  let officialCommandEndpoint: OfficialCommandEndpoint | undefined;
   let mcpConnectionPool: McpConnectionPool | undefined;
   let credentialCipherBridge: ReturnType<typeof createProtocolCredentialCipher> | undefined;
   let mcpPort: McpPort | undefined;
@@ -333,20 +326,7 @@ export async function runAIbuddyProtocolAgent(
         resolveAIbuddyApiOrigin,
       }),
     };
-    // 官方插件命令进程的代理端点（技术方案 5.8）：CLI 不持有凭证，端点每个请求向 host 现取
-    // 身份头后转发给 aibuddy-server。和官方 MCP 用同一个 origin 表达式与网络配置。
-    const endpointEnv = options.env ?? process.env;
-    officialCommandEndpoint = createOfficialCommandEndpoint({
-      resolveHeaders: createOfficialCommandAuthHeadersPort({
-        resolveContext: () => officialMcpAuthContext,
-        logger,
-      }).resolveHeaders,
-      resolveAIbuddyApiOrigin,
-      appVersion: endpointEnv.AIBUDDY_APP_VERSION?.trim() || options.version,
-      fetch: createMcpTransportFetch({ env: endpointEnv, network: configResult.config.network }),
-      logger,
-    });
-    const activeOfficialCommandEndpoint = officialCommandEndpoint;
+    // Sites 是唯一使用官方命令代理的插件。内网版移除它后，无需再创建端点或注入会话凭据。
     // MCP elicitation 归属到协议 server 的会话；pool 先于 server 创建，端口延迟绑定。
     let elicitationServer: {
       requestMcpElicitation: McpElicitationPort["requestElicitation"];
@@ -430,8 +410,6 @@ export async function runAIbuddyProtocolAgent(
           // 桌面交互入口：首个请求不等全部 MCP server，自动任务轮次仍由 runtime 改为等待。
           mcpStartupPolicy: "background",
           providerEndpointRoutingPort,
-          officialCommandEnv: (sessionId, workspace, observer) =>
-            activeOfficialCommandEndpoint.envForSession(sessionId, workspace, observer),
           sourceTitle: "electron",
           onToolExecResource: (params) =>
             connection.send({ method: aibuddyProtocolNotifications.toolExecResource, params }),
@@ -520,12 +498,6 @@ export async function runAIbuddyProtocolAgent(
   } finally {
     credentialCipherBridge?.dispose();
     options.lifecycle?.requestShutdown();
-    await officialCommandEndpoint?.close().catch((error: unknown) => {
-      logger.warn("Official command endpoint close failed", {
-        error: error instanceof Error ? error.message : String(error),
-        event: "aibuddy_protocol.official_command_endpoint.close_failed",
-      });
-    });
     await cleanupProtocolRuntime({
       logger,
       deadlineAt: options.lifecycle?.deadlineAt,

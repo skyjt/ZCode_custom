@@ -4,7 +4,7 @@ import { OFFICIAL_OFFICECLI_PLUGIN } from "./official-officecli-plugin.js";
 
 // 内置插件的商店信息 seed（原样写入官方 marketplace.json 的条目 raw，键名与 CDN 目录
 // schema 一致：displayName_i18n / examplePrompts_i18n 等），解析复用 adapter 的
-// parseEntryStoreListing。icon 指向官方 assets CDN；请求失败时 UI 会安全降级为默认图标。
+// parseEntryStoreListing。内网版由界面使用本地资源，不提供远程图片。
 export interface OfficialPluginListingSeed {
   displayName?: string;
   displayName_i18n?: Record<string, string>;
@@ -67,8 +67,7 @@ export interface OfficialPluginDefinition {
   version: string;
 }
 
-const ZAI_AUTHOR = { name: "Z.ai", url: "https://z.ai" } as const;
-const OFFICIAL_PLUGIN_ASSETS_BASE_URL = "https://cdn-zcode.z.ai/zcode/official-plugin/assets";
+const ZAI_AUTHOR = { name: "Z.ai" } as const;
 
 export const OFFICIAL_NODE_REPL_HOST_REQUIRED_SEED_PATHS = ["dist/mcp/server.js"] as const;
 const NODE_REPL_HOST_BUILD_IDENTITY_PATH = "dist/build-identity.json";
@@ -218,7 +217,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "developer-tools",
       displayName: "Android Emulator",
       displayName_i18n: { "zh-CN": "Android 模拟器" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/android-emulator/icon.png`,
       description_i18n: {
         "zh-CN": "提供 Android 开发工作流与模拟器自动化能力。",
       },
@@ -242,7 +240,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "productivity",
       displayName: "Browser Use",
       displayName_i18n: { "zh-CN": "浏览器操作" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/browser-use/icon.png`,
       description_i18n: {
         "zh-CN": "操作 AIbuddy 内置浏览器，检查网页并验证交互。",
       },
@@ -278,8 +275,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
         category: "productivity",
         displayName,
         displayName_i18n: { "zh-CN": chineseName },
-        // 复用已发布的文档图标，拆分插件无需依赖新 CDN 资源。
-        icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/document-skills/icon.png`,
         description_i18n: { "zh-CN": `创建、编辑与审阅${chineseName}（${skill.toUpperCase()}）。` },
       },
       name,
@@ -301,32 +296,11 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     }),
   ),
   {
-    // 沿用原聚合文档插件的官方搜图能力，仅拆出独立开关；认证仍由官方 MCP adapter 注入。
-    defaultEnabled: true,
-    listing: {
-      author: ZAI_AUTHOR,
-      category: "productivity",
-      displayName: "Image Search",
-      displayName_i18n: { "zh-CN": "搜图" },
-      description_i18n: { "zh-CN": "查找插图与参考配图。" },
-    },
-    name: "image-search",
-    requiredSeedPaths: [".mcp.json"],
-    rootCandidates: [
-      "packages/image-search-plugin",
-      "../image-search-plugin",
-      "../../image-search-plugin",
-      "../../../image-search-plugin",
-    ],
-    version: "0.1.1",
-  },
-  {
     listing: {
       author: ZAI_AUTHOR,
       category: "developer-tools",
       displayName: "iOS Simulator",
       displayName_i18n: { "zh-CN": "iOS 模拟器" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/ios-simulator/icon.png`,
       description_i18n: {
         "zh-CN": "提供 iOS 开发工作流与模拟器自动化能力。",
       },
@@ -346,7 +320,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Restore Legacy Sessions",
       displayName_i18n: { "zh-CN": "恢复旧版会话" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/restore-legacy-sessions/icon.png`,
       description_i18n: {
         "zh-CN": "将旧版会话恢复为 AIbuddy 任务与会话记录。",
       },
@@ -368,7 +341,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       author: ZAI_AUTHOR,
       category: "utilities",
       displayName: "Plugin Creator",
-      // 创建器使用客户端自带图标，不再借用 skill-creator 的远端图片。
       displayName_i18n: { "zh-CN": "插件创建器" },
       description_i18n: {
         "zh-CN": "开发、校验 AIbuddy 插件，完成本地 dev 市场安装、试用与更新。",
@@ -398,7 +370,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "Skill Creator",
       displayName_i18n: { "zh-CN": "技能创建器" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/skill-creator/icon.png`,
       description_i18n: { "zh-CN": "创建、编辑和验证可复用的 AIbuddy 技能。" },
     },
     name: "skill-creator",
@@ -419,7 +390,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       category: "utilities",
       displayName: "AIbuddy Guide",
       displayName_i18n: { "zh-CN": "AIbuddy 使用指南" },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-guide/icon.png`,
       description_i18n: {
         "zh-CN": "提供 AIbuddy 配置指南与插件、技能、MCP、命令和钩子诊断。",
       },
@@ -490,8 +460,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       description_i18n: {
         "zh-CN": "自动化桌面应用：智能体驱动鼠标、键盘与界面元素，代你完成实际任务。",
       },
-      // 插件更名为 computer-use 后，CDN 图标仍发布在 aibuddy-cua 目录；沿用资源路径避免 404。
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-cua/icon.png`,
     },
     rootCandidates: [
       "packages/aibuddy-cua-plugin",
@@ -507,49 +475,6 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     // 这里的 version 追踪上游 aibuddy-cua runtime 版本，使插件 UI 展示、缓存路径、
     // marketplace 条目都对齐；具体版本由原子 producer bump 工作流维护。
     version: "0.6.6",
-  },
-  {
-    // AIbuddy Sites（技术方案 4）：Skill 指导 Agent 把项目改造并打包成 runner 可直接运行的产物包，
-    // 再用 skills/site-deploy/scripts/aibuddy-site.mjs（CLI，随 skill 目录分发）上传发布；commands/ 是 /site-* 斜杠命令。
-    // 0.4.0 起自带 Sites 面板（UI plugin）：MCP server 与面板页面构建进 dist/，只给面板用，模型看不到
-    // （docs/site/sites-panel.md）。默认开启，用户不必先去设置里打开就能让 Agent 部署站点。
-    componentTypes: ["ui"],
-    name: "zcode-site",
-    defaultEnabled: true,
-    listing: {
-      author: ZAI_AUTHOR,
-      category: "productivity",
-      displayName: "AIbuddy Sites",
-      displayName_i18n: { "zh-CN": "AIbuddy Sites" },
-      description_i18n: {
-        "zh-CN": "把 Web 项目改造为可在云端 Linux 运行的部署包，一个 start.sh 即可启动。",
-      },
-      examplePrompts: ["Deploy this project as a website"],
-      examplePrompts_i18n: { "zh-CN": ["把这个项目部署成网站"] },
-      icon: `${OFFICIAL_PLUGIN_ASSETS_BASE_URL}/zcode-site/icon.png`,
-    },
-    rootCandidates: [
-      "packages/aibuddy-site-plugin",
-      "../aibuddy-site-plugin",
-      "../../aibuddy-site-plugin",
-      "../../../aibuddy-site-plugin",
-    ],
-    requiredSeedPaths: [
-      "commands/site-deploy.md",
-      "skills/site-deploy/scripts/aibuddy-site.mjs",
-      "skills/site-deploy/scripts/stage.mjs",
-      "skills/site-deploy/scripts/errors.mjs",
-      "skills/site-deploy/SKILL.md",
-      "skills/site-deploy/templates/static.sh",
-      "skills/site-deploy/templates/static-server.mjs",
-      "skills/site-deploy/templates/node.sh",
-      "skills/site-deploy/templates/python.sh",
-      // 缺了会 seed 出能看到面板入口却启动不了 MCP server 的残缺插件。
-      "dist/server.mjs",
-      "dist/ui/panel.html",
-    ],
-    // 旧清单会为每个历史会话启动单独的 Sites 进程。无状态服务按工作区复用，升级清单缓存。
-    version: "0.5.2",
   },
 ];
 

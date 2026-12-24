@@ -1,9 +1,8 @@
 import { rm } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, win32 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   addSuppressedBuiltinInFileConfig,
-  createConfig,
   createConfigWithPluginMigrations,
   resolvePath,
   enablePluginsByDefaultInFileConfig,
@@ -18,8 +17,6 @@ import {
   addMarketplace,
   comparePluginUpdate,
   describeMarketplacePlugin,
-  enrichCachedClaudeMarketplaceIcons,
-  ensureDefaultPluginMarketplaces,
   discoverNodePlugins,
   ensureMarketplaceManifestAvailable,
   getPluginSourceDiagnosticCode,
@@ -55,7 +52,6 @@ import type {
 } from "@aibuddy/contracts";
 import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE, isOfficialMarketplaceId } from "@aibuddy/contracts";
 import {
-  DEFAULT_PLUGIN_MARKETPLACES,
   AIBUDDY_CUA_OFFICIAL_PLUGIN_ID,
   isAIbuddyCuaInternalFeatureEnabled,
 } from "@aibuddy/shared";
@@ -362,16 +358,6 @@ export async function getAIbuddyPluginsOverview(
   options: ResolveAIbuddyPluginsOptions = {},
 ): Promise<AIbuddyPluginsOverviewData> {
   const { configResult, pluginStorageRoot, workingDirectory } = await resolvePluginContext(options);
-  const knownIds = new Set(loadKnownMarketplacesSync(pluginStorageRoot).map(({ id }) => id));
-  if (DEFAULT_PLUGIN_MARKETPLACES.some(({ id }) => !knownIds.has(id))) {
-    // 只有首次登记缺失的默认市场才写入，锁内重读；已有目录的普通浏览无需等下载。
-    await withPluginStorageLock(
-      pluginStorageRoot,
-      async () => ensureDefaultPluginMarketplaces(pluginStorageRoot),
-      options.pluginStorageLock,
-      options.abortSignal ?? options.pluginPreparation?.signal,
-    );
-  }
   const outcome = await resolveAIbuddyPlugins({
     ...options,
     configResult,
@@ -392,7 +378,7 @@ export async function getAIbuddyPluginsOverview(
   const installedIds = new Set(installed.map((record) => record.id));
 
   // 每个市场的 manifest 只读一次：同时取 entries（目录条目）与 featured（策展名单）。
-  // zcode-plugins-official 的内置与 CDN 分片已在 adapter 层合并为唯一 canonical manifest。
+  // 内网版官方市场只读本地 seed，用户配置的市场仍按自身来源投影。
   const catalogs: Array<{
     summary: AIbuddyMarketplaceSummaryData;
     entries: PluginMarketplaceEntry[];
@@ -446,7 +432,8 @@ export async function getAIbuddyPluginsOverview(
     (def) =>
       suppressed.has(`${def.name}@${AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE}`) &&
       // computer-use 的恢复入口需要 internal 特性开启（与 restoreBuiltinPluginCore 同口径）。
-      (def.name !== "computer-use" || isAIbuddyCuaInternalFeatureEnabled(options.env ?? process.env)),
+      (def.name !== "computer-use" ||
+        isAIbuddyCuaInternalFeatureEnabled(options.env ?? process.env)),
   ).map((def) => {
     const listing = def.listing
       ? parseEntryStoreListing({ name: def.name, ...def.listing })
@@ -507,19 +494,6 @@ export async function getAIbuddyPluginsOverview(
       ),
     ],
   };
-}
-
-export function enrichCachedClaudeMarketplaceIconsForOverview(
-  options: ResolveAIbuddyPluginsOptions = {},
-): void {
-  const configResult = options.configResult ?? createConfig(options);
-  const pluginStorageRoot =
-    options.pluginStorageRoot ??
-    getPluginStorageRoot(getCliStorageRoot(resolvePath(configResult.config.storage.dir)));
-  // 图标是可选展示增强：overview 不等待网络；仅写回阶段进入 storage lock。
-  void enrichCachedClaudeMarketplaceIcons(pluginStorageRoot, (write) =>
-    withPluginStorageLock(pluginStorageRoot, write),
-  );
 }
 
 export async function listAIbuddyPlugins(
@@ -649,8 +623,7 @@ export async function updateAIbuddyPluginMarketplace(
 async function updateAIbuddyPluginMarketplaceLocked(
   options: UpdateAIbuddyMarketplaceOptions,
 ): Promise<AIbuddyMarketplaceUpdateData> {
-  const { configResult, pluginStorageRoot, workingDirectory } = await resolvePluginContext(options);
-  await ensureDefaultPluginMarketplaces(pluginStorageRoot);
+  const { configResult, pluginStorageRoot } = await resolvePluginContext(options);
   const declared = resolveDeclaredMarketplaceSources({
     configResult,
   });
@@ -672,7 +645,9 @@ async function updateAIbuddyPluginMarketplaceLocked(
   const updated: KnownMarketplaceRecord[] = [];
   const declarationDiagnostics: PluginLoadOutcome["diagnostics"] = [];
   for (const marketplaceId of targetIds) {
-    const declarationSource = declared.get(marketplaceId);
+    const declarationSource = isOfficialMarketplaceId(marketplaceId)
+      ? undefined
+      : declared.get(marketplaceId);
     const knownRecord = knownById.get(marketplaceId);
     if (
       options.marketplace &&
@@ -727,16 +702,19 @@ async function updateAIbuddyPluginMarketplaceLocked(
   };
 }
 
-export const installAIbuddyMarketplacePlugin = pluginMutation(installAIbuddyMarketplacePluginLocked);
+export const installAIbuddyMarketplacePlugin = pluginMutation(
+  installAIbuddyMarketplacePluginLocked,
+);
 async function installAIbuddyMarketplacePluginLocked(
   options: InstallAIbuddyMarketplacePluginOptions,
 ): Promise<AIbuddyPluginInstallData> {
   const { configResult, pluginStorageRoot, workingDirectory } = await resolvePluginContext(options);
-  await ensureDefaultPluginMarketplaces(pluginStorageRoot);
   if (options.dryRun === true) {
-    const declarationSource = resolveDeclaredMarketplaceSources({
-      configResult,
-    }).get(options.marketplace);
+    const declarationSource = isOfficialMarketplaceId(options.marketplace)
+      ? undefined
+      : resolveDeclaredMarketplaceSources({
+          configResult,
+        }).get(options.marketplace);
     const known = loadKnownMarketplacesSync(pluginStorageRoot).find(
       (record) => record.id === options.marketplace,
     );
@@ -1041,7 +1019,9 @@ async function restoreBuiltinPluginCore(options: RestoreBuiltinPluginOptions): P
   ) {
     // overview 虽然隐藏了恢复入口，但协议调用仍可绕过 UI 写用户配置。
     // 功能开关关闭时在写盘前失败，确保用户配置与插件缓存都保持零痕迹。
-    throw new Error("computer-use built-in plugin requires AIBUDDY_CUA_PRODUCT_HELPER to be enabled");
+    throw new Error(
+      "computer-use built-in plugin requires AIBUDDY_CUA_PRODUCT_HELPER to be enabled",
+    );
   }
   const { configResult, pluginStorageRoot } = await resolvePluginContext(options);
   // 准备取消或失败时不能先改变配置；seed 不按抑制态过滤，成功后再提交恢复。
@@ -1108,7 +1088,6 @@ async function validateAIbuddyPluginLocked(
   options: ValidateAIbuddyPluginOptions,
 ): Promise<PluginLoadOutcome["diagnostics"]> {
   const { pluginStorageRoot } = await resolvePluginContext(options);
-  await ensureDefaultPluginMarketplaces(pluginStorageRoot);
   if (options.source) {
     try {
       const source = await parseMarketplaceSourceInput(options.source);
@@ -1298,6 +1277,7 @@ async function materializeDeclaredMarketplaceForExplicitAction(input: {
   pluginStorageRoot: string;
   workingDirectory: string;
 }): Promise<void> {
+  if (isOfficialMarketplaceId(input.marketplaceId)) return;
   const source = resolveDeclaredMarketplaceSources(input).get(input.marketplaceId);
   if (!source) return;
   const known = loadKnownMarketplacesSync(input.pluginStorageRoot).find(

@@ -341,7 +341,7 @@ Review carefully.`,
     expect(prompt).toContain(
       "- Explore: Custom mutable explorer (Tools: Write, mcp__local-tools__query)",
     );
-    expect(prompt).not.toContain("Tools: Read, Bash, WebFetch, WebSearch, TodoWrite");
+    expect(prompt).not.toContain("Tools: Read, Bash, WebFetch, TodoWrite");
   });
 
   it("leaves built-in Explore on inherited model by default", () => {
@@ -400,7 +400,7 @@ Review carefully.`,
     });
 
     expect(prompt).toContain("Explore");
-    expect(prompt).toContain("Tools: Read, Bash, WebFetch, WebSearch, TodoWrite");
+    expect(prompt).toContain("Tools: Read, Bash, WebFetch, TodoWrite");
     expect(prompt).not.toContain("Glob");
     expect(prompt).not.toContain("Grep");
   });

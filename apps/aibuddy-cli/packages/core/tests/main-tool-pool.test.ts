@@ -41,7 +41,7 @@ describe("main agent tool pool", () => {
       },
     );
 
-    // 无 skillPort 故不含 Skill；WebSearch 是普通 client-side wrapper。
+    // 无 skillPort 故不含 Skill；内网版保留显式 URL 读取，不注册公网搜索。
     // 顺序按 builtInTools 注册顺序。
     expect(defaultRuntime.getToolRegistry().list()).toEqual([
       "ToolSearch",
@@ -49,7 +49,6 @@ describe("main agent tool pool", () => {
       "Read",
       "Bash",
       "WebFetch",
-      "WebSearch",
       "TodoWrite",
     ]);
     // allowlist ["Read","Glob","Bash","Write"] 与 Explore 白名单求交后，

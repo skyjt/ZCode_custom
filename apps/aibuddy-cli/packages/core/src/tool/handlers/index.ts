@@ -36,7 +36,6 @@ import { createJsToolEntry, jsToolEntry } from "./node-repl.js";
 import { globToolEntry } from "./glob.js";
 import { grepToolEntry } from "./grep.js";
 import { webFetchToolEntry } from "./webfetch.js";
-import { webSearchToolEntry } from "./websearch.js";
 import {
   agentToolEntry,
   createAgentToolEntry,
@@ -100,7 +99,7 @@ export const builtInTools: ToolEntry[] = [
   globToolEntry,
   grepToolEntry,
   webFetchToolEntry,
-  webSearchToolEntry,
+  // 内网版只保留按显式 URL 读取的 WebFetch，避免模型通过 WebSearch 发起公网查询。
   todoReadToolEntry,
   todoWriteToolEntry,
   cronCreateToolEntry,

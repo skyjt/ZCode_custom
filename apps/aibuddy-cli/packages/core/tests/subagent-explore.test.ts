@@ -577,14 +577,13 @@ describe("Explore subagent", () => {
     });
     expect(childObservations[0].factoryInput.providerOptions).toBeUndefined();
     expect(childRequests[0].options?.maxOutputTokens).toBe(32_000);
-    // Explore 工具面：本地搜索/读取工具 + WebSearch client-side wrapper。
+    // Explore 工具面：本地搜索、读取工具和指定 URL 的 WebFetch。
     // provider-visible 顺序由最终输出边界统一排序，本地工具追加在后。
     expect(childRequests[0].tools.map((tool: any) => tool.name)).toEqual([
       "Bash",
       "Read",
       "TodoWrite",
       "WebFetch",
-      "WebSearch",
       RESPOND_TO_COORDINATOR_TOOL_NAME,
     ]);
     expect(
@@ -611,7 +610,6 @@ describe("Explore subagent", () => {
       "Bash",
       "Read",
       "WebFetch",
-      "WebSearch",
       "TodoWrite",
     ]);
     expect(stoppedPayload.status).toBe("completed");
@@ -4009,7 +4007,6 @@ describe("Explore subagent", () => {
       "Read",
       "TodoWrite",
       "WebFetch",
-      "WebSearch",
       RESPOND_TO_COORDINATOR_TOOL_NAME,
     ]);
   });
@@ -4783,7 +4780,6 @@ describe("Explore subagent", () => {
       "Read",
       "TodoWrite",
       "WebFetch",
-      "WebSearch",
       RESPOND_TO_COORDINATOR_TOOL_NAME,
     ]);
   });

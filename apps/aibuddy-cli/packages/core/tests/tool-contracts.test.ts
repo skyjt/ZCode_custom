@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AgentInputSchema, BashInputJsonSchema, BashOutputJsonSchema } from "@aibuddy/contracts";
+import { webSearchToolEntry } from "../src/tool/handlers/websearch.js";
 import { agentToolEntry } from "../src/tool/handlers/agent.js";
 import { bashToolEntry } from "../src/tool/handlers/bash.js";
 import { editToolEntry } from "../src/tool/handlers/edit.js";
@@ -43,7 +44,6 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "TodoWrite",
   "ToolSearch",
   "WebFetch",
-  "WebSearch",
   "Write",
   "DeferredToolCall",
   "ReadTopicResource",
@@ -243,6 +243,8 @@ describe("tool contract declarations", () => {
       includeSkill: true,
     });
 
+    // 单独校验旧 handler 的 schema，内网 runtime 默认不注册该工具。
+    registry.register(webSearchToolEntry);
     const byName = new Map(registry.toContracts().map((tool) => [tool.name, tool]));
     const cases: Array<{ toolName: string; path: readonly string[]; expected: unknown }> = [
       {
@@ -475,9 +477,7 @@ describe("tool contract declarations", () => {
     expect(byName.get("WebFetch")?.permission?.sideEffectScope).toBe("network");
     expect(byName.get("WebFetch")?.needsApproval).toBe(true);
     expect(byName.get("WebFetch")?.description).toBe(SOURCE_DERIVED_WEBFETCH_DESCRIPTION);
-    expect(byName.get("WebSearch")?.description).toContain(
-      "Search the web. Returns result blocks with titles and URLs. US-only.",
-    );
+    expect(byName.has("WebSearch")).toBe(false);
     expect(byName.get("TodoRead")?.permission?.sideEffectScope).toBe("none");
     expect(byName.get("TodoWrite")?.permission?.sideEffectScope).toBe("session");
     expect(byName.get("AskUserQuestion")?.requiresUserInteraction).toBe(true);
@@ -1371,7 +1371,7 @@ describe("tool contract declarations", () => {
     expect(webFetchInput.properties.prompt.description).toBe(
       "The prompt to run on the fetched content",
     );
-    const webSearchInput = byName.get("WebSearch")?.inputSchema as any;
+    const webSearchInput = webSearchToolEntry.inputSchema as any;
     expect(webSearchInput.properties.query.description).toBe("The search query to use");
     expect(webSearchInput.properties.allowed_domains.description).toBe(
       "Only include search results from these domains",

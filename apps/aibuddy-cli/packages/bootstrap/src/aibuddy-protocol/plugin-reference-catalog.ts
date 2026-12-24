@@ -14,7 +14,6 @@ import {
 import type { PluginReferenceCatalogEntry } from "@aibuddy/contracts";
 import { buildPluginReferenceCatalog } from "@aibuddy/core";
 import {
-  enrichCachedClaudeMarketplaceIconsForOverview,
   getAIbuddyPluginsOverview,
   resolveAIbuddyPlugins,
   type ResolveAIbuddyPluginsOptions,
@@ -268,7 +267,6 @@ interface PluginReferenceListingDisplay {
 async function resolveReferenceListingDisplayByPluginId(
   options: ResolveAIbuddyPluginsOptions,
 ): Promise<Map<string, PluginReferenceListingDisplay>> {
-  enrichCachedClaudeMarketplaceIconsForOverview(options);
   const overview = await getAIbuddyPluginsOverview(options);
   const displayByPluginId = new Map<string, PluginReferenceListingDisplay>();
   for (const plugin of [

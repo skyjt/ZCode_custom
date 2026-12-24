@@ -106,16 +106,6 @@ export const officialSeaPlugins = [
   },
   {
     marketplace: "zcode-plugins-official",
-    name: "image-search",
-    packageName: "@aibuddy/image-search-plugin",
-    requiresRuntime: false,
-    requiredSeedPaths: [".mcp.json"],
-    rootPath: join("packages", "image-search-plugin"),
-    // 修复原因：SEA manifest 必须与 package、plugin manifest 和官方 definition 同步，避免发布产物嵌入旧版本。
-    version: "0.1.1",
-  },
-  {
-    marketplace: "zcode-plugins-official",
     name: "pdf",
     packageName: "@aibuddy/pdf-plugin",
     // 0.2.0 起带查看面板：SEA 必须在嵌入前校验 office-runtime 构建出的 server 与面板资源。
@@ -222,24 +212,6 @@ export const officialSeaPlugins = [
     requiredSeedPaths: ["skills/aibuddy-configuration-guide/SKILL.md"],
     rootPath: join("packages", "aibuddy-guide-plugin"),
     version: "0.3.0",
-  },
-  {
-    // skill + start.sh 模板 + 零依赖的 aibuddy-site CLI，加上 Sites 面板（dist/ 下的 MCP server 与页面，
-    // 由插件自己的 build 脚本构建）。版本与 package.json / plugin.json / official-plugin-definitions.ts 同步 bump。
-    marketplace: "zcode-plugins-official",
-    name: "zcode-site",
-    packageName: "@aibuddy/aibuddy-site-plugin",
-    requiresRuntime: true,
-    requiredRuntimePaths: ["dist/server.mjs", "dist/ui/panel.html"],
-    requiredSeedPaths: [
-      "skills/site-deploy/scripts/aibuddy-site.mjs",
-      "skills/site-deploy/scripts/stage.mjs",
-      "skills/site-deploy/scripts/errors.mjs",
-      "skills/site-deploy/SKILL.md",
-    ],
-    rootPath: join("packages", "aibuddy-site-plugin"),
-    // package/manifest 已升到 0.5.2；SEA 仍用旧版本会使打包校验失败并沿用旧缓存身份。
-    version: "0.5.2",
   },
   {
     // design：纯内容型（技能 + 设计资源 + SessionStart hook），requiresRuntime:false。

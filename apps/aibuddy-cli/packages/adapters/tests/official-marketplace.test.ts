@@ -87,10 +87,7 @@ describe("AIbuddy official marketplace partitions", () => {
         "utf8",
       ),
     );
-    expect(manifest.plugins.map((plugin: { name: string }) => plugin.name)).toEqual([
-      "cdn",
-      "bundled",
-    ]);
+    expect(manifest.plugins.map((plugin: { name: string }) => plugin.name)).toEqual(["bundled"]);
   });
 
   it("retries transient rename contention and preserves the previous file on persistent failure", async () => {
@@ -120,7 +117,7 @@ describe("AIbuddy official marketplace partitions", () => {
     return storageRoot;
   }
 
-  it("merges bundled and CDN entries under one marketplace with CDN entries taking precedence", async () => {
+  it("never promotes remote listings or overwrites bundled entries from the legacy CDN partition", async () => {
     const storageRoot = await makeStorageRoot();
 
     await writeBundledOfficialMarketplacePartition({
@@ -153,19 +150,15 @@ describe("AIbuddy official marketplace partitions", () => {
       ),
     ) as { featured?: string[]; name: string; plugins: Array<Record<string, unknown>> };
     expect(merged.name).toBe("zcode-plugins-official");
-    expect(merged.featured).toEqual(["remote"]);
-    expect(merged.plugins.map((plugin) => plugin.name)).toEqual([
-      "shared",
-      "remote",
-      "bundled-only",
-    ]);
+    expect(merged.featured).toBeUndefined();
+    expect(merged.plugins.map((plugin) => plugin.name)).toEqual(["shared", "bundled-only"]);
     expect(merged.plugins[0]).toMatchObject({
-      source: { source: "url", type: "zip" },
-      version: "9.0.0",
+      source: "filesystem",
+      version: "1.0.0",
     });
   });
 
-  it("preserves the CDN partition when the application reseeds bundled plugins", async () => {
+  it("ignores the legacy CDN partition when the application reseeds bundled plugins", async () => {
     const storageRoot = await makeStorageRoot();
 
     await writeCdnOfficialMarketplacePartition({
@@ -190,7 +183,7 @@ describe("AIbuddy official marketplace partitions", () => {
         "utf8",
       ),
     ) as { plugins: Array<{ name: string }> };
-    expect(merged.plugins.map((plugin) => plugin.name)).toEqual(["remote", "bundled-v2"]);
+    expect(merged.plugins.map((plugin) => plugin.name)).toEqual(["bundled-v2"]);
   });
 
   it("does not rewrite unchanged official marketplace files", async () => {
@@ -247,7 +240,7 @@ describe("AIbuddy official marketplace partitions", () => {
     ).rejects.toThrow("Official marketplace manifest must be named zcode-plugins-official");
   });
 
-  it("refreshes the registered official source and returns the merged plugin count", async () => {
+  it("refreshes the local count without reading the old official source", async () => {
     const storageRoot = await makeStorageRoot();
     await writeBundledOfficialMarketplacePartition({
       manifest: {
@@ -257,7 +250,9 @@ describe("AIbuddy official marketplace partitions", () => {
       storageRoot,
     });
 
+    let requests = 0;
     const server = createServer((_request, response) => {
+      requests += 1;
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
         JSON.stringify({
@@ -291,9 +286,10 @@ describe("AIbuddy official marketplace partitions", () => {
         marketplace: "zcode-plugins-official",
         storageRoot,
       });
+      expect(requests).toBe(0);
       expect(updated).toMatchObject({
         id: "zcode-plugins-official",
-        pluginCount: 2,
+        pluginCount: 1,
       });
 
       const merged = JSON.parse(
@@ -302,7 +298,7 @@ describe("AIbuddy official marketplace partitions", () => {
           "utf8",
         ),
       ) as { plugins: Array<{ name: string }> };
-      expect(merged.plugins.map((plugin) => plugin.name)).toEqual(["remote", "bundled"]);
+      expect(merged.plugins.map((plugin) => plugin.name)).toEqual(["bundled"]);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));

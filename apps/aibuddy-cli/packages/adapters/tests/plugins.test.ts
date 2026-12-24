@@ -14,7 +14,6 @@ import {
   createNodePluginAdapter,
   describeMarketplacePlugin,
   discoverNodePlugins,
-  enrichCachedClaudeMarketplaceIcons,
   ensureDefaultPluginMarketplaces,
   installMarketplacePlugin,
   listInstalledPluginRecords,
@@ -26,7 +25,6 @@ import {
   validateMarketplacePlugin,
   validateMarketplaceSource,
   writeBundledOfficialMarketplacePartition,
-  writeCdnOfficialMarketplacePartition,
 } from "../src/plugins/index.js";
 import {
   activateDirectoryAtomically,
@@ -715,7 +713,9 @@ describe("NodePluginAdapter", () => {
             },
           }),
         ).rejects.toMatchObject(
-          action === "dispose" ? { name: "AbortError" } : { code: "AIBUDDY_PLUGIN_SOURCES_CHANGED" },
+          action === "dispose"
+            ? { name: "AbortError" }
+            : { code: "AIBUDDY_PLUGIN_SOURCES_CHANGED" },
         );
         expect(reads).toBe(action === "dispose" ? 1 : 3);
       } finally {
@@ -858,14 +858,15 @@ describe("NodePluginAdapter", () => {
   });
 
   it("validates icon source records and only fills missing Claude marketplace icons", () => {
-    const icons = parsePluginIconSources([
-      { name: "figma", icon: "figma/icon.png", mimeType: "image/png", sha256: "a".repeat(64) },
-      { name: "unsafe", icon: "../unsafe.png", mimeType: "image/png" },
-      { name: "svg", icon: "svg/icon.svg", mimeType: "image/svg+xml" },
-    ]);
-    expect(icons.get("figma")).toBe(
-      "https://cdn-zcode.z.ai/zcode/official-plugin/assets/figma/icon.png",
+    const icons = parsePluginIconSources(
+      [
+        { name: "figma", icon: "figma/icon.png", mimeType: "image/png", sha256: "a".repeat(64) },
+        { name: "unsafe", icon: "../unsafe.png", mimeType: "image/png" },
+        { name: "svg", icon: "svg/icon.svg", mimeType: "image/svg+xml" },
+      ],
+      "https://assets.example.com/local/",
     );
+    expect(icons.get("figma")).toBe("https://assets.example.com/local/figma/icon.png");
     expect(icons.has("unsafe")).toBe(false);
     expect(icons.has("svg")).toBe(false);
 
@@ -885,7 +886,7 @@ describe("NodePluginAdapter", () => {
     expect(enriched.plugins).toEqual([
       {
         name: "figma",
-        icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/figma/icon.png",
+        icon: "https://assets.example.com/local/figma/icon.png",
         source: "./figma",
       },
       { name: "existing", icon: "https://example.com/existing.png", source: "./existing" },
@@ -989,7 +990,7 @@ describe("NodePluginAdapter", () => {
     }
   });
 
-  it("fetches and persists optional icons while refreshing the Claude official marketplace", async () => {
+  it("refreshes a local Claude source without injecting remote icons", async () => {
     const dir = await mkdtemp(join(tmpdir(), "aibuddy-plugin-claude-icons-"));
     const storageRoot = join(dir, "storage");
     const sourceDir = join(dir, "claude-marketplace");
@@ -1035,40 +1036,19 @@ describe("NodePluginAdapter", () => {
           pluginCount: 1,
         },
       ]);
-      vi.stubGlobal(
-        "fetch",
-        vi
-          .fn()
-          .mockResolvedValue(
-            new Response(
-              JSON.stringify([{ name: "figma", icon: "figma/icon.png", mimeType: "image/png" }]),
-              { status: 200 },
-            ),
-          ),
-      );
-
+      vi.stubGlobal("fetch", vi.fn());
       await updateMarketplace({ marketplace: "claude-plugins-official", storageRoot });
-
+      expect(fetch).not.toHaveBeenCalled();
       expect(
-        loadMarketplaceManifestSync(storageRoot, "claude-plugins-official")?.raw,
-      ).toMatchObject({
-        plugins: [
-          {
-            name: "figma",
-            icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/figma/icon.png",
-          },
-        ],
-      });
-      const cached = JSON.parse(
-        await readFile(join(storageRoot, "icon-sources.json"), "utf8"),
-      ) as unknown;
-      expect(cached).toEqual([{ name: "figma", icon: "figma/icon.png", mimeType: "image/png" }]);
+        loadMarketplaceManifestSync(storageRoot, "claude-plugins-official")?.raw.plugins,
+      ).toEqual([{ name: "figma", source: "./figma" }]);
+      expect(existsSync(join(storageRoot, "icon-sources.json"))).toBe(false);
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
   });
 
-  it("enriches an existing Claude catalog without refreshing its marketplace", async () => {
+  it("ignores an old Claude catalog without changing its contents", async () => {
     const dir = await mkdtemp(join(tmpdir(), "aibuddy-plugin-existing-claude-icons-"));
     const storageRoot = join(dir, "storage");
     const marketplaceRoot = join(storageRoot, "marketplaces", "claude-plugins-official");
@@ -1091,44 +1071,12 @@ describe("NodePluginAdapter", () => {
           pluginCount: 1,
         },
       ]);
-      let resolveFetch!: (response: Response) => void;
-      const fetchMock = vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveFetch = resolve;
-          }),
-      );
-      vi.stubGlobal("fetch", fetchMock);
-      let writeLockCalls = 0;
-      const migration = enrichCachedClaudeMarketplaceIcons(storageRoot, async (write) => {
-        writeLockCalls += 1;
-        await write();
-      });
-
-      await Promise.resolve();
-      expect(writeLockCalls).toBe(0);
-      resolveFetch(
-        new Response(
-          JSON.stringify([{ name: "figma", icon: "figma/icon.png", mimeType: "image/png" }]),
-          { status: 200 },
-        ),
-      );
-      await migration;
-
-      await enrichCachedClaudeMarketplaceIcons(storageRoot);
-
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(writeLockCalls).toBe(1);
+      vi.stubGlobal("fetch", vi.fn());
+      expect(await ensureDefaultPluginMarketplaces(storageRoot)).toEqual([]);
+      expect(fetch).not.toHaveBeenCalled();
       expect(
-        loadMarketplaceManifestSync(storageRoot, "claude-plugins-official")?.raw,
-      ).toMatchObject({
-        plugins: [
-          {
-            name: "figma",
-            icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/figma/icon.png",
-          },
-        ],
-      });
+        loadMarketplaceManifestSync(storageRoot, "claude-plugins-official")?.raw.plugins,
+      ).toEqual([{ name: "figma", source: "./figma" }]);
       expect(
         JSON.parse(await readFile(join(storageRoot, "known_marketplaces.json"), "utf8")),
       ).toMatchObject({
@@ -1139,7 +1087,7 @@ describe("NodePluginAdapter", () => {
     }
   });
 
-  it("uses the cached icon mapping when the optional CDN request fails", async () => {
+  it("does not inject a stale icon mapping into local marketplaces", async () => {
     const dir = await mkdtemp(join(tmpdir(), "aibuddy-plugin-cached-claude-icons-"));
     const storageRoot = join(dir, "storage");
     const sourceDir = join(dir, "claude-marketplace");
@@ -1166,16 +1114,10 @@ describe("NodePluginAdapter", () => {
 
       await updateMarketplace({ marketplace: "claude-plugins-official", storageRoot });
 
+      expect(fetch).not.toHaveBeenCalled();
       expect(
-        loadMarketplaceManifestSync(storageRoot, "claude-plugins-official")?.raw,
-      ).toMatchObject({
-        plugins: [
-          {
-            name: "figma",
-            icon: "https://cdn-zcode.z.ai/zcode/official-plugin/assets/figma/icon.png",
-          },
-        ],
-      });
+        loadMarketplaceManifestSync(storageRoot, "claude-plugins-official")?.raw.plugins,
+      ).toEqual([{ name: "figma", source: "./figma" }]);
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
@@ -1439,7 +1381,7 @@ describe("NodePluginAdapter", () => {
     }
   });
 
-  it("seeds Claude official marketplace without overwriting an existing record", async () => {
+  it("keeps a custom Claude directory without seeding a network source", async () => {
     const dir = await mkdtemp(join(tmpdir(), "aibuddy-plugin-default-marketplace-"));
     const storageRoot = join(dir, "storage");
 
@@ -1458,9 +1400,7 @@ describe("NodePluginAdapter", () => {
 
       const known = await ensureDefaultPluginMarketplaces(storageRoot);
 
-      // 默认市场现在有两个：claude-plugins-official（已有记录不被覆盖）+ 唯一 AIbuddy
-      // 官方市场 zcode-plugins-official（缺失时补种）。
-      expect(known).toHaveLength(2);
+      expect(known).toHaveLength(1);
       const claude = known.find((record) => record.id === "claude-plugins-official");
       expect(claude).toMatchObject({
         description: "Custom Claude mirror",
@@ -1475,9 +1415,6 @@ describe("NodePluginAdapter", () => {
           {
             description: "Custom Claude mirror",
             pluginCount: 123,
-          },
-          {
-            id: "zcode-plugins-official",
           },
         ],
       });
@@ -1906,8 +1843,6 @@ describe("NodePluginAdapter", () => {
     const dir = await mkdtemp(join(tmpdir(), "aibuddy-plugin-filesystem-describe-"));
     const storageRoot = join(dir, "storage");
     const cacheRoot = join(storageRoot, "cache", "zcode-plugins-official", "superpowers", "5.1.0");
-    const marketplaceRoot = join(storageRoot, "marketplaces", "zcode-plugins-official");
-
     try {
       // 在缓存目录里铺一个含 manifest + 2 个技能的内置插件。
       await writePluginManifest(cacheRoot, {
@@ -1925,18 +1860,16 @@ describe("NodePluginAdapter", () => {
           ),
         );
       }
-      // seeded marketplace.json：source 为裸 "filesystem"，并带 cachePath（模拟 bundled-plugins 写入）。
-      await mkdir(marketplaceRoot, { recursive: true });
-      await writeFile(
-        join(marketplaceRoot, "marketplace.json"),
-        JSON.stringify({
+      await writeBundledOfficialMarketplacePartition({
+        storageRoot,
+        manifest: {
           name: "zcode-plugins-official",
           version: 1,
           plugins: [
             { name: "superpowers", version: "5.1.0", source: "filesystem", cachePath: cacheRoot },
           ],
-        }),
-      );
+        },
+      });
 
       const result = await describeMarketplacePlugin({
         marketplace: "zcode-plugins-official",
@@ -2441,12 +2374,12 @@ describe("NodePluginAdapter", () => {
     }
   });
 
-  it.each(["absent", "bundled", "stale"])(
-    "hydrates an official %s catalog before installing CDN plugins",
+  it.each(["absent", "empty", "stale"])(
+    "hydrates a user-provided %s catalog before installing private plugins",
     async (catalogState) => {
-      const dir = await mkdtemp(join(tmpdir(), "aibuddy-official-install-"));
+      const dir = await mkdtemp(join(tmpdir(), "aibuddy-private-install-"));
       const storageRoot = join(dir, "storage");
-      const marketplace = "zcode-plugins-official";
+      const marketplace = "private-market";
       const requests: string[] = [];
       const archives = new Map(
         ["remote", "dependency"].map((name) => [
@@ -2505,16 +2438,15 @@ describe("NodePluginAdapter", () => {
           }),
         );
         if (catalogState !== "absent") {
-          await writeBundledOfficialMarketplacePartition({
-            storageRoot,
-            manifest: { name: marketplace, plugins: [{ name: "bundled", source: "filesystem" }] },
-          });
-        }
-        if (catalogState === "stale") {
-          await writeCdnOfficialMarketplacePartition({
-            storageRoot,
-            manifest: { name: marketplace, plugins: [{ name: "old-cdn", source: "filesystem" }] },
-          });
+          const directory = join(storageRoot, "marketplaces", marketplace);
+          await mkdir(directory, { recursive: true });
+          await writeFile(
+            join(directory, "marketplace.json"),
+            JSON.stringify({
+              name: marketplace,
+              plugins: catalogState === "stale" ? [{ name: "old", source: "./old" }] : [],
+            }),
+          );
         }
         const previous = loadMarketplaceManifestSync(storageRoot, marketplace);
         const install = { marketplace, name: "remote", storageRoot };
@@ -2535,13 +2467,9 @@ describe("NodePluginAdapter", () => {
             ),
           ).toMatchObject({ name: record.name, version: "1.0.0" });
         }
-        if (catalogState !== "absent") {
-          expect(
-            loadMarketplaceManifestSync(storageRoot, marketplace)?.plugins.map(
-              (entry) => entry.name,
-            ),
-          ).toContain("bundled");
-        }
+        expect(
+          loadMarketplaceManifestSync(storageRoot, marketplace)?.plugins.map((entry) => entry.name),
+        ).toEqual(["remote", "dependency"]);
         await installMarketplacePlugin({ ...install, name: "dependency" });
         expect(requests.filter((url) => url === "/marketplace.json")).toHaveLength(2);
         await expect(installMarketplacePlugin({ ...install, name: "missing" })).rejects.toThrow(
@@ -2890,7 +2818,10 @@ describe("NodePluginAdapter", () => {
       const proxyBaseUrl = await listenLoopbackServer(proxy);
       vi.stubEnv(AIBUDDY_HTTP_PROXY_ENV_KEY, "");
       vi.stubEnv(AIBUDDY_NO_PROXY_ENV_KEY, "");
-      vi.stubEnv(AIBUDDY_TOOL_ENV_PASSTHROUGH_ENV_KEY, JSON.stringify({ HTTP_PROXY: proxyBaseUrl }));
+      vi.stubEnv(
+        AIBUDDY_TOOL_ENV_PASSTHROUGH_ENV_KEY,
+        JSON.stringify({ HTTP_PROXY: proxyBaseUrl }),
+      );
 
       const sourceUrl = "http://127.0.0.2/captured-proxy.zip";
       resolved = await resolveZipPluginSource({
@@ -3950,8 +3881,7 @@ describe("NodePluginAdapter", () => {
     }
   });
 
-  it("fails Claude marketplace refresh after 30 seconds without blocking other markets", async () => {
-    vi.useFakeTimers();
+  it("ignores a retired Claude GitHub source without blocking private markets", async () => {
     const dir = await mkdtemp(join(tmpdir(), "aibuddy-plugin-claude-marketplace-timeout-"));
     const storageRoot = join(dir, "storage");
     const claudeSnapshot = join(storageRoot, "marketplaces", "claude-plugins-official");
@@ -4003,48 +3933,18 @@ describe("NodePluginAdapter", () => {
         },
       ]);
 
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(
-          (_input: RequestInfo | URL, init?: RequestInit) =>
-            new Promise<Response>((_resolve, reject) => {
-              const signal = init?.signal;
-              if (signal?.aborted) {
-                reject(signal.reason);
-                return;
-              }
-              signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
-            }),
-        ),
-      );
-
-      const refresh = updateMarketplace({ storageRoot });
-      for (let turn = 0; turn < 10 && vi.mocked(fetch).mock.calls.length === 0; turn += 1) {
-        await Promise.resolve();
-        await vi.advanceTimersByTimeAsync(0);
-      }
-      await vi.advanceTimersByTimeAsync(30_000);
-      const updated = await refresh;
-
-      expect(updated.map((record) => record.id)).toContain("good-market");
-      expect(updated.map((record) => record.id)).not.toContain("claude-plugins-official");
+      vi.stubGlobal("fetch", vi.fn());
+      const updated = await updateMarketplace({ storageRoot });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(updated.map((record) => record.id)).toEqual(["good-market"]);
       expect(
         loadMarketplaceManifestSync(storageRoot, "claude-plugins-official")?.plugins[0]?.name,
       ).toBe("cached");
-      expect(
-        loadKnownMarketplacesSync(storageRoot).find(
-          (record) => record.id === "claude-plugins-official",
-        )?.lastRefreshFailure,
-      ).toMatchObject({
-        code: "plugin_archive_fetch_failed",
-        message: expect.stringContaining("30 seconds"),
-      });
       expect(loadMarketplaceManifestSync(storageRoot, "good-market")?.plugins[0]?.name).toBe(
         "good-v2",
       );
     } finally {
       await rm(dir, { force: true, recursive: true });
-      vi.useRealTimers();
     }
   });
 

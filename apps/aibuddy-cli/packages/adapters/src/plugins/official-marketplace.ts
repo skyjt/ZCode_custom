@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { writePluginTextIfChanged } from "./helpers.js";
 import { withFileLock } from "@aibuddy/shared/node";
+import { isIntranetExcludedPluginId } from "@aibuddy/shared";
 import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE } from "@aibuddy/contracts";
 
 const BUNDLED_PARTITION_FILE = "bundled-marketplace.json";
@@ -48,6 +49,11 @@ async function publishPartition(
   });
 }
 
+/** 以实际清单名和来源判定。首次发现与已打开会话的配置重读必须共用同一策略。 */
+export function isExcludedPlugin(name: string, marketplace: string): boolean {
+  return isIntranetExcludedPluginId(`${name}@${marketplace}`);
+}
+
 export async function loadBundledOfficialPluginRoots(
   storageRoot: string,
 ): Promise<string[] | undefined> {
@@ -67,7 +73,7 @@ export function parseBundledOfficialPluginRoots(
   const bundledPartition = { manifest: value.manifest };
 
   const officialCacheRoot = resolve(storageRoot, "cache", AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE);
-  return readPluginEntries(bundledPartition.manifest).flatMap((plugin) => {
+  return readBundledOfficialPluginEntries(bundledPartition.manifest).flatMap((plugin) => {
     const name = readPluginName(plugin);
     const cachePath = typeof plugin.cachePath === "string" ? plugin.cachePath : undefined;
     if (!name || !cachePath) return [];
@@ -86,24 +92,11 @@ export function parseBundledOfficialPluginRoots(
 
 async function rebuildOfficialMarketplace(storageRoot: string): Promise<Record<string, unknown>> {
   const bundledPartition = await readBundledPartition(storageRoot);
-  const cdnManifest = await readJsonRecord(partitionPath(storageRoot, CDN_PARTITION_FILE));
-  const bundledManifest = bundledPartition?.manifest;
-  const cdnPlugins = readPluginEntries(cdnManifest);
-  const cdnPluginNames = new Set(cdnPlugins.map(readPluginName).filter(isDefined));
-  const bundledPlugins = readPluginEntries(bundledManifest).filter((plugin) => {
-    const name = readPluginName(plugin);
-    return name !== undefined && !cdnPluginNames.has(name);
-  });
-
-  // 内置插件与 CDN 插件曾使用两个 marketplace id，UI 会把内置市场当成
-  // 无 source 的独立市场并在刷新时报 not found。两个分片必须独立持久化后再合并，
-  // 否则应用启动时的 seed 会覆盖 CDN 目录，或 CDN 刷新会覆盖内置目录。同名时以
-  // 可刷新的 CDN 市场条目为准，但只过滤合并目录，不删除应用内置缓存。
+  // 升级可能残留同名 CDN 分片。只投影本次随包提供的目录，避免旧链接覆盖本地恢复入口。
   const merged = {
-    ...(bundledManifest ?? {}),
-    ...(cdnManifest ?? {}),
+    ...bundledPartition?.manifest,
     name: AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE,
-    plugins: [...cdnPlugins, ...bundledPlugins],
+    plugins: readBundledOfficialPluginEntries(bundledPartition?.manifest),
   };
   await writeJsonFile(partitionPath(storageRoot, MERGED_MARKETPLACE_FILE), merged);
   return merged;
@@ -120,18 +113,19 @@ async function readBundledPartition(
   };
 }
 
-function readPluginEntries(
+export function readBundledOfficialPluginEntries(
   manifest: Record<string, unknown> | undefined,
 ): Record<string, unknown>[] {
-  return Array.isArray(manifest?.plugins) ? manifest.plugins.filter(isRecord) : [];
+  if (!Array.isArray(manifest?.plugins)) return [];
+  return manifest.plugins.filter((plugin): plugin is Record<string, unknown> => {
+    if (!isRecord(plugin)) return false;
+    const name = readPluginName(plugin)?.trim();
+    return !!name && !isExcludedPlugin(name, AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE);
+  });
 }
 
 function readPluginName(plugin: Record<string, unknown>): string | undefined {
   return typeof plugin.name === "string" && plugin.name.length > 0 ? plugin.name : undefined;
-}
-
-function isDefined<T>(value: T | undefined): value is T {
-  return value !== undefined;
 }
 
 function isStrictDescendant(parentPath: string, childPath: string): boolean {

@@ -1,13 +1,16 @@
-import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "./plugin-marketplaces.js";
+import {
+  AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID,
+  isIntranetExcludedPluginId,
+} from "./plugin-marketplaces.js";
 
 const RETIRED_STORE_PLUGIN_ID = `restore-legacy-sessions@${AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID}`;
 /** 商店与 Agent 发现共用退役规则，避免隐藏入口后又从对话推荐恢复曝光。 */
 export function isPluginStoreVisible(pluginId: string): boolean {
-  return pluginId !== RETIRED_STORE_PLUGIN_ID;
+  return pluginId !== RETIRED_STORE_PLUGIN_ID && !isIntranetExcludedPluginId(pluginId);
 }
 const NODE_REPL_HOST_PLUGIN_ID = `node-repl-host@${AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID}`;
 export function isUserFacingPlugin(pluginId: string): boolean {
-  return pluginId !== NODE_REPL_HOST_PLUGIN_ID;
+  return pluginId !== NODE_REPL_HOST_PLUGIN_ID && !isIntranetExcludedPluginId(pluginId);
 }
 export function isDiscoverableOfficialPlugin(pluginId: string): boolean {
   return (

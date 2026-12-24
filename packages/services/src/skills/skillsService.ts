@@ -15,7 +15,7 @@ import type {
   SkillsListResult,
   SkillsCapability,
 } from "@aibuddy/shared";
-import { DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS } from "@aibuddy/shared";
+import { DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS, isIntranetExcludedPluginId } from "@aibuddy/shared";
 import type { ISkillsService } from "./skills.js";
 import { SKILL_FILE_NAME, walkSkillMarkdownPaths } from "./skillDiscoveryWalk.js";
 import { readInstalledPluginRoots } from "#src/plugins/installedPluginRoots.js";
@@ -129,7 +129,9 @@ async function isUserAgentsSkillCoveredByAIbuddy(params: {
   if (rootPath !== getUserAgentsSkillRoot()) {
     return false;
   }
-  if (await exists(join(getUserAIbuddySkillRoot(), basename(dirname(skillPath)), SKILL_FILE_NAME))) {
+  if (
+    await exists(join(getUserAIbuddySkillRoot(), basename(dirname(skillPath)), SKILL_FILE_NAME))
+  ) {
     return true;
   }
   return userAIbuddySkillNameKeys.has(await readSkillNameKey(skillPath));
@@ -816,6 +818,7 @@ async function resolvePluginSkillRootDescriptors(): Promise<SkillRootDescriptor[
       continue;
     }
     const pluginId = `${manifest.name}@${candidate.marketplace}`;
+    if (isIntranetExcludedPluginId(pluginId)) continue;
     // 内置官方插件被「卸载」后只在 CLI config 写入 suppressedBuiltins；desktop 直接扫
     // 官方 cache 时不经过 CLI resolve 的过滤，需要在这里同样跳过，否则被卸载的内置插件
     // 仍会从 cache 贡献技能。

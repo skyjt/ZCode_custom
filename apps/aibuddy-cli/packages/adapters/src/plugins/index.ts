@@ -54,7 +54,7 @@ import {
   normalizeAuthorValue,
   resolveInstalledPluginRootAsync,
 } from "./marketplace.js";
-import { loadBundledOfficialPluginRoots } from "./official-marketplace.js";
+import { isExcludedPlugin, loadBundledOfficialPluginRoots } from "./official-marketplace.js";
 import type {
   LoadedPlugin,
   PluginAbortOptions,
@@ -67,7 +67,6 @@ export {
   addMarketplace,
   applyClaudePluginIcons,
   describeMarketplacePlugin,
-  enrichCachedClaudeMarketplaceIcons,
   ensureDefaultPluginMarketplaces,
   ensureMarketplaceManifestAvailable,
   getPluginDataDir,
@@ -802,7 +801,7 @@ async function loadPlugin(
   }
 
   const manifest = await readManifest(manifestPath, diagnostics, materials, candidate.marketplace);
-  if (!manifest) return null;
+  if (!manifest || isExcludedPlugin(manifest.name, candidate.marketplace)) return null;
   return {
     id: `${manifest.name}@${candidate.marketplace}`,
     manifest,

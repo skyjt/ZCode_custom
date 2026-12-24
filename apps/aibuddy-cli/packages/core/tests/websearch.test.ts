@@ -76,9 +76,9 @@ describe("provider-visible WebSearch wrapper", () => {
     expect(WebSearchInputSchema.safeParse(bothDomains).success).toBe(true);
     expect(webSearchToolEntry.validateInput?.(bothDomains, {})).toEqual(conflict);
     expect(await webSearchToolEntry.handler(bothDomains, {} as never)).toEqual(conflict);
-    expect(
-      webSearchToolEntry.validateInput?.({ ...bothDomains, allowed_domains: [] }, {}),
-    ).toEqual({ result: true });
+    expect(webSearchToolEntry.validateInput?.({ ...bothDomains, allowed_domains: [] }, {})).toEqual(
+      { result: true },
+    );
     expect(
       WebSearchInputSchema.safeParse({
         allowed_domains: ["https://example.com"],
@@ -136,18 +136,15 @@ describe("provider-visible WebSearch wrapper", () => {
     }
   });
 
-  it("registers WebSearch as a client-side built-in tool", () => {
+  it("keeps WebFetch but omits WebSearch from built-in tools", () => {
     const registry = createToolRegistry();
     registerBuiltInTools(registry, { includeAgent: true });
 
-    expect(registry.has("WebSearch")).toBe(true);
+    expect(registry.has("WebFetch")).toBe(true);
+    expect(registry.has("WebSearch")).toBe(false);
     expect(registry.has("web_search")).toBe(false);
-    expect(registry.toContracts()).toContainEqual(
-      expect.objectContaining({
-        executionMode: "client",
-        name: "WebSearch",
-        providerNative: undefined,
-      }),
+    expect(registry.toContracts()).not.toContainEqual(
+      expect.objectContaining({ name: "WebSearch" }),
     );
   });
 
@@ -155,18 +152,13 @@ describe("provider-visible WebSearch wrapper", () => {
     const runtime = createRuntime("runtime-websearch-client-wrapper");
     const tools = runtime.getTools();
 
-    expect(runtime.getToolRegistry().has("WebSearch")).toBe(true);
-    expect(tools).toContainEqual(
-      expect.objectContaining({
-        executionMode: "client",
-        name: "WebSearch",
-        providerNative: undefined,
-      }),
+    expect(runtime.getToolRegistry().has("WebSearch")).toBe(false);
+    expect(tools.some((tool) => tool.name === "WebSearch" || tool.name === "web_search")).toBe(
+      false,
     );
-    expect(tools.some((tool) => tool.name === "web_search")).toBe(false);
   });
 
-  it("filters execution tools only from the current Active Model property", () => {
+  it("does not expose search even when the model supports native search", () => {
     const runtime = createRuntime("runtime-websearch-active-model");
     const createModel = (supportsNativeWebSearch: boolean) =>
       createTestRuntimeModel({
@@ -175,14 +167,14 @@ describe("provider-visible WebSearch wrapper", () => {
       });
 
     expect(runtime.getTools(createModel(true)).some((tool) => tool.name === "WebSearch")).toBe(
-      true,
+      false,
     );
     expect(runtime.getTools(createModel(false)).some((tool) => tool.name === "WebSearch")).toBe(
       false,
     );
   });
 
-  it("normalizes legacy web_search allowlist aliases to WebSearch", () => {
+  it("does not restore removed tools through legacy allowlist aliases", () => {
     expect(
       createRuntime("runtime-websearch-explore", {
         toolset: "explore",
@@ -190,7 +182,7 @@ describe("provider-visible WebSearch wrapper", () => {
       })
         .getTools()
         .some((tool) => tool.name === "WebSearch"),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       createRuntime("runtime-websearch-explore-provider-alias", {
         toolset: "explore",
@@ -198,7 +190,7 @@ describe("provider-visible WebSearch wrapper", () => {
       })
         .getTools()
         .some((tool) => tool.name === "WebSearch"),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       createRuntime("runtime-websearch-explore-deny", {
         toolset: "explore",
@@ -220,14 +212,14 @@ describe("provider-visible WebSearch wrapper", () => {
       })
         .getTools()
         .some((tool) => tool.name === "WebSearch"),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       createRuntime("runtime-websearch-allowlist-provider", {
         toolAllowlist: ["web_search"],
       })
         .getTools()
         .some((tool) => tool.name === "WebSearch"),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("runs an internal streaming provider-native web_search request from the WebSearch handler", async () => {
@@ -304,6 +296,8 @@ describe("provider-visible WebSearch wrapper", () => {
       },
     );
 
+    // 仅在测试中显式注册旧 handler，保留协议兼容性覆盖。
+    runtime.getToolRegistry().register(webSearchToolEntry);
     await runtime.executeTurn("Search current AIbuddy info");
 
     const innerRequest = requests.find(
@@ -446,6 +440,8 @@ describe("provider-visible WebSearch wrapper", () => {
       },
     );
 
+    // 仅在测试中显式注册旧 handler，保留协议兼容性覆盖。
+    runtime.getToolRegistry().register(webSearchToolEntry);
     await runtime.executeTurn("Search current AIbuddy info");
 
     const innerRequest = requests.find(

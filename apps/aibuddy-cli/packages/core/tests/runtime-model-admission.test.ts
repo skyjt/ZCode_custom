@@ -9,6 +9,7 @@ import {
   type ModelRequestAdmissionTicket,
   type ModelSelection,
 } from "@aibuddy/contracts";
+import { webSearchToolEntry } from "../src/tool/handlers/websearch.js";
 import { createRuntimeModel } from "../src/runtime/methods/runtime-model.js";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
@@ -90,6 +91,7 @@ describe("runtime model factory binds admission and retry budget (v3 决策 42)"
         modelFactory: modelFactoryWithWebSearch(requests),
       },
     );
+    runtime.getToolRegistry().register(webSearchToolEntry);
     await runtime.executeTurn("search");
 
     const tool = requests.find(
@@ -124,6 +126,7 @@ describe("runtime model factory binds admission and retry budget (v3 决策 42)"
           modelFactory: modelFactoryWithWebSearch(requests),
         },
       );
+      runtime.getToolRegistry().register(webSearchToolEntry);
       await runtime.executeTurn("search");
       const tool = requests.find(
         (request) =>

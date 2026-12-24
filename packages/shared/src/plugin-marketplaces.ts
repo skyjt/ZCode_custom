@@ -9,10 +9,7 @@ export interface DefaultPluginMarketplace {
 
 export const AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID = "zcode-plugins-official";
 
-/**
- * Claude Code 官方市场（GitHub git 源）。它不是 AIbuddy 的强依赖：GitHub 不可达时刷新必然失败，
- * 该失败不应作为错误提示打扰用户，UI 侧按此 id 静默处理其刷新失败（任何原因）。
- */
+/** 保留历史市场标识，用于识别升级遗留的远端登记。 */
 export const CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID = "claude-plugins-official";
 
 /** Settings 三类资源发现共用；Bootstrap 单测与官方 definition 的 defaultEnabled 机械对照。 */
@@ -20,7 +17,6 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "intranet-skills@zcode-plugins-official",
   "officecli@zcode-plugins-official",
   "browser-use@zcode-plugins-official",
-  "image-search@zcode-plugins-official",
   "documents@zcode-plugins-official",
   "pdf@zcode-plugins-official",
   "presentations@zcode-plugins-official",
@@ -32,35 +28,19 @@ export const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = new Set(
   "skill-creator@zcode-plugins-official",
   "plugin-creator@zcode-plugins-official",
   "zcode-guide@zcode-plugins-official",
-  "zcode-site@zcode-plugins-official",
   // 电脑控制和交互视图默认关闭，故 computer-use、visualize 不在此名单内。
   // 该集合必须与 official-plugin-definitions.ts 里标了 defaultEnabled 的插件逐一对应，
   // bootstrap 的「Settings 默认启用集合与 CLI 的官方插件声明一致」单测机械对照两者。
 ]);
 
-export const DEFAULT_PLUGIN_MARKETPLACES: DefaultPluginMarketplace[] = [
-  {
-    // AIbuddy 官方唯一市场：本地 seed 分片与 CDN 分片在 Agent storage 内合并。
-    // CDN manifest 的 name 必须与该 canonical id 一致。
-    id: AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    source: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json",
-    name: AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    description:
-      "Official AIbuddy plugins marketplace: built-in and community plugins for AIbuddy.",
-    pluginCount: 0,
-  },
-  {
-    id: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    source: "anthropics/claude-plugins-official",
-    name: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-    description:
-      "Directory of popular Claude Code extensions including development tools, productivity plugins, and MCP integrations",
-    // 只内置官方 catalog 来源，不把远端 manifest 快照打包进仓库；首次刷新前数量未知。
-    pluginCount: 0,
-  },
-];
+// 内网版官方目录直接来自本地 seed。不能登记旧 CDN 或 GitHub，否则旧客户端会主动刷新。
+export const DEFAULT_PLUGIN_MARKETPLACES: DefaultPluginMarketplace[] = [];
 
-// 商店「公开」分段只有一个 AIbuddy 官方市场 id，内置与 CDN 不再拆分身份。
+/** 旧缓存、显式启用和安装记录都可能复活公网插件。按完整 ID 隔离同名自建插件。 */
+export function isIntranetExcludedPluginId(id: string): boolean {
+  return /^(?:image-search|zcode-site|aibuddy-site)@(?:zcode|aibuddy)-plugins-official$/iu.test(id);
+}
+
 export const PUBLIC_STORE_MARKETPLACE_IDS = [AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID] as const;
 
 export function isPublicStoreMarketplaceId(id: string): boolean {

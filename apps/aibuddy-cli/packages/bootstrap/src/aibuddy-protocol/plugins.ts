@@ -40,7 +40,6 @@ import {
   addAIbuddyPluginMarketplace,
   configureAIbuddyPlugin,
   describeAIbuddyPlugin,
-  enrichCachedClaudeMarketplaceIconsForOverview,
   getAIbuddyPluginsOverview,
   installAIbuddyMarketplacePlugin,
   removeAIbuddyPluginMarketplace,
@@ -324,10 +323,6 @@ export async function getPluginsOverview(
 ): Promise<AIbuddyPluginsOverviewResult> {
   const params = parseParams(aibuddyPluginsOverviewParamsSchema, rawParams);
   context.deps?.pluginPreparation?.signal.throwIfAborted();
-  enrichCachedClaudeMarketplaceIconsForOverview({
-    logger: context.logger,
-    workingDirectory: params.workspace.workspacePath,
-  });
   const overview = await getAIbuddyPluginsOverview({
     pluginPreparation: context.deps?.pluginPreparation,
     pluginDiscovery: context.deps?.pluginDiscovery,
@@ -630,7 +625,10 @@ function toMarketplaceSummary(input: {
 
 /** 按请求把 CLI 内部的扩展摘要并进 listing；不要求时原样返回（摘要不进线）。 */
 function withExtensionSummary<
-  T extends { listing?: AIbuddyPluginStoreListing; extensionSummary?: AIbuddyPluginExtensionSummary },
+  T extends {
+    listing?: AIbuddyPluginStoreListing;
+    extensionSummary?: AIbuddyPluginExtensionSummary;
+  },
 >(plugin: T, include: boolean): T {
   if (!include || !plugin.extensionSummary) return plugin;
   return { ...plugin, listing: { ...plugin.listing, extensionSummary: plugin.extensionSummary } };
