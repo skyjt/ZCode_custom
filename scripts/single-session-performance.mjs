@@ -340,7 +340,10 @@ async function run() {
   const rendererCommand = await readFile("/proc/" + rendererPid + "/cmdline", "utf8");
   // Chromium 可能将 /proc 中的 argv 改写为单个由空格分隔的进程标题。
   assert(
-    rendererCommand.split(/[\0\s]+/).includes("--js-flags=--heap-growing-percent=25"),
+    rendererCommand
+      .replaceAll("\0", " ")
+      .split(/\s+/)
+      .includes("--js-flags=--heap-growing-percent=25"),
     "未检测到默认堆增长参数",
   );
   const durations = [];
