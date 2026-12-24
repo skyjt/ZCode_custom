@@ -1,5 +1,57 @@
+import { Emitter, Event } from "@aibuddy/rpc";
 import type { AIbuddySessionEvent } from "@aibuddy/shared";
 import type { AIbuddyAgentServiceEvent } from "#src/aibuddy-agent/aibuddyAgent.js";
+
+/**
+ * Host 生命周期长于会话。以前只在 Host 关闭时清表，退订后空分发器仍占用内存。
+ * 只在实际监听时查找当前实例，让缓存的 Event 在最后一次退订后仍能重新订阅。
+ */
+export class SessionEventEmitters<T> {
+  private readonly emitters = new Map<string, Emitter<T>>();
+  private disposed = false;
+
+  get size(): number {
+    return this.emitters.size;
+  }
+
+  event(key: string): Event<T> {
+    return (listener) => {
+      if (this.disposed) return Event.None(listener);
+      let emitter = this.emitters.get(key);
+      if (!emitter) {
+        const created = new Emitter<T>({
+          onDidRemoveLastListener: () => {
+            if (this.emitters.get(key) !== created) return;
+            this.emitters.delete(key);
+            created.dispose();
+          },
+        });
+        this.emitters.set(key, created);
+        emitter = created;
+      }
+      return emitter.event(listener);
+    };
+  }
+
+  fire(key: string, value: T): void {
+    this.emitters.get(key)?.fire(value);
+  }
+
+  fireMatching(matches: (key: string) => boolean, value: T): void {
+    // 回调可以同步退订并重订同一个键，直接迭代 Map 会给新实例重复投递当前广播。
+    const targets: Emitter<T>[] = [];
+    for (const [key, emitter] of this.emitters) {
+      if (matches(key)) targets.push(emitter);
+    }
+    for (const emitter of targets) emitter.fire(value);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    for (const emitter of this.emitters.values()) emitter.dispose();
+    this.emitters.clear();
+  }
+}
 
 const DEFAULT_BACKGROUND_SESSION_EVENT_COALESCE_MS = 1_500;
 const DEFAULT_BACKGROUND_SESSION_EVENT_MAX_ITEMS = 96;

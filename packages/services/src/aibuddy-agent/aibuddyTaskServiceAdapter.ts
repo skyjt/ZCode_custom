@@ -1,4 +1,5 @@
 import { formatBotInputClientId, isAuxiliarySessionKind } from "@aibuddy/shared";
+import { SessionEventEmitters } from "#src/aibuddy-agent/aibuddySessionEventCoalescer.js";
 import { createBotTopicAdmission } from "#src/aibuddy-agent/botTopicAdmission.js";
 import {
   readBotGroupRuntimeSnapshot,
@@ -248,9 +249,14 @@ function resolveAIbuddyAgentCurrentLogFilePath(now = new Date()): string {
   return join(logDir, `aibuddy-${formatAIbuddyAgentLogDate(now)}.jsonl`);
 }
 
+interface AIbuddyTaskServiceAdapter extends IAIbuddyTaskService {
+  disposeAll(): void;
+  disposeAllAndWait(): Promise<void>;
+}
+
 export function createAIbuddyTaskServiceAdapter(
   options: CreateAIbuddyTaskServiceAdapterOptions,
-): IAIbuddyTaskService {
+): AIbuddyTaskServiceAdapter {
   // Bot 原来绕过连接 facade，导致真实附件 admission 缺少可信身份；复用既有 scope，
   // 同一 Bot 接入的附件、命令及对账共用连接，不改变桌面与手机各自的传输模式。
   const botConnectionScopes = new Map<string, ReturnType<typeof createAIbuddyAgentConnectionScope>>();
@@ -268,8 +274,8 @@ export function createAIbuddyTaskServiceAdapter(
     return scope.service;
   }
   const errorEmitter = new Emitter<AIbuddyError>();
-  const taskEmitters = new Map<string, Emitter<AIbuddyStreamEvent>>();
-  const globalTaskEmitters = new Map<string, Emitter<AIbuddyStreamEvent>>();
+  const taskEmitters = new SessionEventEmitters<AIbuddyStreamEvent>();
+  const globalTaskEmitters = new SessionEventEmitters<AIbuddyStreamEvent>();
   const taskTargets = new Map<string, TaskTarget>();
   const topicAdmission = createBotTopicAdmission();
   const runtimeCommands = new Map<string, AIbuddyTaskRuntimeCommand[]>();
@@ -1036,28 +1042,9 @@ export function createAIbuddyTaskServiceAdapter(
     return taskIndexSyncer.getWorkspaceEmitter(workspace);
   }
 
-  function getTaskEmitter(params: TaskTarget): Emitter<AIbuddyStreamEvent> {
-    const key = taskKey(params);
-    let emitter = taskEmitters.get(key);
-    if (!emitter) {
-      emitter = new Emitter<AIbuddyStreamEvent>();
-      taskEmitters.set(key, emitter);
-    }
-    return emitter;
-  }
-
-  function getGlobalTaskEmitter(taskId: string): Emitter<AIbuddyStreamEvent> {
-    let emitter = globalTaskEmitters.get(taskId);
-    if (!emitter) {
-      emitter = new Emitter<AIbuddyStreamEvent>();
-      globalTaskEmitters.set(taskId, emitter);
-    }
-    return emitter;
-  }
-
   function emitTaskEvent(params: TaskTarget, event: AIbuddyStreamEvent): void {
-    getTaskEmitter(params).fire(event);
-    getGlobalTaskEmitter(params.taskId).fire(event);
+    taskEmitters.fire(taskKey(params), event);
+    globalTaskEmitters.fire(params.taskId, event);
   }
 
   // 委托到 syncer，让 archive/rename/pin/delete 等 task 元数据变更和
@@ -1717,11 +1704,9 @@ export function createAIbuddyTaskServiceAdapter(
     taskIndexTerminalDisposable.dispose();
     taskIndexReadyDisposable.dispose();
     taskIndexRepo.close();
-    for (const emitter of taskEmitters.values()) emitter.dispose();
-    for (const emitter of globalTaskEmitters.values()) emitter.dispose();
+    taskEmitters.dispose();
+    globalTaskEmitters.dispose();
     errorEmitter.dispose();
-    taskEmitters.clear();
-    globalTaskEmitters.clear();
     runtimeCommandDrains.clear();
     streamedTurnText.clear();
   }
@@ -1737,10 +1722,7 @@ export function createAIbuddyTaskServiceAdapter(
     agentService.disposeAll();
   }
 
-  const service: IAIbuddyTaskService & {
-    disposeAll(): void;
-    disposeAllAndWait(): Promise<void>;
-  } = {
+  const service: AIbuddyTaskServiceAdapter = {
     async initialize(params) {
       const result = await options.aibuddyAgentService.initialize(params);
       return {
@@ -3163,7 +3145,7 @@ export function createAIbuddyTaskServiceAdapter(
     },
 
     onDynamicStreamEvent(taskId: string): Event<AIbuddyStreamEvent> {
-      return getGlobalTaskEmitter(taskId).event;
+      return globalTaskEmitters.event(taskId);
     },
 
     onDynamicTaskTerminalOutcome(taskId: string): Event<AIbuddyTaskTerminalOutcome> {
@@ -3206,7 +3188,7 @@ export function createAIbuddyTaskServiceAdapter(
       };
       rememberTaskTarget(target);
       return (listener) => {
-        const localDisposable = getTaskEmitter(target).event(listener);
+        const localDisposable = taskEmitters.event(taskKey(target))(listener);
         if (legacySnapshotTaskKeys.has(taskKey(target))) {
           // Bugfix: legacy ACP task 没有 aibuddy-cli sqlite session，恢复后只能作为只读历史。
           // 若继续向 AIbuddy Protocol 建 desktop-continuous/replayable 订阅，会反复触发
@@ -3263,6 +3245,8 @@ export function createAIbuddyTaskServiceAdapter(
         return;
       }
       disposed = true;
+      // 异步关闭也要解除诊断注册，否则进程级 provider 会继续引用已关闭的任务表。
+      memoryDiagnostics.dispose();
       // app 退出必须先断开 task index syncer 的订阅，再等待 agent 进程树完成清理；
       // 否则 host 退出时会把 aibuddy-cli 的 SIGKILL 兜底 timer 一起带走。
       taskIndexSyncer.disposeAll();

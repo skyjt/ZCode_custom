@@ -74,7 +74,7 @@ interface PendingStreamBatch {
   replay: TaskStreamMirrorBatchEvent[];
   replayUnavailable: boolean;
   timer: ReturnType<typeof setTimeout> | null;
-  replayInitializedHostIds: Set<string>;
+  replayInitializedHosts: WeakSet<RegisteredRealtimeHost>;
 }
 
 interface PendingOwnerCommandRoute {
@@ -369,8 +369,7 @@ export class TaskRealtimeBus {
     if (!existing || existing.ownerHostId !== hostId || existing.runId !== target.runId) {
       return;
     }
-    this.flushBatch(this.getBatchKey(target.workspaceKey, target.taskId, target.runId), true);
-    this.leases.delete(key);
+    this.finishLease(existing);
     this.logger.info("[task-realtime] task run lease released", {
       hostId,
       workspaceKey: target.workspaceKey,
@@ -379,14 +378,22 @@ export class TaskRealtimeBus {
     });
   }
 
+  private finishLease(lease: TaskRunLease): void {
+    // 远端发送失败或 owner 退出时可能没有终态事件。先投递在途内容，再按当前运行
+    // 释放镜像，否则正文会常驻主进程，并在后续窗口加入时被误当作活跃任务重放。
+    const batchKey = this.getBatchKey(lease.workspaceKey, lease.taskId, lease.runId);
+    this.flushBatch(batchKey, true);
+    this.streamBatches.delete(batchKey);
+    this.leases.delete(lease.key);
+  }
+
   private releaseLeasesForHost(hostId: string): TaskRunLease[] {
     const released: TaskRunLease[] = [];
-    for (const [key, lease] of this.leases) {
+    for (const lease of this.leases.values()) {
       if (lease.ownerHostId !== hostId) {
         continue;
       }
-      this.flushBatch(this.getBatchKey(lease.workspaceKey, lease.taskId, lease.runId), true);
-      this.leases.delete(key);
+      this.finishLease(lease);
       released.push(lease);
     }
     return released;
@@ -448,7 +455,7 @@ export class TaskRealtimeBus {
       replay: [],
       replayUnavailable: false,
       timer: null,
-      replayInitializedHostIds: new Set<string>(),
+      replayInitializedHosts: new WeakSet<RegisteredRealtimeHost>(),
     };
     this.streamBatches.set(batchKey, batch);
     return batch;
@@ -759,11 +766,11 @@ export class TaskRealtimeBus {
       if (!visible.has(batch.workspaceKey)) {
         continue;
       }
-      const replayKey = `${hostId}\u0000${batch.workspaceKey}\u0000${batch.taskId}\u0000${batch.runId}`;
-      if (batch.replayInitializedHostIds.has(replayKey)) {
+      // 同一 Host ID 可注册新进程。按注册实例去重，避免离线观察者常驻或新实例漏掉重放。
+      if (batch.replayInitializedHosts.has(host)) {
         continue;
       }
-      batch.replayInitializedHostIds.add(replayKey);
+      batch.replayInitializedHosts.add(host);
       if (batch.replayUnavailable || batch.replay.length === 0 || batch.replay[0]?.fromSeq !== 1) {
         this.deliverSnapshotInvalidation(
           this.batchToLeaseLike(batch),

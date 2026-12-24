@@ -431,7 +431,10 @@ import {
   readTrustedAIbuddyAgentV4UnsubscribeRoute,
   type AIbuddyAgentV4ConnectionContext,
 } from "./aibuddyAgentConnectionScope.js";
-import { createBackgroundSessionEventCoalescer } from "#src/aibuddy-agent/aibuddySessionEventCoalescer.js";
+import {
+  createBackgroundSessionEventCoalescer,
+  SessionEventEmitters,
+} from "#src/aibuddy-agent/aibuddySessionEventCoalescer.js";
 import { AutomationService } from "#src/session/automationService.js";
 import { AutomationRepo } from "#src/session/automationRepo.js";
 import { TaskIndexRepo } from "#src/session/taskIndexRepo.js";
@@ -1460,7 +1463,7 @@ export function createAIbuddyAgentService(
     lane: "mcp-status",
     idleTimeoutMs: options?.mcpStatusIdleTimeoutMs ?? MCP_STATUS_LANE_IDLE_TIMEOUT_MS,
   });
-  const sessionEmitters = new Map<string, Emitter<AIbuddyAgentServiceEvent>>();
+  const sessionEmitters = new SessionEventEmitters<AIbuddyAgentServiceEvent>();
   /**
    * 已经记过"首次发放官方身份头"审计日志的 (pluginId, mcpKey, workspaceKey)。
    *
@@ -1470,14 +1473,10 @@ export function createAIbuddyAgentService(
    * 之后仍走 debug。审计线索到"哪个插件、哪个 workspace、什么时候第一次拿"这个粒度。
    */
   const officialMcpIssuanceAudit = createOfficialMcpIssuanceAudit();
-  const providerRuntimeHeadersWorkspaceEmitters = new Map<
-    string,
-    Emitter<AIbuddyAgentProviderRuntimeHeadersRequest>
-  >();
-  const providerRuntimeHeadersCancelledEmitters = new Map<
-    string,
-    Emitter<AIbuddyProviderRuntimeHeadersCancelled>
-  >();
+  const providerRuntimeHeadersWorkspaceEmitters =
+    new SessionEventEmitters<AIbuddyAgentProviderRuntimeHeadersRequest>();
+  const providerRuntimeHeadersCancelledEmitters =
+    new SessionEventEmitters<AIbuddyProviderRuntimeHeadersCancelled>();
   function cancelProviderRuntimeHeaders(
     key: string,
     pending: PendingProviderRuntimeHeadersRequest,
@@ -1485,9 +1484,11 @@ export function createAIbuddyAgentService(
     pendingProviderRuntimeHeaders.delete(key);
     const { requestId, sessionId, workspace } = pending.request;
     // 先删除再投递，确保晚订阅不会重新启动已取消的请求校验。
-    providerRuntimeHeadersCancelledEmitters
-      .get(resolveWorkspaceKey(workspace))
-      ?.fire({ requestId, sessionId, workspace });
+    providerRuntimeHeadersCancelledEmitters.fire(resolveWorkspaceKey(workspace), {
+      requestId,
+      sessionId,
+      workspace,
+    });
     logger.info(undefined, "请求校验已取消", {
       requestId,
       sessionId,
@@ -1504,22 +1505,20 @@ export function createAIbuddyAgentService(
   const toolExecResourceEmitter = new Emitter<AIbuddyToolExecResource>();
   const mcpResourceSamplesEmitter = new Emitter<AIbuddyMcpResourceSample[]>();
   const mcpTelemetryEmitter = new Emitter<AIbuddyMcpTelemetryEvent>();
-  const pluginOperationProgressEmitters = new Map<
-    string,
-    Emitter<AIbuddyPluginOperationProgressNotification>
-  >();
+  const pluginOperationProgressEmitters =
+    new SessionEventEmitters<AIbuddyPluginOperationProgressNotification>();
   // v4 conversation 帧 fan-out：workspace 级 emitter，renderer 侧按 topic 自行路由。
   const sessionLifecycleEmitter = new Emitter<{
     workspaceKey: string;
     snapshot: SessionLifecycleSnapshot;
   }>();
-  const conversationFrameEmitters = new Map<string, Emitter<ConversationTopicWireCandidate>>();
+  const conversationFrameEmitters = new SessionEventEmitters<ConversationTopicWireCandidate>();
   const localTtftFactsEmitter = new Emitter<{ workspaceKey: string; facts: LocalTtftFacts }>();
-  const conversationTelemetryFactEmitters = new Map<string, Emitter<ConversationTelemetryInput>>();
+  const conversationTelemetryFactEmitters = new SessionEventEmitters<ConversationTelemetryInput>();
   const contextComposition = createContextCompositionClient({
     onModelRequestMetrics: (workspace, fact) => {
       if (!collectRemoteConversationFact(workspace, fact))
-        getConversationTelemetryFactEmitter(workspace).fire(fact);
+        conversationTelemetryFactEmitters.fire(resolveWorkspaceKey(workspace), fact);
     },
     getExistingClient: (target) => getReadOnlyClient(target, "existing-only"),
     isRuntimeUnavailableError: (error) =>
@@ -1556,18 +1555,16 @@ export function createAIbuddyAgentService(
     return collector.acceptFact(fact);
   }
 
-  const offPeakLifecycleEmitters = new Map<string, Emitter<OffPeakLifecycleNotification>>();
+  const offPeakLifecycleEmitters = new SessionEventEmitters<OffPeakLifecycleNotification>();
   const pluginUiToolResultEmitter = new Emitter<
     PluginUiToolResultNotification & AIbuddyAgentWorkspaceTarget
   >();
   const cuaPermissionObservationEmitter = new Emitter<AIbuddyAgentCuaPermissionObservation>();
   // sessions-index 帧 fan-out：与 conversation 同一 conversationFrame 通知，按 topic 前缀分流到此 emitter。
-  const sessionsIndexFrameEmitters = new Map<string, Emitter<SessionsIndexTopicWireCandidate>>();
+  const sessionsIndexFrameEmitters = new SessionEventEmitters<SessionsIndexTopicWireCandidate>();
   // workspace-config 帧 fan-out：配置目录活性（task-index syncer 消费），同一通知按前缀分流。
-  const workspaceConfigFrameEmitters = new Map<
-    string,
-    Emitter<WorkspaceConfigTopicWireCandidate>
-  >();
+  const workspaceConfigFrameEmitters =
+    new SessionEventEmitters<WorkspaceConfigTopicWireCandidate>();
   // v4 订阅替换按 (connectionId, topic) 判定；每个 host process 服务一个
   // renderer 窗口，一个稳定 connectionId 即可让重订阅天然替换旧订阅。
   const v4ConnectionId = `host-${randomUUID()}`;
@@ -1920,9 +1917,7 @@ export function createAIbuddyAgentService(
       });
       // session listener 可能同步应答或取消，不能再向 workspace 投递已撤销的请求。
       if (pendingProviderRuntimeHeaders.get(key) !== pending || pending.responding) return;
-      providerRuntimeHeadersWorkspaceEmitters
-        .get(resolveWorkspaceKey(workspace))
-        ?.fire(pending.request);
+      providerRuntimeHeadersWorkspaceEmitters.fire(resolveWorkspaceKey(workspace), pending.request);
     } catch (error) {
       if (pendingProviderRuntimeHeaders.get(key) !== pending) return;
       pendingProviderRuntimeHeaders.delete(key);
@@ -2199,95 +2194,6 @@ export function createAIbuddyAgentService(
     }
   }
 
-  function getSessionEmitter(params: AIbuddyAgentSessionTarget) {
-    const key = sessionEventKey(params);
-    const existing = sessionEmitters.get(key);
-    if (existing) {
-      return existing;
-    }
-    const created = new Emitter<AIbuddyAgentServiceEvent>();
-    sessionEmitters.set(key, created);
-    return created;
-  }
-
-  function getPluginOperationProgressEmitter(operationId: string) {
-    const existing = pluginOperationProgressEmitters.get(operationId);
-    if (existing) return existing;
-    let created: Emitter<AIbuddyPluginOperationProgressNotification>;
-    created = new Emitter({
-      onDidRemoveLastListener: () => {
-        if (pluginOperationProgressEmitters.get(operationId) !== created) return;
-        pluginOperationProgressEmitters.delete(operationId);
-        created.dispose();
-      },
-    });
-    pluginOperationProgressEmitters.set(operationId, created);
-    return created;
-  }
-
-  function getConversationFrameEmitter(workspace: AIbuddyAgentWorkspaceTarget) {
-    const key = resolveWorkspaceKey(workspace);
-    const existing = conversationFrameEmitters.get(key);
-    if (existing) {
-      return existing;
-    }
-    const created = new Emitter<ConversationTopicWireCandidate>();
-    conversationFrameEmitters.set(key, created);
-    return created;
-  }
-
-  function getProviderRuntimeHeadersWorkspaceEmitter(workspace: AIbuddyAgentWorkspaceTarget) {
-    const key = resolveWorkspaceKey(workspace);
-    const existing = providerRuntimeHeadersWorkspaceEmitters.get(key);
-    if (existing) {
-      return existing;
-    }
-    const created = new Emitter<AIbuddyAgentProviderRuntimeHeadersRequest>();
-    providerRuntimeHeadersWorkspaceEmitters.set(key, created);
-    return created;
-  }
-
-  function getConversationTelemetryFactEmitter(workspace: AIbuddyAgentWorkspaceTarget) {
-    const key = resolveWorkspaceKey(workspace);
-    const existing = conversationTelemetryFactEmitters.get(key);
-    if (existing) return existing;
-    const created = new Emitter<ConversationTelemetryInput>();
-    conversationTelemetryFactEmitters.set(key, created);
-    return created;
-  }
-
-  function getOffPeakLifecycleEmitter(workspace: AIbuddyAgentWorkspaceTarget) {
-    const key = resolveWorkspaceKey(workspace);
-    let emitter = offPeakLifecycleEmitters.get(key);
-    if (!emitter) {
-      emitter = new Emitter<OffPeakLifecycleNotification>();
-      offPeakLifecycleEmitters.set(key, emitter);
-    }
-    return emitter;
-  }
-
-  function getSessionsIndexFrameEmitter(workspace: AIbuddyAgentWorkspaceTarget) {
-    const key = resolveWorkspaceKey(workspace);
-    const existing = sessionsIndexFrameEmitters.get(key);
-    if (existing) {
-      return existing;
-    }
-    const created = new Emitter<SessionsIndexTopicWireCandidate>();
-    sessionsIndexFrameEmitters.set(key, created);
-    return created;
-  }
-
-  function getWorkspaceConfigFrameEmitter(workspace: AIbuddyAgentWorkspaceTarget) {
-    const key = resolveWorkspaceKey(workspace);
-    const existing = workspaceConfigFrameEmitters.get(key);
-    if (existing) {
-      return existing;
-    }
-    const created = new Emitter<WorkspaceConfigTopicWireCandidate>();
-    workspaceConfigFrameEmitters.set(key, created);
-    return created;
-  }
-
   /** v4 订阅 connectionId：同 host 进程内多个独立消费者（renderer/syncer）用 scope 后缀区分。 */
   function v4ConnectionIdFor(subscriberScope?: string): string {
     return subscriberScope ? `${v4ConnectionId}#${subscriberScope}` : v4ConnectionId;
@@ -2438,7 +2344,7 @@ export function createAIbuddyAgentService(
     sessionId: string,
     event: AIbuddyAgentServiceEvent,
   ): void {
-    sessionEmitters.get(sessionEventKey({ ...workspace, sessionId }))?.fire(event);
+    sessionEmitters.fire(sessionEventKey({ ...workspace, sessionId }), event);
   }
 
   function emitWorkspaceEvent(
@@ -2446,11 +2352,7 @@ export function createAIbuddyAgentService(
     event: AIbuddyAgentServiceEvent,
   ): void {
     const workspaceKey = resolveWorkspaceKey(workspace);
-    for (const [key, emitter] of sessionEmitters) {
-      if (key.startsWith(`${workspaceKey}\u0000`)) {
-        emitter.fire(event);
-      }
-    }
+    sessionEmitters.fireMatching((key) => key.startsWith(`${workspaceKey}\u0000`), event);
   }
 
   function getSessionEventSequenceState(
@@ -2751,7 +2653,7 @@ export function createAIbuddyAgentService(
         if (message.method === aibuddyProtocolNotifications.pluginOperationProgress) {
           const parsed = aibuddyPluginOperationProgressNotificationSchema.safeParse(message.params);
           if (parsed.success) {
-            pluginOperationProgressEmitters.get(parsed.data.operationId)?.fire(parsed.data);
+            pluginOperationProgressEmitters.fire(parsed.data.operationId, parsed.data);
           } else {
             logger.warn(undefined, "丢弃无效 AIbuddy Protocol 插件操作进度", {
               issues: parsed.error.issues.map((issue) => ({
@@ -2831,7 +2733,7 @@ export function createAIbuddyAgentService(
           const parsed = turnAdmissionTelemetrySchema.safeParse(message.params);
           if (parsed.success) {
             if (!collectRemoteConversationFact(workspace, parsed.data))
-              getConversationTelemetryFactEmitter(workspace).fire(parsed.data);
+              conversationTelemetryFactEmitters.fire(resolveWorkspaceKey(workspace), parsed.data);
           } else logger.debug(undefined, "丢弃无效会话接纳遥测通知");
           return;
         }
@@ -2839,7 +2741,7 @@ export function createAIbuddyAgentService(
           const parsed = turnFailureTelemetrySchema.safeParse(message.params);
           if (parsed.success) {
             if (!collectRemoteConversationFact(workspace, parsed.data))
-              getConversationTelemetryFactEmitter(workspace).fire(parsed.data);
+              conversationTelemetryFactEmitters.fire(resolveWorkspaceKey(workspace), parsed.data);
           } else logger.debug(undefined, "丢弃无效失败轮归因遥测通知");
           return;
         }
@@ -2858,7 +2760,7 @@ export function createAIbuddyAgentService(
           } else if (parsed.success) {
             // 远控事实由执行服务独占，避免桌面同时打开该会话时重复计 step。
             if (!collectRemoteConversationFact(workspace, parsed.data))
-              getConversationTelemetryFactEmitter(workspace).fire(parsed.data);
+              conversationTelemetryFactEmitters.fire(resolveWorkspaceKey(workspace), parsed.data);
           } else {
             // 严格丢弃未知字段，避免 CLI runtime 新字段未经审计穿透到 renderer reporter。
             logger.warn(undefined, "丢弃无效 v4 conversation telemetry fact", {
@@ -2874,7 +2776,8 @@ export function createAIbuddyAgentService(
         }
         if (message.method === V4_NOTIFICATIONS.offPeakLifecycle) {
           const parsed = offPeakLifecycleNotificationSchema.safeParse(message.params);
-          if (parsed.success) getOffPeakLifecycleEmitter(workspace).fire(parsed.data);
+          if (parsed.success)
+            offPeakLifecycleEmitters.fire(resolveWorkspaceKey(workspace), parsed.data);
           else
             logger.warn(undefined, "丢弃无效闲时生命周期通知", {
               workspaceKey: resolveWorkspaceKey(workspace),
@@ -2936,7 +2839,7 @@ export function createAIbuddyAgentService(
           if (typeof topic === "string" && topic.startsWith("sessions-index/")) {
             const indexParsed = sessionsIndexTopicWireCandidateSchema.safeParse(message.params);
             if (indexParsed.success) {
-              getSessionsIndexFrameEmitter(workspace).fire(indexParsed.data);
+              sessionsIndexFrameEmitters.fire(resolveWorkspaceKey(workspace), indexParsed.data);
             } else {
               logger.warn(undefined, "丢弃无效 v4 sessions-index frame", {
                 issues: indexParsed.error.issues.map((issue) => ({
@@ -2952,7 +2855,7 @@ export function createAIbuddyAgentService(
           if (typeof topic === "string" && topic.startsWith("workspace-config/")) {
             const configParsed = workspaceConfigTopicWireCandidateSchema.safeParse(message.params);
             if (configParsed.success) {
-              getWorkspaceConfigFrameEmitter(workspace).fire(configParsed.data);
+              workspaceConfigFrameEmitters.fire(resolveWorkspaceKey(workspace), configParsed.data);
             } else {
               logger.warn(undefined, "丢弃无效 v4 workspace-config frame", {
                 issues: configParsed.error.issues.map((issue) => ({
@@ -2967,7 +2870,7 @@ export function createAIbuddyAgentService(
           }
           const parsed = conversationTopicWireCandidateSchema.safeParse(message.params);
           if (parsed.success) {
-            getConversationFrameEmitter(workspace).fire(parsed.data);
+            conversationFrameEmitters.fire(resolveWorkspaceKey(workspace), parsed.data);
           } else {
             logger.warn(undefined, "丢弃无效 v4 conversation frame", {
               issues: parsed.error.issues.map((issue) => ({
@@ -4405,52 +4308,29 @@ export function createAIbuddyAgentService(
     modelSelectionSubscription?.dispose();
     modelSelectionSubscription = undefined;
     memoryDiagnostics.dispose();
-    for (const emitter of sessionEmitters.values()) {
-      emitter.dispose();
-    }
-    sessionEmitters.clear();
-    for (const emitter of providerRuntimeHeadersWorkspaceEmitters.values()) {
-      emitter.dispose();
-    }
-    providerRuntimeHeadersWorkspaceEmitters.clear();
-    for (const emitter of providerRuntimeHeadersCancelledEmitters.values()) emitter.dispose();
-    providerRuntimeHeadersCancelledEmitters.clear();
+    sessionEmitters.dispose();
+    providerRuntimeHeadersWorkspaceEmitters.dispose();
+    providerRuntimeHeadersCancelledEmitters.dispose();
     sessionRuntimePreferencesRequestEmitter.dispose();
     processResourceSampleEmitter.dispose();
     mcpTelemetryEmitter.dispose();
     toolExecResourceEmitter.dispose();
     mcpResourceSamplesEmitter.dispose();
     pluginStartupDegradedEmitter.dispose();
-    for (const emitter of pluginOperationProgressEmitters.values()) {
-      emitter.dispose();
-    }
-    pluginOperationProgressEmitters.clear();
-    for (const emitter of conversationFrameEmitters.values()) {
-      emitter.dispose();
-    }
-    conversationFrameEmitters.clear();
+    pluginOperationProgressEmitters.dispose();
+    conversationFrameEmitters.dispose();
     sessionLifecycleEmitter.dispose();
-    for (const emitter of conversationTelemetryFactEmitters.values()) {
-      emitter.dispose();
-    }
-    conversationTelemetryFactEmitters.clear();
+    conversationTelemetryFactEmitters.dispose();
     contextComposition.dispose();
     for (const collector of remoteConversationTelemetry.values()) collector.dispose();
     remoteConversationTelemetry.clear();
     remoteConversationTelemetryEmitter.dispose();
-    for (const emitter of offPeakLifecycleEmitters.values()) emitter.dispose();
-    offPeakLifecycleEmitters.clear();
+    offPeakLifecycleEmitters.dispose();
     localTtftFactsEmitter.dispose();
     cuaPermissionObservationEmitter.dispose();
     pluginUiToolResultEmitter.dispose();
-    for (const emitter of workspaceConfigFrameEmitters.values()) {
-      emitter.dispose();
-    }
-    workspaceConfigFrameEmitters.clear();
-    for (const emitter of sessionsIndexFrameEmitters.values()) {
-      emitter.dispose();
-    }
-    sessionsIndexFrameEmitters.clear();
+    workspaceConfigFrameEmitters.dispose();
+    sessionsIndexFrameEmitters.dispose();
     sessionEventSequenceStates.clear();
     pendingPermissions.clear();
     pendingUserInputs.clear();
@@ -5865,7 +5745,7 @@ export function createAIbuddyAgentService(
     },
 
     onDynamicPluginOperationProgress(operationId: string) {
-      return getPluginOperationProgressEmitter(operationId).event;
+      return pluginOperationProgressEmitters.event(operationId);
     },
 
     async collectLocalRuntimeChildProcesses(signal?: AbortSignal) {
@@ -6665,13 +6545,7 @@ export function createAIbuddyAgentService(
     },
 
     onDynamicWorkspaceProviderRuntimeHeadersCancelled(params: AIbuddyAgentWorkspaceTarget) {
-      const key = resolveWorkspaceKey(params);
-      let emitter = providerRuntimeHeadersCancelledEmitters.get(key);
-      if (!emitter) {
-        emitter = new Emitter<AIbuddyProviderRuntimeHeadersCancelled>();
-        providerRuntimeHeadersCancelledEmitters.set(key, emitter);
-      }
-      return emitter.event;
+      return providerRuntimeHeadersCancelledEmitters.event(resolveWorkspaceKey(params));
     },
 
     onDynamicSessionRuntimePreferencesRequest() {
@@ -6773,9 +6647,9 @@ export function createAIbuddyAgentService(
     },
 
     onDynamicProviderRuntimeHeadersRequest(params: AIbuddyAgentSessionTarget) {
-      const emitter = getSessionEmitter(params);
+      const subscribe = sessionEmitters.event(sessionEventKey(params));
       return (listener) => {
-        const disposable = emitter.event((event) => {
+        const disposable = subscribe((event) => {
           if (event.type !== "providerRuntimeHeaders.request") {
             return;
           }
@@ -6800,9 +6674,9 @@ export function createAIbuddyAgentService(
     },
 
     onDynamicWorkspaceProviderRuntimeHeadersRequest(params: AIbuddyAgentWorkspaceTarget) {
-      const emitter = getProviderRuntimeHeadersWorkspaceEmitter(params);
+      const subscribe = providerRuntimeHeadersWorkspaceEmitters.event(resolveWorkspaceKey(params));
       return (listener) => {
-        const disposable = emitter.event((request) => {
+        const disposable = subscribe((request) => {
           listener(request);
         });
         // Bug 原因（2026-08-16 web 远控卡死）：session 级入口要求订阅方知道 sessionId，
@@ -6825,7 +6699,7 @@ export function createAIbuddyAgentService(
     },
 
     onDynamicSessionEvent(params: AIbuddyAgentSessionSubscribeParams) {
-      const emitter = getSessionEmitter(params);
+      const subscribe = sessionEmitters.event(sessionEventKey(params));
       return (listener) => {
         // cancelled / retryTimer 的作用域是单个订阅者：调用方 dispose 时取消自己的重试，
         // 不影响共享 emitter 上的其他订阅者。
@@ -6877,7 +6751,7 @@ export function createAIbuddyAgentService(
           }
         };
 
-        const subscription = emitter.event((event) => {
+        const subscription = subscribe((event) => {
           if (cancelled) {
             return;
           }
@@ -7761,7 +7635,7 @@ export function createAIbuddyAgentService(
         });
     },
     onDynamicConversationFrame(params: AIbuddyAgentWorkspaceTarget) {
-      return getConversationFrameEmitter(params).event;
+      return conversationFrameEmitters.event(resolveWorkspaceKey(params));
     },
 
     onDynamicLocalTtftFacts(params: AIbuddyAgentWorkspaceTarget) {
@@ -7774,14 +7648,14 @@ export function createAIbuddyAgentService(
       return remoteConversationTelemetryEmitter.event;
     },
     onDynamicConversationTelemetryFact(params: AIbuddyAgentWorkspaceTarget) {
-      return getConversationTelemetryFactEmitter(params).event;
+      return conversationTelemetryFactEmitters.event(resolveWorkspaceKey(params));
     },
     getContextComposition: (params) => contextComposition.getContextComposition(params),
     getPluginMentionItems: (params) => pluginHostQueries.getPluginMentionItems(params),
     onDynamicContextCompositionChanged: (target) => contextComposition.onDidChange(target),
     onDynamicModelRequestMetrics: (target) => contextComposition.onModelRequestMetrics(target),
     onDynamicOffPeakLifecycle(params: AIbuddyAgentWorkspaceTarget) {
-      return getOffPeakLifecycleEmitter(params).event;
+      return offPeakLifecycleEmitters.event(resolveWorkspaceKey(params));
     },
     async controlOffPeakExecutionV4(
       params: AIbuddyAgentWorkspaceTarget & { control: OffPeakControlParams },
@@ -7902,7 +7776,7 @@ export function createAIbuddyAgentService(
     },
 
     onDynamicSessionsIndexFrame(params: AIbuddyAgentWorkspaceTarget) {
-      return getSessionsIndexFrameEmitter(params).event;
+      return sessionsIndexFrameEmitters.event(resolveWorkspaceKey(params));
     },
 
     // ── workspace-config 通道（配置目录活性）：复用 conversationSubscribe RPC，
@@ -7941,7 +7815,7 @@ export function createAIbuddyAgentService(
     },
 
     onDynamicWorkspaceConfigFrame(params: AIbuddyAgentWorkspaceTarget) {
-      return getWorkspaceConfigFrameEmitter(params).event;
+      return workspaceConfigFrameEmitters.event(resolveWorkspaceKey(params));
     },
 
     onDynamicProcessResourceSample() {
@@ -8023,7 +7897,7 @@ export function createAIbuddyAgentService(
         }
         // 该入口被 restartWorkspaceProcess 用作 runtime invalidation，并非
         // workspace/service 真 teardown。销毁 workspace emitter 会让既有 UI/task-index
-        // listener 永久绑在死对象上；emitters 只由 disposeLocalState/disposeAll 释放。
+        // listener 永久绑在死对象上。按最后一个 listener 退订或服务关闭释放。
         remoteConversationTelemetry.get(workspaceKey)?.dispose();
         remoteConversationTelemetry.delete(workspaceKey);
       }
