@@ -1,6 +1,7 @@
 {
   "name": "@aibuddy/desktop",
   "private": true,
+  "version": "0.0.0-dev",
   "description": "AIbuddy Desktop App",
   "author": "AIbuddy",
   "type": "module",

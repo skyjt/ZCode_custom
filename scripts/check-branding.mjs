@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -53,7 +54,10 @@ for (const [path, name] of [
 ]) {
   assert.equal((await json(path)).name, name, path);
 }
-assert.equal((await json("packages/desktop/package.json")).productName, "AIbuddy");
+const desktopPackage = await json("packages/desktop/package.json");
+const semver = createRequire(resolve(root, "packages/desktop/package.json"))("semver");
+assert.equal(desktopPackage.productName, "AIbuddy");
+assert.ok(semver.valid(desktopPackage.version), "Electron dev shell needs a valid SemVer");
 assert.equal(
   (await json("apps/aibuddy-cli/packages/cli/package.json")).bin.aibuddy,
   "./dist/aibuddy.cjs",

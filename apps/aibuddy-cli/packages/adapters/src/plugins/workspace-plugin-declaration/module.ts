@@ -4,7 +4,7 @@
  */
 export const workspacePluginDeclarationModule = {
   id: "workspace-plugin-declaration",
-  requires: ["plugin-discovery", "aibuddy-cli"],
+  requires: ["extension-host-protocol", "plugin-discovery", "aibuddy-cli"],
   provides: ["workspace-plugin-declaration"],
   publicEntrypoints: ["index.ts", "contract.ts"],
 } as const;

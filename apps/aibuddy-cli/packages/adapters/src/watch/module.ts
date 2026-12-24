@@ -4,7 +4,7 @@
  */
 export const liveConfigWatchModule = {
   id: "live-config-watch",
-  requires: ["aibuddy-cli", "plugin-discovery", "workspace-plugin-declaration"],
+  requires: ["aibuddy-cli", "plugin-discovery", "workspace-plugin-declaration", "extension-host-protocol"],
   provides: ["live-config-watch"],
   publicEntrypoints: ["watched-source.ts", "contract.ts", "../plugins/live-inventory.ts"],
 } as const;

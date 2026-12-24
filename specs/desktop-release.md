@@ -3,6 +3,8 @@
 ## 规则
 
 - 桌面版升级到 `4.2.0`，保留界面性能优化、六项内网技能和按平台内置的 OfficeCLI。macOS 最低版本为 13。应用版本唯一来源是根 `package.json`；CLI 独立版本不随桌面版本修改。
+- 本地直接运行 Electron 时必须提供有效的 SemVer 壳版本，避免 Linux 上的 `0.0` 令更新器在首窗前抛错。打包时由 electron-builder 的 `extraMetadata.version` 注入根版本。
+- UI 只在构建时导入 shadcn 的 Tailwind CSS。脚手架不进入桌面运行依赖，避免与 Computer Use 共享的 MCP SDK 依赖被 pnpm 去重后，打包器漏收完整子树。保持 `allowMissingDependencies: false`。
 - GitHub Actions 手动触发五个原生 runner：Linux x64/arm64、Windows x64、macOS x64/arm64。产物分别为两份 `.deb`、一份 NSIS `.exe`、两份 `.dmg`。
 - 复用现有 runtime 准备、生产构建及 electron-builder 配置。每个阶段只运行一次；本地 runtime 准备只处理本机资源，远端资源由 `pnpm prepare:remote-assets` 单独生成，桌面内置 Agent、插件与搜索工具完整打包。
 - 先准备本地 runtime、生成 CLI workspace 包的 dist，再执行品牌及 API 回归检查；全新 checkout 不得依赖开发机已有构建缓存。

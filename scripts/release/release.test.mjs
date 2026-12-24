@@ -51,3 +51,11 @@ test("release workflow covers the five requested targets and gates publication",
   const prepareIndex = steps.indexOf("Prepare local runtime");
   assert.ok(prepareIndex >= 0 && prepareIndex < steps.indexOf("Check source"));
 });
+
+test("desktop packaging retains strict dependency collection without the shadcn CLI", async () => {
+  const ui = JSON.parse(await readFile("packages/ui/package.json", "utf8"));
+  assert.equal(ui.dependencies.shadcn, undefined);
+  assert.ok(ui.devDependencies.shadcn);
+  const config = await readFile("packages/desktop/electron-builder.config.js", "utf8");
+  assert.match(config, /allowMissingDependencies:\s*false/);
+});

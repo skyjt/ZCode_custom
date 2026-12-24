@@ -796,7 +796,7 @@ modules:
       - apps/aibuddy-cli/packages/adapters/src/plugins/live-inventory.ts
       - apps/aibuddy-cli/packages/adapters/tests/watched-source-directories.test.ts
     managed: true
-    requires: [aibuddy-cli, plugin-discovery, workspace-plugin-declaration]
+    requires: [aibuddy-cli, plugin-discovery, workspace-plugin-declaration, extension-host-protocol]
     publicEntrypoints:
       - apps/aibuddy-cli/packages/adapters/src/watch/watched-source.ts
       - apps/aibuddy-cli/packages/adapters/src/watch/contract.ts
@@ -2020,6 +2020,7 @@ modules:
       - apps/aibuddy-cli/packages/adapters/src/plugins/workspace-plugin-declaration
     managed: true
     requires:
+      - extension-host-protocol
       - plugin-discovery
       - aibuddy-cli
     publicEntrypoints:
