@@ -1,81 +1,39 @@
-import type {
-  createCodingPlanApiKeyResolver,
-  createCliOAuthClient,
-  BrowserOpenResult,
-  SharedAIbuddyCredentialStore,
-  CliOAuthInitData,
-  CliOAuthPollData,
-  CliOAuthUser,
-} from "@aibuddy/adapters";
-import { createSharedAIbuddyCredentialStore } from "@aibuddy/adapters";
+export { AIbuddyCliLoginError } from "./auth-login-contract.js";
+export type {
+  CodingPlanProviderId,
+  LoginAIbuddyCliOptions,
+  LoginAIbuddyCliResult,
+  LoginBigmodelCodingPlanOptions,
+  LoginBigmodelCodingPlanResult,
+  ConfigureCodingPlanApiKeyOptions,
+  ConfigureCodingPlanApiKeyResult,
+  LogoutAIbuddyCliOptions,
+  LogoutAIbuddyCliResult,
+} from "./auth-login-contract.js";
+import {
+  AIbuddyCliLoginError,
+  type LoginAIbuddyCliOptions,
+  type LoginAIbuddyCliResult,
+  type LoginBigmodelCodingPlanOptions,
+  type LoginBigmodelCodingPlanResult,
+  type ConfigureCodingPlanApiKeyOptions,
+  type ConfigureCodingPlanApiKeyResult,
+  type LogoutAIbuddyCliOptions,
+  type LogoutAIbuddyCliResult,
+} from "./auth-login-contract.js";
+import {
+  createSharedAIbuddyCredentialStore,
+  type SharedAIbuddyCredentialStore,
+} from "@aibuddy/adapters/auth";
 import type { EnvRecord } from "@aibuddy/adapters/model";
 
-export type CodingPlanProviderId = "bigmodel" | "zai";
-
-export interface LoginAIbuddyCliOptions {
-  providerId?: CodingPlanProviderId;
-  abortSignal?: AbortSignal;
-  apiKeyResolver?: ReturnType<typeof createCodingPlanApiKeyResolver>;
-  baseUrl?: string;
-  credentialStore?: SharedAIbuddyCredentialStore;
-  env?: EnvRecord;
-  httpClient?: Parameters<typeof createCliOAuthClient>[0]["httpClient"];
-  noBrowser?: boolean;
-  now?: () => number;
-  onAuthorizeUrl?: (data: CliOAuthInitData) => void | Promise<void>;
-  onBrowserOpen?: (result: BrowserOpenResult) => void | Promise<void>;
-  onPollStatus?: (data: CliOAuthPollData) => void | Promise<void>;
-  openBrowser?: (url: string) => Promise<BrowserOpenResult>;
-  pollToken?: string;
-  sleep?: (ms: number) => Promise<void>;
-  timeoutMs?: number;
-  personalProviderConfigPath?: string;
+function productLoginDisabled(): AIbuddyCliLoginError {
+  return new AIbuddyCliLoginError(
+    "auth_failed",
+    "Product login has been removed. Configure an API provider in AIbuddy Settings or Personal Provider Config.",
+  );
 }
 
-export interface LoginAIbuddyCliResult {
-  browser?: BrowserOpenResult;
-  configPath: string;
-  credentialsPath: string;
-  model: string;
-  providerId: CodingPlanProviderId;
-  user: CliOAuthUser;
-}
-
-export type LoginBigmodelCodingPlanOptions = Omit<LoginAIbuddyCliOptions, "providerId">;
-export type LoginBigmodelCodingPlanResult = LoginAIbuddyCliResult & { providerId: "bigmodel" };
-
-export interface ConfigureCodingPlanApiKeyOptions {
-  apiKey: string;
-  credentialStore?: SharedAIbuddyCredentialStore;
-  env?: EnvRecord;
-  personalProviderConfigPath?: string;
-  providerId: CodingPlanProviderId;
-}
-
-export interface ConfigureCodingPlanApiKeyResult {
-  configPath: string;
-  model: string;
-  providerId: CodingPlanProviderId;
-}
-
-export interface LogoutAIbuddyCliOptions {
-  credentialStore?: SharedAIbuddyCredentialStore;
-  env?: EnvRecord;
-}
-
-export interface LogoutAIbuddyCliResult {
-  credentialsPath: string;
-}
-
-export class AIbuddyCliLoginError extends Error {
-  readonly code = "auth_failed";
-  constructor() {
-    super(
-      "Product login has been removed. Configure an API provider in AIbuddy Settings or Personal Provider Config.",
-    );
-    this.name = "AIbuddyCliLoginError";
-  }
-}
 export async function hasConfiguredStandaloneCodingPlan(
   _options: { credentialStore?: SharedAIbuddyCredentialStore; env?: EnvRecord } = {},
 ): Promise<boolean> {
@@ -84,17 +42,17 @@ export async function hasConfiguredStandaloneCodingPlan(
 export async function loginAIbuddyCli(
   _options: LoginAIbuddyCliOptions = {},
 ): Promise<LoginAIbuddyCliResult> {
-  throw new AIbuddyCliLoginError();
+  throw productLoginDisabled();
 }
 export async function loginBigmodelCodingPlan(
   _options: LoginBigmodelCodingPlanOptions = {},
 ): Promise<LoginBigmodelCodingPlanResult> {
-  throw new AIbuddyCliLoginError();
+  throw productLoginDisabled();
 }
 export async function configureCodingPlanApiKey(
   _options: ConfigureCodingPlanApiKeyOptions,
 ): Promise<ConfigureCodingPlanApiKeyResult> {
-  throw new AIbuddyCliLoginError();
+  throw productLoginDisabled();
 }
 export async function logoutAIbuddyCli(
   options: LogoutAIbuddyCliOptions = {},

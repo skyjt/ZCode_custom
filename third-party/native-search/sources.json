@@ -7,8 +7,8 @@
     "gcc-runtime": "GPL-3.0 with GCC Runtime Library Exception 3.1; this does not relicense AIbuddy as GPL"
   },
   "inputs": {
-    "scripts/native-search-tools-config.mjs": "34f76000a25d3ba8c9050ffaad04a535612feb4db1e703f64bd229ab8075ba33",
-    "scripts/remote-native-search-tools-config.mjs": "472322a66f84c7452f96aa9e16e9c4e0600f7c2588a03dc6bc869229161b1cb2"
+    "scripts/native-search-tools-config.mjs": "86588181eea4050e810fa3eee67ee39e0d5e11a58dfbd4af2f41395650847e94",
+    "scripts/remote-native-search-tools-config.mjs": "2ddb7054e219ea487596cbdcb83d5c7eac9f239cfe169cfac22e3759d95d7c35"
   },
   "archives": [
     {

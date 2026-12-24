@@ -1,4 +1,5 @@
 import type { AIbuddyTaskMode } from "./aibuddy-task-types-core.js";
+import type { AIbuddyAutomationBotDeliveryTarget } from "./bots.js";
 import type { ModelSelection } from "./model-selection.js";
 
 // ---- 定时任务(Automation)领域类型 ----
@@ -62,6 +63,10 @@ export type AIbuddyAutomationRunOutcome = "running" | "succeeded" | "failed" | "
 
 /** 一条定时任务定义 + 调度状态。 */
 export interface AIbuddyAutomation {
+  projectId?: string | null;
+  hostId?: string;
+  /** 创建定义时固化，之后不跟随虚拟项目 roots 编辑。 */
+  additionalDirectories?: string[];
   automationId: string;
   title: string;
   /** 5 段 cron，本地时区。 */
@@ -146,6 +151,10 @@ export interface AIbuddyAutomationRun {
 
 /** 创建 automation 的入参（workspace 由调用方从 session 上下文注入）。 */
 export interface AIbuddyAutomationCreateParams {
+  projectId?: string | null;
+  hostId?: string;
+  /** 创建定义时固化，之后不跟随虚拟项目 roots 编辑。 */
+  additionalDirectories?: string[];
   title: string;
   cronExpr: string;
   /** 仅创建期使用：由服务层基于真实当前时间换算为 cronExpr，不写入数据库。 */
@@ -157,6 +166,8 @@ export interface AIbuddyAutomationCreateParams {
   workspaceIdentity?: string;
   /** 当前会话内创建时由 runtime 注入，模型不可控。 */
   targetTaskId?: string;
+  /** Bot 会话创建时由 Host 注入；仅供 scheduler 终态回推，不进入 UI 展示模型。 */
+  botDeliveryTarget?: AIbuddyAutomationBotDeliveryTarget;
   recurring: boolean;
   maxRuns?: number;
   endAt?: number;
@@ -196,4 +207,13 @@ export interface AIbuddyAutomationUpdateParams {
   interval?: number;
   /** 仅由管理页在用户实际修改调度时写入；undefined=保留原来源状态。 */
   scheduleEditedByUser?: boolean;
+}
+
+/** Host 在定义创建时解析的执行目录；派发只读取此快照，不重新解析项目 roots。 */
+export interface ProjectExecutionSnapshot {
+  projectId: string | null;
+  hostId: string;
+  workspacePath: string;
+  workspaceIdentity?: string;
+  additionalDirectories: string[];
 }

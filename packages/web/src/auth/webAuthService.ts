@@ -22,6 +22,7 @@ interface WebAuthServiceDependencies {
 }
 
 interface WebAuthLoginOptions {
+  signal?: AbortSignal;
   devReturnTo?: string;
   appReturnTo?: string;
   redirectUri?: string;
@@ -49,6 +50,18 @@ export class WebAuthService {
     return { status: "signed-out" as const };
   }
   getAIbuddyJwtToken(): null {
+    return null;
+  }
+  getSessionRevision(): null {
+    return null;
+  }
+  getActiveAccount(): null {
+    return null;
+  }
+  subscribeSessionChange(_listener: () => void): () => void {
+    return () => {};
+  }
+  resolveCallbackReturnTo(_url: string): null {
     return null;
   }
   async logout(): Promise<void> {}

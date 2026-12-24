@@ -1,9 +1,13 @@
-import { createLocalServices, getAppConfigDir } from "@aibuddy/services/node";
+import {
+  createServerHostServices,
+  createTopicResourcePeers,
+  getAppConfigDir,
+} from "@aibuddy/services/node";
 import {
   materializeBundledAIbuddyBuiltinProviderConfig,
   readBundledAIbuddyBuiltinProviderConfig,
 } from "./bundledAIbuddyBuiltinProviderConfig.js";
-import { createHttpServer } from "./http.js";
+import { createHttpServer, resolveHttpServerId } from "./http.js";
 
 async function main(): Promise<void> {
   const aibuddyBuiltinProviderConfigFilePath = await materializeBundledAIbuddyBuiltinProviderConfig({
@@ -14,12 +18,22 @@ async function main(): Promise<void> {
   const host = process.env["AIBUDDY_SERVER_HOST"]?.trim() || process.env["HOST"]?.trim() || undefined;
   const staticRoot = process.env["AIBUDDY_WEB_STATIC_ROOT"]?.trim() || undefined;
   const authToken = process.env["AIBUDDY_SERVER_AUTH_TOKEN"]?.trim() || undefined;
-  const services = createLocalServices({
-    aibuddyBuiltinProviderConfigFilePath,
-    providerProvisioningTargetEnabled: Boolean(authToken),
-  });
+  const topicResourcePeers = createTopicResourcePeers();
+  const serverId = resolveHttpServerId();
+  const { services, workspaceIdentityMapper, migrationFailedPathCount } =
+    await createServerHostServices({
+      topicResourceRelayChannel: (request) => topicResourcePeers.getChannel(request),
+      sourceServerId: serverId,
+      aibuddyBuiltinProviderConfigFilePath,
+      providerProvisioningTargetEnabled: Boolean(authToken),
+    });
 
   createHttpServer(services, port, {
+    serverId,
+    workspaceIdentityMapper,
+    migrationFailedPathCount,
+    virtualProjects: true,
+    topicResourcePeers,
     ...(host ? { host } : {}),
     ...(staticRoot ? { staticRoot, spaFallback: true } : {}),
     ...(authToken ? { authToken, authRequired: true } : {}),

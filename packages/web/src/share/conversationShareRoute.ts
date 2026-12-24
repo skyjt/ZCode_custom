@@ -1,7 +1,9 @@
 import { parseConversationShareRoute } from "./conversationSharePreviewClient.js";
 
 export function resolveConversationShareCodeFromPath(pathname: string): string | null {
-  return parseConversationShareRoute(pathname);
+  const code = parseConversationShareRoute(pathname);
+  // 已停用的账号管理与回调路径是保留字，不能将它们作为分享码发给服务端。
+  return code === "manage" || code === "callback" ? null : code;
 }
 
 /**
@@ -15,4 +17,17 @@ export function isConversationSharePath(pathname: string): boolean {
     pathname === "/share" ||
     pathname.startsWith("/share/")
   );
+}
+
+const CONVERSATION_SHARE_MANAGE_PATH_RE = /^\/(cn\/)?share\/manage\/?$/u;
+
+/** 分享管理页 `/share/manage`（英文）与 `/cn/share/manage`（中文）；必须先于分享码解析匹配。 */
+export function resolveConversationShareManageLocale(pathname: string): "zh-CN" | "en-US" | null {
+  const match = CONVERSATION_SHARE_MANAGE_PATH_RE.exec(pathname);
+  if (!match) return null;
+  return match[1] ? "zh-CN" : "en-US";
+}
+
+export function conversationShareManagePath(locale: "zh-CN" | "en-US"): string {
+  return locale === "zh-CN" ? "/cn/share/manage" : "/share/manage";
 }

@@ -5,9 +5,9 @@ import {
   TID_WORKFLOWS_LIST,
   TID_WORKFLOW_PROJECT_GROUP,
   resolveWorkspaceKey,
-  testId,
   type AIbuddySavedWorkflowEntry,
 } from "@aibuddy/shared";
+import { testId } from "@aibuddy/shared/test-ids";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";

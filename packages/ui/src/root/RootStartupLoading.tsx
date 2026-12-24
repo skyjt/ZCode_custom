@@ -25,11 +25,22 @@ export function RootStartupLoading({ label, children, busy = true }: RootStartup
   );
 }
 
-/** 初始化与引导共用品牌图标，图片自身包含圆角底板。 */
-export function AIbuddyStartupLogoBadge({ animated = true }: { animated?: boolean }) {
+/** 初始化与引导共用品牌图标，保持底色、描边、圆角和标志比例一致。 */
+export function AIbuddyStartupLogoBadge({
+  animated = true,
+  size = "default",
+}: {
+  animated?: boolean;
+  size?: "default" | "titlebar";
+}) {
   return (
-    <AIbuddyAboutLogo
-      className={cn("size-24", animated && "motion-safe:animate-pulse [animation-delay:3s]")}
-    />
+    <div
+      data-desktop-logo-badge={size === "titlebar" ? "true" : undefined}
+      className={cn("flex shrink-0", size === "titlebar" ? "size-5" : "size-24")}
+    >
+      <AIbuddyAboutLogo
+        className={cn("size-full", animated && "motion-safe:animate-pulse [animation-delay:3s]")}
+      />
+    </div>
   );
 }

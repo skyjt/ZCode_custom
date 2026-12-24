@@ -5,17 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#161616" />
     <meta name="color-scheme" content="dark" />
-    <link rel="icon" type="image/png" href="../ui/src/assets/aibuddy-icon.png" sizes="256x256" />
+    <!-- Bugfix: Chrome dev 下可能不发 favicon 网络请求；内嵌小尺寸 App 图标，避免标签页回退到默认图标。 -->
+    <link
+      rel="icon"
+      type="image/png"
+      href="data:image/png;base64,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"
+      sizes="32x32"
+    />
     <title>AIbuddy</title>
     <script>
       (() => {
-        // JS bundle 执行前先按本地主题偏好决定首屏底色，避免 dark 用户在这一帧看到白底闪烁。
+        // Bugfix: Web 远控跨 workspace 跳转时，JS bundle 还没执行前就会先渲染启动壳。
+        // 这里提前按本地主题偏好决定首屏底色，避免 dark 用户在这一帧看到白底闪烁。
         const STORAGE_KEY = "aibuddy-theme";
         const DEFAULT_THEME = "zai-dark";
         const BROWSER_THEME_COLORS = {
           dark: "#161616",
           light: "#f8f8f8",
         };
+        const BOOTSTRAP_SNAPSHOT_KEY = "aibuddy:web-remote-control:bootstrap-shell";
 
         const normalizeResolvedTheme = (theme) => {
           if (theme === "dark") return "dark";
@@ -35,6 +43,49 @@
         };
 
         try {
+          let bootstrapTheme = null;
+          const bootstrapSnapshotRaw = window.sessionStorage.getItem(BOOTSTRAP_SNAPSHOT_KEY);
+          if (bootstrapSnapshotRaw) {
+            window.sessionStorage.removeItem(BOOTSTRAP_SNAPSHOT_KEY);
+            try {
+              const snapshot = JSON.parse(bootstrapSnapshotRaw);
+              if (snapshot && typeof snapshot === "object") {
+                const normalizedTheme = snapshot.theme === "dark" ? "dark" : "light";
+                bootstrapTheme = normalizedTheme;
+                document.documentElement.style.setProperty(
+                  "--aibuddy-bootstrap-bg",
+                  typeof snapshot.background === "string"
+                    ? snapshot.background
+                    : normalizedTheme === "dark"
+                      ? "#0f172a"
+                      : "#f8fafc",
+                );
+                document.documentElement.style.setProperty(
+                  "--aibuddy-bootstrap-fg",
+                  typeof snapshot.foreground === "string"
+                    ? snapshot.foreground
+                    : normalizedTheme === "dark"
+                      ? "#e2e8f0"
+                      : "#334155",
+                );
+                if (typeof snapshot.border === "string") {
+                  document.documentElement.style.setProperty(
+                    "--aibuddy-bootstrap-border",
+                    snapshot.border,
+                  );
+                }
+                if (typeof snapshot.card === "string") {
+                  document.documentElement.style.setProperty(
+                    "--aibuddy-bootstrap-card",
+                    snapshot.card,
+                  );
+                }
+              }
+            } catch {
+              // ignore invalid snapshot
+            }
+          }
+
           const saved = localStorage.getItem(STORAGE_KEY) || DEFAULT_THEME;
           const resolved =
             saved === "system"
@@ -42,7 +93,8 @@
                 ? "dark"
                 : "light"
               : normalizeResolvedTheme(saved);
-          const finalTheme = resolved === "dark" ? "dark" : "light";
+          const fallbackTheme = resolved === "dark" ? "dark" : "light";
+          const finalTheme = bootstrapTheme ?? fallbackTheme;
           document.documentElement.setAttribute("data-aibuddy-bootstrap-theme", finalTheme);
           syncBrowserThemeSurface(finalTheme);
           if (finalTheme === "dark") {
@@ -83,7 +135,7 @@
       html[data-aibuddy-browser-theme-surface],
       html[data-aibuddy-browser-theme-surface] body,
       html[data-aibuddy-browser-theme-surface] #root {
-        /* 共享 UI 样式为 Electron vibrancy 强制透明根背景；浏览器入口必须用语义背景
+        /* 修复原因：共享 UI 样式为 Electron vibrancy 强制透明根背景；浏览器入口必须用语义背景
            覆盖该桌面专属行为，否则浏览器工具栏、overscroll 和页面画布会回退为系统白色。 */
         background: var(--color-background, var(--aibuddy-bootstrap-bg, #161616)) !important;
       }
@@ -100,7 +152,7 @@
         justify-content: center;
         width: 100%;
         height: 100%;
-        /* UI 全局样式会把 body/#root 置为透明，预渲染壳必须自己承接主题背景，否则深色主题会露出浏览器白底。*/
+        /* Bugfix: UI 全局样式会把 body/#root 置为透明，预渲染壳必须自己承接主题背景，否则深色主题会露出浏览器白底。 */
         background: var(--aibuddy-bootstrap-bg, var(--color-background, #0f172a));
         color: var(--aibuddy-bootstrap-fg, var(--color-foreground, #e2e8f0));
       }
@@ -108,16 +160,6 @@
       html[data-aibuddy-bootstrap-theme="light"] .aibuddy-boot-loading {
         background: var(--aibuddy-bootstrap-bg, var(--color-background, #f8fafc));
         color: var(--aibuddy-bootstrap-fg, var(--color-foreground, #334155));
-      }
-
-      .aibuddy-boot-loading__logo-shell {
-        position: relative;
-        display: flex;
-        width: 96px;
-        height: 96px;
-        align-items: center;
-        justify-content: center;
-        border-radius: 24px;
       }
 
       .aibuddy-boot-loading__logo {
@@ -128,7 +170,7 @@
   </head>
   <body>
     <div id="root">
-      <!-- 远程控制跨 workspace 时会整页跳转；在 JS 入口执行前先给出 loading 壳，避免出现白屏空档。-->
+      <!-- Bugfix: 远程控制跨 workspace 时会整页跳转；在 JS 入口执行前先给出 loading 壳，避免出现白屏空档。 -->
       <div
         class="aibuddy-boot-loading"
         role="status"
@@ -136,16 +178,14 @@
         aria-busy="true"
         aria-label="Loading..."
       >
-        <div class="aibuddy-boot-loading__logo-shell">
-          <img
-            src="../ui/src/assets/aibuddy-icon.png"
-            class="aibuddy-boot-loading__logo"
-            width="96"
-            height="96"
-            alt=""
-            aria-hidden="true"
-          />
-        </div>
+        <img
+          src="../ui/src/assets/aibuddy-icon.png"
+          class="aibuddy-boot-loading__logo"
+          width="96"
+          height="96"
+          alt=""
+          aria-hidden="true"
+        />
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

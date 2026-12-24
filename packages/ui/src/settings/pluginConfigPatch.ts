@@ -2,7 +2,7 @@ import type { AIbuddyPluginInfo, AIbuddyPluginUserConfigOption } from "@aibuddy/
 
 export type PluginOptionDraftValue = string | number | boolean | null;
 
-interface PluginConfigPatch {
+export interface PluginConfigPatch {
   options: Record<string, string | number | boolean>;
   clearOptionKeys: string[];
 }

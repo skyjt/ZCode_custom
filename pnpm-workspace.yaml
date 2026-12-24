@@ -1,4 +1,5 @@
 packages:
+  - apps/dev-docs
   - packages/*
   - apps/aibuddy-cli
   - apps/aibuddy-cli/packages/*
@@ -16,6 +17,8 @@ supportedArchitectures:
   libc:
     - current
     - glibc
+    # 与 macOS、Windows 安装的跨平台依赖及第三方声明保持一致。
+    - musl
 allowBuilds:
   cpu-features: true
   edgedriver: true

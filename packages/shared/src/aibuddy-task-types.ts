@@ -84,12 +84,38 @@ export interface AIbuddyWorkspacePrepareResult {
   slashCommands?: AIbuddySlashCommand[];
 }
 
+/** Codex 预热前的网络连通性检查结果 */
+export interface AIbuddyCodexConnectivityCheckResult {
+  /** 当前检查的目标域名 */
+  target: string;
+  /** host 侧是否成功连通目标站点 */
+  reachable: boolean;
+  /** 失败时保留原始错误，供 UI 日志和 toast 诊断 */
+  error?: string;
+}
+
 // ---- Task 元数据 ----
 
 /** createTask 的返回结果；在持久化元信息之外，补充首屏渲染需要的临时初始化数据。 */
 export interface AIbuddyTaskCreateResult extends AIbuddyTaskMeta {
   /** createTask 时就能拿到的首批 slash commands，避免 UI 订阅建立前丢掉初始化命令。 */
   initialSlashCommands?: AIbuddySlashCommand[];
+}
+
+/** “补齐已有 session”能力的结果，不负责切换当前 active provider。 */
+export interface AIbuddySyncTaskSessionBindingResult {
+  provider: AIbuddyProvider;
+  sessionId: string;
+  lastSyncedTurnIndex: number;
+  updated: boolean;
+}
+
+/** `switchAgent` 切换成功后的统一结果。 */
+export interface AIbuddySwitchAgentResult {
+  meta: AIbuddyTaskMeta;
+  provider: AIbuddyProvider;
+  sessionId: string;
+  reusedBinding: boolean;
 }
 
 /** 外部原生 session 导入的来源 provider；与 agent runtime 的 AIbuddyProvider 解耦，当前仅 Claude Code。 */
@@ -183,7 +209,7 @@ export interface AIbuddyWorkspaceTaskListChanged {
   workspacePath: string;
   workspaceIdentity?: string;
   taskId?: string;
-  reason: "auto_archive" | "realtime_sync" | TaskRealtimeReason;
+  reason: TaskRealtimeReason;
   taskMeta?: AIbuddyTaskMeta;
   /** Host 已确认该终态应制造后台未读；普通 status/resume/snapshot 收敛不得携带。 */
   unreadSignal?: "background_terminal";

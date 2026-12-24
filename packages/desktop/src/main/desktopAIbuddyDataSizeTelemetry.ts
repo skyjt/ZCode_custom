@@ -11,18 +11,18 @@ import { scanAIbuddyDataDirectoryInWorker } from "./aibuddyDataSizeWorkerClient.
 
 export type { AIbuddyDataSizeTelemetryState } from "./aibuddyDataSizeTelemetryState.js";
 
-const AIBUDDY_DATA_SIZE_SCAN_MAX_DURATION_MS = 30_000;
-const AIBUDDY_DATA_SIZE_SCAN_MAX_FILES = 200_000;
-const AIBUDDY_DATA_SIZE_DAILY_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_IDLE_POLL_MS = 5 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_IDLE_WAIT_FALLBACK_MS = 6 * 60 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_MINIMUM_IDLE_SECONDS = 5 * 60;
-const AIBUDDY_DATA_SIZE_STARTUP_MIN_DELAY_MS = 2 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_STARTUP_JITTER_MAX_MS = 8 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_DAILY_JITTER_MAX_MS = 60 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_ABORTED_RETRY_MS = 30 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_FAILURE_RETRY_MS = 6 * 60 * 60 * 1000;
-const AIBUDDY_DATA_SIZE_ACTIVITY_POLL_MS = 1_000;
+export const AIBUDDY_DATA_SIZE_SCAN_MAX_DURATION_MS = 30_000;
+export const AIBUDDY_DATA_SIZE_SCAN_MAX_FILES = 200_000;
+export const AIBUDDY_DATA_SIZE_DAILY_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_IDLE_POLL_MS = 5 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_IDLE_WAIT_FALLBACK_MS = 6 * 60 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_MINIMUM_IDLE_SECONDS = 5 * 60;
+export const AIBUDDY_DATA_SIZE_STARTUP_MIN_DELAY_MS = 2 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_STARTUP_JITTER_MAX_MS = 8 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_DAILY_JITTER_MAX_MS = 60 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_ABORTED_RETRY_MS = 30 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_FAILURE_RETRY_MS = 6 * 60 * 60 * 1000;
+export const AIBUDDY_DATA_SIZE_ACTIVITY_POLL_MS = 1_000;
 
 interface AIbuddyDataSizeTelemetryTiming {
   abortedRetryMs: number;
@@ -89,7 +89,7 @@ function stringifyProperties(
   );
 }
 
-function buildAIbuddyDataSizeArmsPayload(params: {
+export function buildAIbuddyDataSizeArmsPayload(params: {
   context: {
     appVersion: string;
     armsEnv: ArmsRumEnv;
@@ -149,7 +149,7 @@ function unrefTimer(timer: ReturnType<typeof setTimeout> | ReturnType<typeof set
   }
 }
 
-function createAIbuddyDataSizeTelemetryScheduler(
+export function createAIbuddyDataSizeTelemetryScheduler(
   dependencies: AIbuddyDataSizeTelemetrySchedulerDependencies,
 ): { start: () => Promise<void>; stop: () => void } {
   const timing = { ...DEFAULT_TIMING, ...dependencies.timing };

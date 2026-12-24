@@ -4,6 +4,8 @@ AIbuddy 基于 [ZCode](https://github.com/zai-org/ZCode) 开源项目定制。�
 
 AIbuddy 无需产品账号登录。打开 **设置 → 模型设置 → 添加供应商**，选择模板或自定义供应商，填写 Base URL、API 格式、API Key 和模型 ID，运行“测试模型”后即可聊天。支持自建端点及第三方 API；不提供原有账号套餐、购买和登录入口。详见 [API 接入模式](specs/api-only.md)。
 
+当前源码基于 [ZCode 4.2.0](https://github.com/zai-org/ZCode/commit/82a618d43999f50b22115cfba5d602ec2c6b9e8b)，桌面端要求 macOS 13 或更高版本。升级前请退出应用，备份 `~/.aibuddy` 或实际使用的数据目录。首次启动会升级数据库，回退时需要同时恢复备份。详见[迁移说明](specs/zcode-4.2-upgrade.md)。
+
 <div align="center">
   <img src="public/logo/icons/1024x1024.png" alt="AIbuddy" width="128" height="128" />
 </div>
@@ -46,7 +48,7 @@ Agent CLI 与运行时源码位于 [apps/aibuddy-cli/](apps/aibuddy-cli/)，作�
 | 命令                           | 用途                                                              |
 | ------------------------------ | ----------------------------------------------------------------- |
 | `pnpm install`                 | 安装依赖                                                          |
-| `pnpm prepare:desktop-runtime` | 准备桌面运行资源，默认包含远程资源准备                            |
+| `pnpm prepare:desktop-runtime` | 准备本机桌面运行资源，远端资源需单独准备                            |
 | `pnpm prepare:remote-assets`   | 单独准备远程运行资源                                              |
 | `pnpm bootstrap:with-remote`   | 初始化依赖、本地与远程资源，并串行构建相关包；跳过桌面应用 bundle |
 | `pnpm build`                   | 递归执行各 workspace 包的构建脚本，包括包内的资源准备步骤         |

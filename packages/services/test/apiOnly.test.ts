@@ -22,15 +22,21 @@ test("product login stays retired without reading old credentials", async () => 
   const oauth = createOAuthService(credentials);
   assert.deepEqual(await oauth.getProviders(), []);
   assert.equal(await oauth.getActiveProvider(), null);
+  const signedOut = { loginProvider: null, userId: null, sessionRevision: null, families: [] };
+  assert.deepEqual(await oauth.getAccountAvailability(), signedOut);
+  assert.deepEqual(await oauth.refreshAccountProfile(), signedOut);
+  assert.equal(await oauth.getWebsiteSession(), null);
+  const subscription = oauth.onDidChangeSession(() => assert.fail("Unexpected login event"));
   assert.deepEqual(await oauth.restoreCachedSessionState(), { status: "signed-out" });
   assert.equal(await oauth.restoreSession(), null);
-  for (const provider of ["zai", "bigmodel"]) {
+  for (const provider of ["zai", "zai_cn", "bigmodel"]) {
     await assert.rejects(oauth.startOAuth(provider), /API/);
     await assert.rejects(oauth.startOAuthWithPolling(provider), /API/);
   }
   assert.equal(await oauth.handleCallback("aibuddy://auth/callback?code=obsolete"), null);
   assert.equal(await oauth.pollPendingOAuth(), null);
   await oauth.logoutAll();
+  subscription.dispose();
 });
 
 test("retired product credentials cannot be restored while API and SSH credentials survive", async () => {
@@ -39,15 +45,57 @@ test("retired product credentials cannot be restored while API and SSH credentia
   try {
     const file = join(getAppConfigDir(), "credentials.json");
     await mkdir(getAppConfigDir(), { recursive: true });
-    const old = { "oauth:zai:access_token": "obsolete", zcodejwttoken: "obsolete" };
+    const old = {
+      "oauth:active_provider": "zai_cn",
+      "oauth:login_attribution": "obsolete",
+      "oauth:zai_cn:user_info": JSON.stringify({ user_id: "obsolete-user" }),
+      "oauth:zai:access_token": "obsolete",
+      "oauth:zai_cn:access_token": "obsolete",
+      "oauth:linked_bigmodel": "obsolete",
+      "oauth:session_revision": "obsolete",
+      zcodejwttoken: "obsolete",
+    };
     await writeFile(file, JSON.stringify(old));
     const credentials = createCredentialService({
-      cipherProvider: { encrypt: (value) => value, decrypt: (value) => value },
+      cipherProvider: {
+        encrypt: (value) => value,
+        decrypt: (value) => {
+          assert.notEqual(value, "obsolete", "legacy product credentials must remain opaque");
+          return value;
+        },
+        needsMigration: (value) => value === "obsolete",
+      },
     });
     for (const key of Object.keys(old)) {
       assert.equal(await credentials.load(key), null);
       await assert.rejects(credentials.save(key, "replacement"), /API/);
     }
+    assert.deepEqual(
+      await credentials.loadMany(Object.keys(old)),
+      Object.fromEntries(Object.keys(old).map((key) => [key, null])),
+    );
+    const {
+      createTelemetryUserIdLoader,
+      createTelemetryAuthorizationLoader,
+      createTelemetryMarketingParamsLoader,
+    } = await import("../src/node.js");
+    assert.equal(await createTelemetryUserIdLoader(credentials)(), "");
+    assert.equal(await createTelemetryAuthorizationLoader(credentials)("obsolete-user"), null);
+    assert.equal(await createTelemetryMarketingParamsLoader(credentials)(), null);
+    const productKey = "oauth:zai_cn:access_token";
+    await credentials.delete(productKey);
+    await credentials.deleteIfEquals(productKey, "obsolete");
+    assert.equal(await credentials.recoverUnreadable(productKey, () => {}), null);
+    assert.equal(await credentials.deleteUnreadable([productKey]), false);
+    await assert.rejects(credentials.saveIfAbsent(productKey, "replacement"), /API/);
+    await assert.rejects(
+      credentials.updateMany({
+        "api:partial": "never-saved",
+        [productKey]: null,
+      }),
+      /API/,
+    );
+    assert.equal(await credentials.load("api:partial"), null);
     for (const key of ["ssh:example", "mcp:oauth:example", "api:example"]) {
       await credentials.save(key, "test-only");
       assert.equal(await credentials.load(key), "test-only");
@@ -61,7 +109,7 @@ test("retired product credentials cannot be restored while API and SSH credentia
 });
 
 test("CLI credential readers and writes cannot revive product login", async () => {
-  const { createSharedAIbuddyCredentialStore, loadSharedAIbuddyCredentialSync } =
+  const { createSharedAIbuddyCredentialStore, loadSharedAIbuddyCredential } =
     await import("../../../apps/aibuddy-cli/packages/adapters/src/auth/shared-credentials.js");
   const home = await mkdtemp(join(tmpdir(), "aibuddy-cli-api-only-"));
   const filePath = join(home, "credentials.json");
@@ -70,12 +118,16 @@ test("CLI credential readers and writes cannot revive product login", async () =
     const old = {
       "oauth:bigmodel:access_token": "obsolete",
       "account-provider:old:api-key": "obsolete",
+      "oauth:zai_cn:access_token": "obsolete",
+      "oauth:active_provider": "zai_cn",
+      "oauth:linked_bigmodel": "obsolete",
+      "oauth:session_revision": "obsolete",
     };
     await writeFile(filePath, JSON.stringify(old));
     const credentials = createSharedAIbuddyCredentialStore(options);
     for (const key of Object.keys(old)) {
       assert.equal(await credentials.load(key), null);
-      assert.equal(loadSharedAIbuddyCredentialSync(key, options), undefined);
+      assert.equal(await loadSharedAIbuddyCredential(key, options), undefined);
       await assert.rejects(credentials.save(key, "replacement"), /API/);
     }
     assert.deepEqual(
@@ -84,6 +136,23 @@ test("CLI credential readers and writes cannot revive product login", async () =
     );
     await assert.rejects(credentials.saveMany({ "oauth:zai:access_token": "replacement" }), /API/);
     await credentials.clearZaiLoginCredentials();
+    assert.equal((await credentials.loadOAuthSessionSnapshot())["oauth:active_provider"], null);
+    await assert.rejects(credentials.updateMany({ "oauth:active_provider": null }), /API/);
+    await assert.rejects(
+      credentials.saveReplacing("api:new", "test-only", ["oauth:linked_bigmodel"]),
+      /API/,
+    );
+    assert.equal(await credentials.load("api:new"), null);
+    assert.equal(await credentials.deleteIfValue("oauth:active_provider", "zai_cn"), false);
+    assert.equal(
+      await credentials.deleteManyIfValue("oauth:active_provider", "zai_cn", [
+        "oauth:session_revision",
+      ]),
+      false,
+    );
+    assert.deepEqual(await credentials.deleteIfValues({ "oauth:active_provider": "zai_cn" }), {
+      "oauth:active_provider": false,
+    });
     await credentials.save("ssh:example", "test-only");
     assert.equal(await credentials.load("ssh:example"), "test-only");
     const stored = JSON.parse(await readFile(filePath, "utf8"));
@@ -199,6 +268,7 @@ test("API provisioning preserves account files, is idempotent and rolls back fai
           ],
         ]),
         models: new ModelConfigRules(),
+        defaultModelSelection: { providerId: id, modelId: "example-model" },
       }));
     await configure("self-hosted");
     const source = createProviderProvisioningSource({
@@ -208,9 +278,15 @@ test("API provisioning preserves account files, is idempotent and rolls back fai
       settingService: unusedAccountPort,
     });
     const envelope = await source.read("api-sync-1");
+    assert.equal(envelope.schemaVersion, 3);
     assert.deepEqual(envelope.credentials, []);
     assert.equal(envelope.accountSettings.providerFamilyDomain, null);
+    assert.deepEqual(envelope.personalConfig.defaultModelSelection, {
+      providerId: "self-hosted",
+      modelId: "example-model",
+    });
     let failNextRefresh = false;
+    let changeDuringRefresh = false;
     const target = createProviderProvisioningTarget({
       personalRepository: targetRepository,
       personalConfigFilePath: targetPath,
@@ -224,6 +300,12 @@ test("API provisioning preserves account files, is idempotent and rolls back fai
           refresh: async () => {
             if (failNextRefresh) {
               failNextRefresh = false;
+              if (changeDuringRefresh) {
+                await targetRepository.update((current) => ({
+                  ...current,
+                  defaultModelSelection: { providerId: "changed-api", modelId: "concurrent" },
+                }));
+              }
               throw new Error("test refresh failure");
             }
             return { sourceRevisions: { config: "test-revision" } };
@@ -245,19 +327,99 @@ test("API provisioning preserves account files, is idempotent and rolls back fai
       }),
       /API/,
     );
+    await assert.rejects(
+      target.apply({
+        ...envelope,
+        syncId: "account-settings",
+        accountSettings: { ...envelope.accountSettings, providerFamilyDomain: "zai" },
+      }),
+      /API/,
+    );
     await configure("changed-api");
     failNextRefresh = true;
     const failed = await target.apply(await source.read("api-sync-2"));
     assert.equal(failed.status, "failed");
     assert.equal(failed.rolledBack, true);
+    assert.equal(failed.errorCode, "target-refresh-failed");
     assert.deepEqual(
       encodeProviderConfigFile(await targetRepository.read()).config,
       envelope.personalConfig,
     );
+    // 失败的请求可以用相同 syncId 重试。用户在刷新期间的新选择不能被旧快照覆盖。
+    failNextRefresh = true;
+    changeDuringRefresh = true;
+    const conflict = await target.apply(await source.read("api-sync-2"));
+    assert.equal(conflict.status, "rollback_failed");
+    assert.equal(conflict.rolledBack, false);
+    assert.equal(conflict.errorCode, "target-refresh-failed");
+    assert.deepEqual((await targetRepository.read()).defaultModelSelection, {
+      providerId: "changed-api",
+      modelId: "concurrent",
+    });
     assert.equal(await readFile(credentialsPath, "utf8"), oldCredentials);
   } finally {
     sourceRepository.dispose();
     targetRepository.dispose();
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test("personal Anthropic endpoints never redirect API credentials to a product gateway", async () => {
+  const { createProviderEndpointRoutingPort } =
+    await import("../../../apps/aibuddy-cli/packages/adapters/src/model/endpoint-routing-edition/index.js");
+  const routing = createProviderEndpointRoutingPort({
+    endpointOrigin: "https://gateway.example.invalid",
+    httpClient: new Proxy({}, { get: () => assert.fail("Routing must not make product requests") }),
+  });
+  for (const host of ["api.z.ai", "open.bigmodel.cn", "custom.example.invalid"]) {
+    const url = `https://${host}/api/anthropic/v1/messages?stream=1`;
+    assert.deepEqual(await routing.resolve(url), { routed: false, url });
+  }
+});
+
+test("public Host configuration requests ignore product tokens from legacy callers", async () => {
+  const { createClientConfigService } = await import("../src/client-config/clientConfigService.js");
+  const { fetchAIbuddyBuiltinRemoteRelease } =
+    await import("../src/model-provider/aibuddyBuiltinRemoteConfig.js");
+  const { createCodingPlanSubscriptionService } =
+    await import("../src/coding-plan-subscription/codingPlanSubscriptionService.js");
+  const context = {
+    endpointOrigin: "https://config.example.invalid",
+    appVersion: "4.2.0",
+    platform: "linux-x64",
+  };
+  let tokenReads = 0;
+  const resolveAIbuddyJwtToken = async () => {
+    tokenReads += 1;
+    return "obsolete-jwt";
+  };
+  const calls: string[] = [];
+  const apiClient = {
+    async request(input: string | URL, init?: RequestInit) {
+      calls.push(new URL(input).pathname);
+      assert.equal(new Headers(init?.headers).get("Authorization"), null);
+      return Response.json({ code: 0, data: { configs: {} } });
+    },
+  };
+  const clientConfig = createClientConfigService({
+    apiClient,
+    resolveAIbuddyJwtToken,
+    resolveRequestContext: () => context,
+  });
+  await clientConfig.getSnapshot();
+  await clientConfig.getSnapshot();
+  const release = await fetchAIbuddyBuiltinRemoteRelease({
+    ...context,
+    apiClient,
+    resolveAIbuddyJwtToken,
+  });
+  assert.equal(release.kind, "missing");
+  const settings = createCodingPlanSubscriptionService({
+    apiClient,
+    credentialService: { load: resolveAIbuddyJwtToken },
+    loadOAuthAccountMaterial: async () => assert.fail("Unexpected account lookup"),
+  });
+  await settings.getRequestVerificationConfig();
+  assert.equal(tokenReads, 0);
+  assert.deepEqual(calls, Array(3).fill("/api/v1/client/configs"));
 });

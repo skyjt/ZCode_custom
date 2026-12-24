@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
+import { toZhOrEnLocale } from "@aibuddy/shared";
 import { Button } from "@/components/ui/button.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useModelProviders } from "@/hooks/useModelProviders.js";
@@ -100,7 +101,7 @@ export function ModelProviderSection({
     async (input: { templateId?: string; providerName?: string }) => {
       setCreating(true);
       try {
-        const created = await createPersonalProvider({ ...input, locale });
+        const created = await createPersonalProvider({ ...input, locale: toZhOrEnLocale(locale) });
         setSelectedProviderId(created.providerId);
         setTemplatePickerOpen(false);
       } finally {

@@ -8,11 +8,11 @@ interface AIbuddyStdioTapStateFile {
   enabled?: boolean;
 }
 
-function isAIbuddyStdioTapDevVisible(): boolean {
+export function isAIbuddyStdioTapDevVisible(): boolean {
   return isEffectiveDevelopmentNodeEnv();
 }
 
-function getAIbuddyStdioTapDevDir(): string {
+export function getAIbuddyStdioTapDevDir(): string {
   return join(getAppConfigDir(), "dev");
 }
 
@@ -20,7 +20,7 @@ export function getAIbuddyStdioTapDevLogDir(): string {
   return join(getAIbuddyStdioTapDevDir(), "stdio-traffic");
 }
 
-function getAIbuddyStdioTapDevStatePath(): string {
+export function getAIbuddyStdioTapDevStatePath(): string {
   return join(getAIbuddyStdioTapDevDir(), "aibuddy-stdio-tap.json");
 }
 

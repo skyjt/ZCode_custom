@@ -2,11 +2,8 @@ import { useProviderSettingsView } from "@/hooks/useProviderSettingsView.js";
 import { buildStartPlanEntitlementOptions } from "@/lib/startPlanEntitlementOptions.js";
 import { useCallback } from "react";
 import type { ModelSelectionView } from "@aibuddy/provider";
-import {
-  TID_START_PLAN_RECOMMENDATION_DIALOG,
-  isStartPlanModelProviderId,
-  type ModelSelection,
-} from "@aibuddy/shared";
+import { isStartPlanModelProviderId, type ModelSelection } from "@aibuddy/shared";
+import { TID_START_PLAN_RECOMMENDATION_DIALOG } from "@aibuddy/shared/test-ids";
 import { useOptionalBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useUsageEntitlementWithService } from "@/hooks/useUsageEntitlement.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";

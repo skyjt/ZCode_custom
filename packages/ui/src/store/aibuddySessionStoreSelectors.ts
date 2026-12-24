@@ -4,7 +4,10 @@
  * 从 aibuddySessionStore.ts 拆分出来，包含 workspace 状态读取/更新辅助函数，
  * 以及所有按 task 粒度的只读访问器和独立选择器。
  */
-import type { AIbuddyTaskRuntimeStatus, AIbuddyTaskMeta } from "@aibuddy/shared";
+import type {
+  AIbuddyTaskRuntimeStatus,
+  AIbuddyTaskMeta,
+} from "@aibuddy/shared";
 import { mergeTaskWithOptimisticMeta } from "@/lib/aibuddyTaskMetaMerge.js";
 import {
   DEFAULT_TASK_UI_STATE,
@@ -105,7 +108,10 @@ function createIdentityWorkspaceStateSeed(
             migratedTaskIds,
           ),
           taskUiByTaskId: copyTaskRecordEntries(baseState.taskUiByTaskId, migratedTaskIds),
-          taskUnreadByTaskId: copyTaskRecordEntries(baseState.taskUnreadByTaskId, migratedTaskIds),
+          taskUnreadByTaskId: copyTaskRecordEntries(
+            baseState.taskUnreadByTaskId,
+            migratedTaskIds,
+          ),
         }
       : {}),
   };
@@ -210,6 +216,27 @@ export function getWorkspaceDisplayedTaskState(
 export function getTaskUiState(workspaceState: WorkspaceAIbuddyUIState, taskId: string) {
   return workspaceState.taskUiByTaskId[taskId] ?? DEFAULT_TASK_UI_STATE;
 }
+
+export function hasTaskPendingPermissionRequest(
+  workspaceState: WorkspaceAIbuddyUIState,
+  taskId: string,
+): boolean {
+  const taskUiState = getTaskUiState(workspaceState, taskId);
+  return taskUiState.permissionRequest != null ||
+    (taskUiState.pendingPermissionRequests?.length ?? 0) > 0;
+}
+
+export function hasTaskPendingHumanInterventionRequest(
+  workspaceState: WorkspaceAIbuddyUIState,
+  taskId: string,
+): boolean {
+  const taskUiState = getTaskUiState(workspaceState, taskId);
+  return hasTaskPendingPermissionRequest(workspaceState, taskId) ||
+    taskUiState.elicitationRequest != null ||
+    (taskUiState.pendingElicitationRequests?.length ?? 0) > 0;
+}
+
+
 
 export function getTaskMeta(
   workspaceState:

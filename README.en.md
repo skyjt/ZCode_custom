@@ -4,6 +4,8 @@ AIbuddy is a customized fork of [ZCode](https://github.com/zai-org/ZCode). Comma
 
 AIbuddy requires no product account. Open **Settings → Model settings → Add provider**, choose a template or a custom provider, and configure the Base URL, API format, API key and model ID. Test the model, then start chatting. Self-hosted and third-party APIs are supported; product account login and subscription purchase screens have been removed. See [API access mode](specs/api-only.md).
 
+This branch is based on [ZCode 4.2.0](https://github.com/zai-org/ZCode/commit/82a618d43999f50b22115cfba5d602ec2c6b9e8b). The macOS app requires macOS 13 or later. Quit AIbuddy and back up `~/.aibuddy` or your configured data directory before upgrading. The first launch migrates the database. Restore the backup if you roll back. See the [migration notes](specs/zcode-4.2-upgrade.md).
+
 <div align="center">
   <img src="public/logo/icons/1024x1024.png" alt="AIbuddy" width="128" height="128" />
 </div>
@@ -46,7 +48,7 @@ Additional setup and build commands:
 | Command                        | Purpose                                                                                                                             |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm install`                 | Install dependencies                                                                                                                |
-| `pnpm prepare:desktop-runtime` | Prepare desktop runtime assets, including remote assets by default                                                                  |
+| `pnpm prepare:desktop-runtime` | Prepare local desktop runtime assets. Stage remote assets separately                                                                  |
 | `pnpm prepare:remote-assets`   | Prepare remote runtime assets separately                                                                                            |
 | `pnpm bootstrap:with-remote`   | Set up dependencies and local and remote assets, then build the relevant packages sequentially; skip the desktop application bundle |
 | `pnpm build`                   | Recursively run each workspace package's build script, including its asset preparation steps                                        |

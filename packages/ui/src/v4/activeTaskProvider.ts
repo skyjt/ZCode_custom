@@ -4,7 +4,7 @@ import type { WorkspaceAIbuddyUIState } from "@/store/aibuddySessionStoreTypes.j
 import { useTabStore } from "@/store/TabStoreProvider.js";
 import { isWorkspaceTab } from "@/store/tabStore.js";
 
-function resolveChatViewActiveTaskProvider(
+export function resolveChatViewActiveTaskProvider(
   taskId: string | null,
   workspaceState: Pick<
     WorkspaceAIbuddyUIState,

@@ -1,5 +1,6 @@
 import { app } from "electron";
 import { join } from "node:path";
+import { AIBUDDY_ENV } from "@aibuddy/shared";
 
 export function resolveAIbuddyBuiltinProviderConfigFilePath(options?: {
   readonly appPath?: string;
@@ -15,7 +16,7 @@ export function resolveAIbuddyBuiltinProviderConfigFilePath(options?: {
       "config/provider/aibuddy-builtin.json",
     );
   }
-  // 开发态与打包共用唯一线上配置源。
-  const filename = "aibuddy-builtin.json";
+  // 开发态没有 resources 复制步骤，必须与构建注入的产品环境读取同一份源文件。
+  const filename = AIBUDDY_ENV === "production" ? "aibuddy-builtin.json" : "aibuddy-builtin.test.json";
   return join(options?.appPath ?? app.getAppPath(), "../../config/provider", filename);
 }

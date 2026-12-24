@@ -4,6 +4,7 @@ import {
   buildHelpAppConfigUrl,
   createHelpAppConfigReader,
   resolveHelpAppConfig,
+  toZhOrEnLocale,
   type Locale,
 } from "@aibuddy/shared";
 import localDefaultAppConfig from "../../../config/default.json" with { type: "json" };
@@ -27,6 +28,7 @@ export async function resolveWebHelpConfig(options: ResolveWebCommunityUrlOption
       DEFAULT_AIBUDDY_ENDPOINT_ORIGIN);
   // 服务端拒绝 platform=web；浏览器省略可选平台参数，避免伪装桌面系统。
   const url = buildHelpAppConfigUrl(endpoint, AIBUDDY_VERSION);
+  // 浏览器默认匿名读取公开配置，不能为获取帮助链接读取或发送历史登录凭据。
   let remote: unknown;
   try {
     remote = await (
@@ -44,5 +46,6 @@ export async function resolveWebCommunityUrl(
   locale: Locale,
   options: ResolveWebCommunityUrlOptions = {},
 ): Promise<string | undefined> {
-  return (await resolveWebHelpConfig(options)).community_urls?.[locale];
+  // 社区链接只配置中英；非中文界面语言走英文链接。
+  return (await resolveWebHelpConfig(options)).community_urls?.[toZhOrEnLocale(locale)];
 }

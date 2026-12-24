@@ -32,7 +32,7 @@ export const AIBUDDY_AGENT_RUNTIME: AIbuddyAgentRuntimeDescriptor = {
   nativeConfigDir: ".aibuddy/cli",
   nativeConfigFileName: "config.json",
   missingBinaryMessage:
-    "[AIbuddy Agent] glm binary 未找到，请设置 GLM_BINARY_PATH 或先准备 GLM 运行时资源",
+    "[AIbuddy Agent] glm binary 未找到，请设置 AIBUDDY_AGENT_WORKDIR、GLM_BINARY_PATH 或先准备 GLM 运行时资源",
   resolveEntrySegments: (platform) => [resolvePlatformBinaryName("aibuddy-agent", platform)],
   nodeBundleEntryFile: "aibuddy.cjs",
   resolveNodeBundleSegments() {

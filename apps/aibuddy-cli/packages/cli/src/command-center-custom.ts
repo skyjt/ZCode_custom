@@ -18,6 +18,7 @@ export type CommandCenterCustomCommand = {
   model?: string;
   name: string;
   path: string;
+  plugin?: { dataPath: string; id: string; name: string; rootPath: string };
   rootPath?: string;
   scope: string;
   skills?: string[];
@@ -37,10 +38,23 @@ interface CommandCenterCustomCommandDeps {
   loadCustomCommand?: (name: string) => Promise<CommandCenterCustomCommandContent>;
 }
 
+// 旧版 /login 接受明文 API Key，不能让工作区的同名命令接收参数。
+export function isRetiredAccountCommand(name: string): boolean {
+  return /^(login|logout)$/i.test(name);
+}
+
+export function visibleCustomCommands(
+  customCommands?: CommandCenterCustomCommandListOutcome,
+): CommandCenterCustomCommand[] {
+  return (customCommands?.commands ?? []).filter(
+    (command) => !isRetiredAccountCommand(command.name),
+  );
+}
+
 export function listCustomCommandSuggestions(
   customCommands?: CommandCenterCustomCommandListOutcome,
 ): TuiSlashCommandSuggestion[] {
-  return (customCommands?.commands ?? []).map((command) => ({
+  return visibleCustomCommands(customCommands).map((command) => ({
     name: command.name,
     summary: `${command.description} (${command.scope}/${command.source})`,
     usage: `/${command.name}${command.argumentHint ? ` ${command.argumentHint}` : ""}`,
@@ -51,7 +65,7 @@ export function findCustomCommandHelpEntry(
   name: string,
   customCommands?: CommandCenterCustomCommandListOutcome,
 ): CommandCenterCustomCommand | undefined {
-  return customCommands?.commands.find((command) => command.name === name);
+  return visibleCustomCommands(customCommands).find((command) => command.name === name);
 }
 
 export function formatCustomCommandHelpEntry(command: CommandCenterCustomCommand): string {
@@ -69,7 +83,7 @@ export function formatAvailableCommandNames(
 ): string {
   const names = [
     ...builtInCommands,
-    ...(customCommands?.commands.map((command) => `/${command.name}`) ?? []),
+    ...visibleCustomCommands(customCommands).map((command) => `/${command.name}`),
   ];
   return names.join(", ");
 }
@@ -79,7 +93,7 @@ export async function buildCustomCommandPrompt(
   args: string,
   deps: CommandCenterCustomCommandDeps,
 ): Promise<string | undefined> {
-  if (!deps.loadCustomCommand) return undefined;
+  if (!deps.loadCustomCommand || isRetiredAccountCommand(name)) return undefined;
 
   try {
     const command = await deps.loadCustomCommand(name);

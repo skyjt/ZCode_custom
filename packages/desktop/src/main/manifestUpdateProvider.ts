@@ -3,6 +3,7 @@ import type { CustomPublishOptions, PackageFileInfo } from "builder-util-runtime
 import {
   DEFAULT_AIBUDDY_ENDPOINT_ORIGIN,
   normalizeAIbuddyEndpointOrigin,
+  UPSTREAM_PRODUCT_ORIGIN,
   type ElectronReleaseChannel,
 } from "@aibuddy/shared";
 import {
@@ -19,11 +20,11 @@ import {
 import type { ProviderRuntimeOptions } from "electron-updater/out/providers/Provider.js";
 import { parse as parseYaml } from "yaml";
 
-const ELECTRON_MANIFEST_API_PATH = "/api/v1/releases/electron/manifest";
+export const ELECTRON_MANIFEST_API_PATH = "/api/v1/releases/electron/manifest";
 
 const MANIFEST_ACCEPT_HEADER = "application/x-yaml,text/yaml,text/plain,*/*";
 
-interface ManifestUpdateProviderOptions extends CustomPublishOptions {
+export interface ManifestUpdateProviderOptions extends CustomPublishOptions {
   endpointOrigin?: string;
   manifestUrl?: string;
   deviceMid?: string;
@@ -31,6 +32,7 @@ interface ManifestUpdateProviderOptions extends CustomPublishOptions {
   releaseChannel?: ElectronReleaseChannel;
   resolveEndpointOrigin?: () => string | Promise<string>;
   resolveReleaseChannel?: () => ElectronReleaseChannel | Promise<ElectronReleaseChannel>;
+  resolveAIbuddyJwtToken?: () => Promise<string | null | undefined>;
 }
 
 function normalizeReleaseChannel(channel: string | null | undefined): ElectronReleaseChannel {
@@ -74,7 +76,7 @@ export function getElectronReleasePlatform(
   return `${mapElectronReleasePlatform(platform)}-${mapElectronReleaseArch(arch)}`;
 }
 
-function buildElectronManifestUrl(options: {
+export function buildElectronManifestUrl(options: {
   endpointOrigin: string;
   manifestUrl?: string;
   platform: string;
@@ -85,7 +87,7 @@ function buildElectronManifestUrl(options: {
     ? new URL(options.manifestUrl.trim())
     : new URL(ELECTRON_MANIFEST_API_PATH, normalizeAIbuddyEndpointOrigin(options.endpointOrigin));
   // Endpoint 设置可在启动后变化，发请求前再次阻止获取旧产品安装包。
-  if (url.origin === DEFAULT_AIBUDDY_ENDPOINT_ORIGIN) {
+  if (url.origin === UPSTREAM_PRODUCT_ORIGIN) {
     throw new Error("Configure an AIbuddy update source before checking for updates");
   }
   url.searchParams.set("platform", options.platform);
@@ -218,7 +220,7 @@ export class ManifestUpdateProvider extends Provider<UpdateInfo> {
     });
     this.resolveBaseUrl = new URL("/", manifestUrl);
     const releaseChannelApiValue = mapReleaseChannelToApiValue(releaseChannel);
-
+    // 旧调用方即使传入账号回调也不读取，更新清单和安装包均匿名下载。
     const raw = await this.httpRequest(manifestUrl, {
       accept: MANIFEST_ACCEPT_HEADER,
       "X-Platform": this.releasePlatform,
@@ -235,8 +237,8 @@ export class ManifestUpdateProvider extends Provider<UpdateInfo> {
     }
 
     return {
-      ...(parsed as UpdateInfo),
-      // preview/stable 切换时旧 manifest 请求可能晚于新请求返回。
+      ...(parsed as unknown as UpdateInfo),
+      // Bugfix: preview/stable 切换时旧 manifest 请求可能晚于新请求返回。
       // electron-updater 的 update-available 事件默认不带请求通道，main 进程无法识别过期结果；
       // 这里把本次请求通道随 UpdateInfo 带回去，避免旧通道覆盖更新弹窗内容。
       aibuddyReleaseChannel: releaseChannel,

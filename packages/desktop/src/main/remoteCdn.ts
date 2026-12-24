@@ -1,6 +1,6 @@
 import { AIBUDDY_VERSION, type AIbuddyEnv } from "@aibuddy/shared";
 
-declare const __AIBUDDY_CDN_BASE_URL__: string | undefined;
+declare const __AIBUDDY_REMOTE_CDN_RELEASE_ROOTS__: readonly string[] | undefined;
 
 export interface ResolveRemoteCdnOptions {
   env?: AIbuddyEnv;
@@ -21,12 +21,12 @@ function normalizeBaseUrl(value: string): string {
 export function resolveRemoteCdnBaseUrls(options: ResolveRemoteCdnOptions = {}): string[] {
   const override = options.overrideBaseUrl?.trim();
   if (override) return [normalizeBaseUrl(override)];
-  const baseUrl =
-    process.env.AIBUDDY_CDN_BASE_URL?.trim() ||
-    (typeof __AIBUDDY_CDN_BASE_URL__ === "undefined" ? "" : __AIBUDDY_CDN_BASE_URL__);
-  // 上游发布包使用旧内部协议；没有 AIbuddy 分发源时仅使用本地随包资源。
-  if (!baseUrl) return [];
-  return [
-    `${normalizeBaseUrl(baseUrl)}/aibuddy/electron/releases/${options.version ?? AIBUDDY_VERSION}`,
-  ];
+  // 未配置 AIbuddy 分发源时只允许使用本地资源，避免下载协议不兼容的上游二进制。
+  const baseUrl = process.env.AIBUDDY_CDN_BASE_URL?.trim();
+  const roots = baseUrl
+    ? [`${normalizeBaseUrl(baseUrl)}/aibuddy/electron/releases`]
+    : typeof __AIBUDDY_REMOTE_CDN_RELEASE_ROOTS__ === "undefined"
+      ? []
+      : __AIBUDDY_REMOTE_CDN_RELEASE_ROOTS__;
+  return roots.map((root) => `${normalizeBaseUrl(root)}/${options.version ?? AIBUDDY_VERSION}`);
 }

@@ -36,6 +36,34 @@ sequenceDiagram
 4. 中英文界面与手机宽度可操作；第三方 API 返回 401 时显示连接配置错误，不启动产品登录。
 5. 执行根目录与 CLI 类型检查、lint、架构检查和可用构建；记录已有失败及无法实测的平台边界。
 
+## ZCode 4.2.0 兼容约束
+
+- Host 的 OAuth 服务返回未登录状态、空账号能力和空网页会话，不发出登录事件。账号登录与换证入口返回 API 配置提示。CLI 和 TUI 的旧命令不可用，第三方 MCP 授权和 SSH 凭据保留。
+- Host 与 CLI 凭据库对产品账号键返回空值，包含国内登录、关联账号及会话版本。批量、条件和迁移路径同样不能解密、删除或覆盖旧值。原子写入包含停用键时整批拒绝，逐项条件删除只处理匹配的非产品键。用户主动确认后的损坏容器恢复沿用上游独立备份机制。
+- 设置、Registry、CLI 从相同的 Provider 解析器获得可用模型。API Key 供应商直接请求配置的模型地址，含 Z.ai 和 BigModel 的 Anthropic 端点，不通过产品套餐网关转发。内置模型配置的请求使用匿名身份，CLI 只发布与内置配置版本一致的空账号层。
+- 远程配置采用 v3 信封，只传个人供应商配置和默认模型。账号设置为空，不携带产品凭据。接收时在任何写入前拒绝账号材料。相同 syncId 的成功操作只应用一次，刷新失败按当前值校验后回滚，避免覆盖并发修改。数据同步失败保留上游阶段码。
+
+```mermaid
+sequenceDiagram
+  participant L as Local Host
+  participant R as Remote Host
+  participant P as Personal Provider Config
+  participant G as Provider Registry
+  L->>R: 个人配置与 syncId
+  R->>R: 校验信封，持锁查询已提交的 syncId
+  R->>P: 在文件锁中比较并更新
+  R->>G: 刷新模型
+  alt 刷新及记录提交成功
+    R-->>L: applied
+  else 刷新或记录提交失败
+    R->>P: 当前值未变化时恢复旧配置
+    R->>G: 刷新回滚状态
+    R-->>L: failed 或 rollback_failed
+  end
+```
+
+回归使用隔离目录、旧凭据样本和本地路由探针，验证账号键不可读取、普通凭据仍可用、供应商地址未被替换、远程配置幂等和回滚。Desktop 与手机远控仍复用现有 Host 和会话，不改变会话流的分发与恢复方式。
+
 ## 已执行验证（2026-09-22）
 
 - 根目录 `pnpm typecheck`、`pnpm lint` 与 `pnpm verify:pre-push` 通过（lint 68 项 warning）；架构检查 0 违规。

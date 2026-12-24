@@ -14,5 +14,5 @@ export interface AIbuddyProtocolTransport extends IDisposable {
   readonly onMessage: Event<AIbuddyProtocolMessage>;
   readonly onClose: Event<AIbuddyProtocolTransportClosedEvent>;
   send(message: AIbuddyProtocolMessage): Promise<void>;
-  disposeAndWait?(): Promise<void>;
+  disposeAndWait?(options?: { deadlineAtMs?: number }): Promise<void>;
 }

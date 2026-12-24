@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import type { RootsResolverPort } from "../app/ports.js";
 import type { StorageRootSpec } from "@aibuddy/shared";
 
-const AIBUDDY_DATA_DIR_NAME = ".aibuddy";
+export const AIBUDDY_DATA_DIR_NAME = ".aibuddy";
 
 export function resolveStorageRoots(params: {
   homeDir: string;

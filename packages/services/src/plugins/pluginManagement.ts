@@ -20,6 +20,7 @@ import type {
   AIbuddyPluginsReferenceCatalogResult,
   AIbuddyPluginsRestoreBuiltinResult,
   AIbuddyPluginsSetEnabledResult,
+  AIbuddyPluginsWorkspaceTrustResult,
   AIbuddyPluginsUninstallResult,
   AIbuddyPluginsValidateResult,
 } from "@aibuddy/shared";
@@ -38,6 +39,7 @@ import type {
   AIbuddyAgentRemovePluginMarketplaceParams,
   AIbuddyAgentRestoreBuiltinPluginParams,
   AIbuddyAgentSetPluginEnabledParams,
+  AIbuddyAgentSetWorkspacePluginTrustParams,
   AIbuddyAgentUninstallPluginParams,
   AIbuddyAgentUpdatePluginMarketplaceParams,
   AIbuddyAgentUpdatePluginParams,
@@ -86,8 +88,40 @@ export interface IPluginManagementService {
   validatePlugin(params: AIbuddyAgentValidatePluginParams): Promise<AIbuddyPluginsValidateResult>;
   describePlugin(params: AIbuddyAgentDescribePluginParams): Promise<AIbuddyPluginsDescribeResult>;
   setPluginEnabled(params: AIbuddyAgentSetPluginEnabledParams): Promise<AIbuddyPluginsSetEnabledResult>;
+  /** 信任项目目录插件：只写目标 Host 的用户域记录，对之后新建的会话生效。 */
+  setWorkspacePluginTrust(
+    params: AIbuddyAgentSetWorkspacePluginTrustParams,
+  ): Promise<AIbuddyPluginsWorkspaceTrustResult>;
 }
 
 export const IPluginManagementService = createServiceDescriptor<IPluginManagementService>(
   ServiceChannels.PluginManagement,
 );
+
+/** 入口只附加观测上下文；RPC 方法由 Proxy 动态提供，不能通过对象展开复制。 */
+export function withPluginTelemetry(
+  service: IPluginManagementService,
+  telemetry: NonNullable<AIbuddyAgentInstallPluginParams["telemetry"]>,
+): IPluginManagementService {
+  const mutations = new Set<PropertyKey>([
+    "addPluginMarketplace",
+    "removePluginMarketplace",
+    "updatePluginMarketplace",
+    "installPlugin",
+    "uninstallPlugin",
+    "updatePlugin",
+    "restoreBuiltinPlugin",
+    "configurePlugin",
+    "resetPluginConfig",
+    "setPluginEnabled",
+  ]);
+  return new Proxy(service, {
+    get(target, property) {
+      const method = Reflect.get(target, property, target);
+      if (typeof method !== "function") return method;
+      if (!mutations.has(property)) return method.bind(target);
+      return (params: AIbuddyAgentInstallPluginParams) =>
+        method.call(target, { ...params, telemetry });
+    },
+  });
+}

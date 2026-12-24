@@ -36,7 +36,7 @@ export function parseArmsViewName(url: string): string {
 /** Renderer Browser SDK init 配置（与主进程 endpoint/env/version 对齐） */
 export function buildArmsBrowserInitConfig(runtimeEnv: AIbuddyRuntimeEnv) {
   return {
-    enable: true,
+    enable: AIBUDDY_ARMS_RUM_ENDPOINT !== "",
     version: AIBUDDY_VERSION,
     endpoint: AIBUDDY_ARMS_RUM_ENDPOINT,
     env: mapAIbuddyEnvToArmsRumEnv(runtimeEnv),

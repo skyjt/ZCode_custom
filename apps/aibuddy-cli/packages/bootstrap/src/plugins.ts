@@ -1,24 +1,26 @@
 import { rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   addSuppressedBuiltinInFileConfig,
   createConfig,
+  createConfigWithPluginMigrations,
   resolvePath,
   enablePluginsByDefaultInFileConfig,
+  normalizePluginConfigPathForComparison,
   removePluginEnabledFromFileConfig,
   removePluginFromFileConfig,
   removeSuppressedBuiltinInFileConfig,
   updatePluginEnabledInFileConfig,
-  updatePluginOptionsInFileConfig,
   type ConfigResult,
 } from "@aibuddy/adapters/config";
 import {
   addMarketplace,
   comparePluginUpdate,
   describeMarketplacePlugin,
+  enrichCachedClaudeMarketplaceIcons,
   ensureDefaultPluginMarketplaces,
-  discoverNodePluginsSync,
+  discoverNodePlugins,
   ensureMarketplaceManifestAvailable,
   getPluginSourceDiagnosticCode,
   getPluginDataDir,
@@ -27,6 +29,7 @@ import {
   loadKnownMarketplacesSync,
   loadMarketplaceManifestSync,
   parseMarketplaceSourceInput,
+  parseEntryExtensionSummary,
   parseEntryStoreListing,
   readPluginSourceIdentityPin,
   removeMarketplace,
@@ -39,6 +42,7 @@ import {
   type InstalledPluginRecord,
   type KnownMarketplaceRecord,
   type MarketplaceSource,
+  type PluginExtensionSummary,
   type PluginMarketplaceEntry,
 } from "@aibuddy/adapters/plugins";
 import type {
@@ -47,19 +51,40 @@ import type {
   PluginLoadOutcome,
   PluginMetadata,
   PluginStoreListing,
+  PluginPort,
 } from "@aibuddy/contracts";
 import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE, isOfficialMarketplaceId } from "@aibuddy/contracts";
-import { AIBUDDY_CUA_OFFICIAL_PLUGIN_ID, isAIbuddyCuaInternalFeatureEnabled } from "@aibuddy/shared";
-import { resolveOfficialPluginRoots } from "./app/bundled-plugins.js";
+import {
+  DEFAULT_PLUGIN_MARKETPLACES,
+  AIBUDDY_CUA_OFFICIAL_PLUGIN_ID,
+  isAIbuddyCuaInternalFeatureEnabled,
+} from "@aibuddy/shared";
+import {
+  resolveOfficialPluginRoots,
+  type OfficialPluginPreparation,
+} from "./app/bundled-plugins.js";
 import {
   DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
   OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME,
   OFFICIAL_PLUGIN_DEFINITIONS,
 } from "./app/official-plugin-definitions.js";
 import { getCliStorageRoot, getPluginStorageRoot } from "./app/paths.js";
-import { withPluginStorageLock } from "./lib/plugin-storage-lock.js";
+import { type PluginStorageLock, withPluginStorageLock } from "./lib/plugin-storage-lock.js";
+import { resolveWorkspacePluginDiscovery } from "./workspace-plugin-trust/index.js";
+import {
+  removeStoredPluginSecrets,
+  resolvePluginSecretsPath,
+  savePluginOptions,
+  withPluginSecrets,
+} from "./plugin-secrets.js";
 
 export interface ResolveAIbuddyPluginsOptions {
+  pluginStorageLock?: PluginStorageLock;
+  abortSignal?: AbortSignal;
+  workspaceIdentity?: string;
+  remoteSessionId?: string;
+  pluginPreparation?: OfficialPluginPreparation;
+  pluginDiscovery?: PluginPort;
   configResult?: ConfigResult;
   env?: NodeJS.ProcessEnv;
   logger?: Logger;
@@ -69,6 +94,27 @@ export interface ResolveAIbuddyPluginsOptions {
   skipUserConfig?: boolean;
   userConfigPath?: string;
   workingDirectory?: string;
+}
+
+/** 所有写入入口（包括独立 CLI）共用此边界。组合操作显式传递当次锁，避免递归等待。 */
+function pluginMutation<O extends ResolveAIbuddyPluginsOptions, T>(
+  operation: (options: O) => Promise<T>,
+): (options: O) => Promise<T> {
+  return async (options) => {
+    const root =
+      options.pluginStorageRoot ?? (await resolvePluginContext(options)).pluginStorageRoot;
+    return withPluginStorageLock(
+      root,
+      (lock) =>
+        operation({
+          ...options,
+          pluginStorageRoot: lock.root,
+          pluginStorageLock: lock,
+        }),
+      options.pluginStorageLock,
+      options.abortSignal ?? options.pluginPreparation?.signal,
+    );
+  };
 }
 
 export interface ListAIbuddyPluginsOptions extends ResolveAIbuddyPluginsOptions {}
@@ -113,6 +159,8 @@ export interface AIbuddyAvailablePluginData {
   hookDetails?: PluginHookDetail[];
   // 商店信息（显示名/icon/分类/作者/链接/hero/示例提示词），来自目录条目。
   listing?: PluginStoreListing;
+  // 目录条目的扩展摘要（plugin-publishing.md §4.2）。协议层按请求参数决定是否放进 listing（§4.3）。
+  extensionSummary?: PluginExtensionSummary;
 }
 
 export interface AIbuddyInstalledPluginData {
@@ -131,6 +179,8 @@ export interface AIbuddyInstalledPluginData {
   latestVersion?: string;
   // 已安装插件的商店信息由目录条目按 id join 得到（市场被移除时缺失，UI 走降级）。
   listing?: PluginStoreListing;
+  // 目录里最新版条目的扩展摘要（不是已装版本的）；App 据此判断最新版能不能装。
+  extensionSummary?: PluginExtensionSummary;
 }
 
 export interface AIbuddyPluginsOverviewData {
@@ -147,7 +197,6 @@ export interface AIbuddyMarketplaceUpdateData {
 }
 
 export interface AddAIbuddyMarketplaceOptions extends ResolveAIbuddyPluginsOptions {
-  abortSignal?: AbortSignal;
   dryRun?: boolean;
   source: string;
   /** `marketplace add --sparse`：仅 git/github 源支持 sparse checkout 子目录。 */
@@ -159,12 +208,10 @@ export interface RemoveAIbuddyMarketplaceOptions extends ResolveAIbuddyPluginsOp
 }
 
 export interface UpdateAIbuddyMarketplaceOptions extends ResolveAIbuddyPluginsOptions {
-  abortSignal?: AbortSignal;
   marketplace?: string;
 }
 
 export interface InstallAIbuddyMarketplacePluginOptions extends ResolveAIbuddyPluginsOptions {
-  abortSignal?: AbortSignal;
   dryRun?: boolean;
   marketplace: string;
   pluginName: string;
@@ -181,12 +228,10 @@ export interface UninstallAIbuddyMarketplacePluginOptions extends ResolveAIbuddy
 }
 
 export interface UpdateAIbuddyMarketplacePluginOptions extends ResolveAIbuddyPluginsOptions {
-  abortSignal?: AbortSignal;
   pluginId: string;
 }
 
 export interface ValidateAIbuddyPluginPathOptions extends ResolveAIbuddyPluginsOptions {
-  abortSignal?: AbortSignal;
   path: string;
 }
 
@@ -194,11 +239,11 @@ export interface AIbuddyPluginUpdateData extends AIbuddyPluginInstallData {
   previousVersion: string;
 }
 
-interface RestoreBuiltinPluginOptions extends ResolveAIbuddyPluginsOptions {
+export interface RestoreBuiltinPluginOptions extends ResolveAIbuddyPluginsOptions {
   pluginId: string;
 }
 
-interface ConfigureAIbuddyPluginOptions extends ResolveAIbuddyPluginsOptions {
+export interface ConfigureAIbuddyPluginOptions extends ResolveAIbuddyPluginsOptions {
   clearOptionKeys?: string[];
   dryRun?: boolean;
   options: Record<string, unknown>;
@@ -206,18 +251,18 @@ interface ConfigureAIbuddyPluginOptions extends ResolveAIbuddyPluginsOptions {
   scope?: "user" | "workspace";
 }
 
-interface ResetAIbuddyPluginConfigOptions extends ResolveAIbuddyPluginsOptions {
+export interface ResetAIbuddyPluginConfigOptions extends ResolveAIbuddyPluginsOptions {
   pluginId: string;
   scope?: "user" | "workspace";
 }
 
-interface ValidateAIbuddyPluginOptions extends ResolveAIbuddyPluginsOptions {
+export interface ValidateAIbuddyPluginOptions extends ResolveAIbuddyPluginsOptions {
   marketplace?: string;
   pluginName?: string;
   source?: string;
 }
 
-interface DescribeAIbuddyPluginOptions extends ResolveAIbuddyPluginsOptions {
+export interface DescribeAIbuddyPluginOptions extends ResolveAIbuddyPluginsOptions {
   marketplace: string;
   pluginName: string;
 }
@@ -247,31 +292,87 @@ function countVisibleMarketplacePlugins(
   return plugins.filter((entry) => entry.name !== OFFICIAL_NODE_REPL_HOST_PLUGIN_NAME).length;
 }
 
-export function resolveAIbuddyPlugins(options: ResolveAIbuddyPluginsOptions = {}): PluginLoadOutcome {
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
+export async function resolveAIbuddyPlugins(
+  options: ResolveAIbuddyPluginsOptions = {},
+): Promise<PluginLoadOutcome> {
+  const resolve = async (): Promise<PluginLoadOutcome> => {
+    options.pluginPreparation?.signal.throwIfAborted();
+    const context = await resolvePluginContext(options);
+    const { pluginStorageRoot, workingDirectory } = context;
+    // 敏感选项在私有文件里；按层叠加后再交给发现，运行时展开与投影读到的是同一份有效值。
+    const secrets = await withPluginSecrets(
+      context.configResult,
+      context.pluginSecretsPath,
+      options.logger,
+    );
+    const configResult = secrets.configResult;
 
-  return discoverNodePluginsSync({
-    config: configResult.config.plugins,
-    env: options.env ?? process.env,
-    officialPluginRoots: resolveOfficialPluginRoots({
-      extraRoots: options.officialPluginRoots,
-      // cache 锁冲突已从 fatal 改为 degraded，普通插件入口也必须保留诊断日志。
-      logger: options.logger,
-      storageRoot: pluginStorageRoot,
-      suppressedBuiltins: new Set(configResult.config.plugins.suppressedBuiltins),
-    }),
-    officialPluginsEnabledByDefault: DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
-    storageRoot: pluginStorageRoot,
-    workingDirectory,
-  });
+    const outcome = await (
+      options.pluginDiscovery
+        ? options.pluginDiscovery.discoverPlugins.bind(options.pluginDiscovery)
+        : discoverNodePlugins
+    )(
+      {
+        workspaceIdentity: options.workspaceIdentity,
+        remoteSessionId: options.remoteSessionId,
+        config: configResult.config.plugins,
+        env: options.env ?? process.env,
+        officialPluginRoots: await resolveOfficialPluginRoots({
+          preparation: options.pluginPreparation,
+          extraRoots: options.officialPluginRoots,
+          // cache 锁冲突已从 fatal 改为 degraded，普通插件入口也必须保留诊断日志。
+          logger: options.logger,
+          storageRoot: pluginStorageRoot,
+          suppressedBuiltins: new Set(configResult.config.plugins.suppressedBuiltins),
+        }),
+        officialPluginsEnabledByDefault: DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS,
+        storageRoot: pluginStorageRoot,
+        workingDirectory,
+        workspacePlugins: await resolveWorkspacePluginDiscovery({
+          configResult,
+          env: options.env,
+          logger: options.logger,
+          workingDirectory,
+          workspaceIdentity: options.workspaceIdentity,
+        }),
+      },
+      { signal: options.pluginPreparation?.signal },
+    );
+    return secrets.diagnostics.length > 0
+      ? { ...outcome, diagnostics: [...outcome.diagnostics, ...secrets.diagnostics] }
+      : outcome;
+  };
+  return options.pluginPreparation
+    ? await options.pluginPreparation.resolvePlugins(resolve)
+    : await resolve();
 }
 
-export function getAIbuddyPluginsOverview(
+/**
+ * 叠加敏感选项私有文件后的配置视图，给协议投影读 `optionSources` 用。
+ * resolveAIbuddyPlugins 内部会对同一视图再叠加一次；叠加只读原始配置层，结果不变。
+ */
+export async function resolveAIbuddyPluginConfigWithSecrets(
+  options: ResolveAIbuddyPluginsOptions,
+): Promise<ConfigResult> {
+  const { configResult, pluginSecretsPath } = await resolvePluginContext(options);
+  return (await withPluginSecrets(configResult, pluginSecretsPath)).configResult;
+}
+
+export async function getAIbuddyPluginsOverview(
   options: ResolveAIbuddyPluginsOptions = {},
-): AIbuddyPluginsOverviewData {
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
-  ensureDefaultPluginMarketplaces(pluginStorageRoot);
-  const outcome = resolveAIbuddyPlugins({
+): Promise<AIbuddyPluginsOverviewData> {
+  const { configResult, pluginStorageRoot, workingDirectory } = await resolvePluginContext(options);
+  const knownIds = new Set(loadKnownMarketplacesSync(pluginStorageRoot).map(({ id }) => id));
+  if (DEFAULT_PLUGIN_MARKETPLACES.some(({ id }) => !knownIds.has(id))) {
+    // 只有首次登记缺失的默认市场才写入，锁内重读；已有目录的普通浏览无需等下载。
+    await withPluginStorageLock(
+      pluginStorageRoot,
+      async () => ensureDefaultPluginMarketplaces(pluginStorageRoot),
+      options.pluginStorageLock,
+      options.abortSignal ?? options.pluginPreparation?.signal,
+    );
+  }
+  const outcome = await resolveAIbuddyPlugins({
     ...options,
     configResult,
     pluginStorageRoot,
@@ -320,6 +421,7 @@ export function getAIbuddyPluginsOverview(
   const latestPinByPluginId = new Map<string, { version?: string; sha?: string }>();
   // 同时按 id 收集目录条目的商店信息，供已安装插件 join（详情/图标条/管理视图共用）。
   const listingByPluginId = new Map<string, PluginStoreListing>();
+  const extensionSummaryByPluginId = new Map<string, PluginExtensionSummary>();
   const availablePlugins = catalogs.flatMap((catalog) =>
     catalog.entries.map((entry) => {
       const data = toAvailablePluginData(entry, catalog.summary.id, installedIds);
@@ -330,6 +432,7 @@ export function getAIbuddyPluginsOverview(
           : {}),
       });
       if (entry.listing) listingByPluginId.set(data.id, entry.listing);
+      if (data.extensionSummary) extensionSummaryByPluginId.set(data.id, data.extensionSummary);
       return data;
     }),
   );
@@ -354,6 +457,8 @@ export function getAIbuddyPluginsOverview(
       marketplace: AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE,
       version: def.version,
       installed: false,
+      // Bugfix：可恢复条目只带 listing 时丢了 "ui"，卸载后的文档插件从「UI 插件」掉进分类分组。
+      ...(def.componentTypes ? { componentTypes: [...def.componentTypes] } : {}),
       ...(listing ? { listing } : {}),
     };
   });
@@ -375,11 +480,13 @@ export function getAIbuddyPluginsOverview(
       // latestVersion 展示：优先用 manifest 的 version；否则用最新 sha（短 7 位）让 UI 有可读提示。
       const latestLabel = pin?.version ?? (pin?.sha ? pin.sha.slice(0, 7) : undefined);
       const listing = listingByPluginId.get(record.id);
+      const extensionSummary = extensionSummaryByPluginId.get(record.id);
       return {
         ...data,
         updateStatus,
         ...(latestLabel ? { latestVersion: latestLabel } : {}),
         ...(listing ? { listing } : {}),
+        ...(extensionSummary ? { extensionSummary } : {}),
       };
     }),
     restorableBuiltins,
@@ -402,9 +509,24 @@ export function getAIbuddyPluginsOverview(
   };
 }
 
-export function listAIbuddyPlugins(options: ListAIbuddyPluginsOptions = {}): PluginLoadOutcome {
-  const outcome = resolveAIbuddyPlugins(options);
-  const { pluginStorageRoot } = resolvePluginContext(options);
+export function enrichCachedClaudeMarketplaceIconsForOverview(
+  options: ResolveAIbuddyPluginsOptions = {},
+): void {
+  const configResult = options.configResult ?? createConfig(options);
+  const pluginStorageRoot =
+    options.pluginStorageRoot ??
+    getPluginStorageRoot(getCliStorageRoot(resolvePath(configResult.config.storage.dir)));
+  // 图标是可选展示增强：overview 不等待网络；仅写回阶段进入 storage lock。
+  void enrichCachedClaudeMarketplaceIcons(pluginStorageRoot, (write) =>
+    withPluginStorageLock(pluginStorageRoot, write),
+  );
+}
+
+export async function listAIbuddyPlugins(
+  options: ListAIbuddyPluginsOptions = {},
+): Promise<PluginLoadOutcome> {
+  const outcome = await resolveAIbuddyPlugins(options);
+  const { pluginStorageRoot } = await resolvePluginContext(options);
   return {
     ...outcome,
     // 用户可见名称必须从 marketplace listing 解析；这里按完整 id 传递给 CLI，
@@ -436,20 +558,21 @@ function loadPluginListingsById(storageRoot: string): Record<string, PluginStore
   return Object.fromEntries(listings);
 }
 
-export async function setAIbuddyPluginEnabled(
+export const setAIbuddyPluginEnabled = pluginMutation(setAIbuddyPluginEnabledLocked);
+async function setAIbuddyPluginEnabledLocked(
   options: SetAIbuddyPluginEnabledOptions,
 ): Promise<SetAIbuddyPluginEnabledResult> {
   const workingDirectory = resolve(options.workingDirectory ?? process.cwd());
   const configResult =
     options.configResult ??
-    createConfig({
+    (await createConfigWithPluginMigrations({
       env: options.env,
       projectConfigPath: options.projectConfigPath,
       workingDirectory,
       skipUserConfig: options.skipUserConfig,
       userConfigPath: options.userConfigPath,
-    });
-  const outcome = resolveAIbuddyPlugins({
+    }));
+  const outcome = await resolveAIbuddyPlugins({
     ...options,
     configResult,
     workingDirectory,
@@ -471,10 +594,11 @@ export async function setAIbuddyPluginEnabled(
   };
 }
 
-export async function addAIbuddyPluginMarketplace(
+export const addAIbuddyPluginMarketplace = pluginMutation(addAIbuddyPluginMarketplaceLocked);
+async function addAIbuddyPluginMarketplaceLocked(
   options: AddAIbuddyMarketplaceOptions,
 ): Promise<AIbuddyMarketplaceSummaryData> {
-  const { pluginStorageRoot } = resolvePluginContext(options);
+  const { pluginStorageRoot } = await resolvePluginContext(options);
   const source = applySparsePaths(
     await parseMarketplaceSourceInput(options.source),
     options.sparsePaths,
@@ -496,21 +620,37 @@ export async function addAIbuddyPluginMarketplace(
   return toMarketplaceSummaryData(record);
 }
 
-export async function removeAIbuddyPluginMarketplace(
+export const removeAIbuddyPluginMarketplace = pluginMutation(removeAIbuddyPluginMarketplaceLocked);
+async function removeAIbuddyPluginMarketplaceLocked(
   options: RemoveAIbuddyMarketplaceOptions,
 ): Promise<void> {
-  const { pluginStorageRoot } = resolvePluginContext(options);
+  const { pluginStorageRoot } = await resolvePluginContext(options);
   await removeMarketplace({
     marketplace: options.marketplace,
     storageRoot: pluginStorageRoot,
   });
 }
 
+const updateMarketplaceWithLock = pluginMutation(updateAIbuddyPluginMarketplaceLocked);
 export async function updateAIbuddyPluginMarketplace(
   options: UpdateAIbuddyMarketplaceOptions,
 ): Promise<AIbuddyMarketplaceUpdateData> {
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
-  ensureDefaultPluginMarketplaces(pluginStorageRoot);
+  try {
+    return await updateMarketplaceWithLock(options);
+  } catch (error) {
+    // 刷新接口以 diagnostics 返回取消；锁的准入检查可能先于市场初始化，不能因此改成抛错或写入默认目录。
+    if (!options.abortSignal?.aborted || options.abortSignal.reason !== error) throw error;
+    return {
+      marketplaces: [],
+      diagnostics: [toMarketplaceRefreshDiagnostic(error, options.marketplace)],
+    };
+  }
+}
+async function updateAIbuddyPluginMarketplaceLocked(
+  options: UpdateAIbuddyMarketplaceOptions,
+): Promise<AIbuddyMarketplaceUpdateData> {
+  const { configResult, pluginStorageRoot, workingDirectory } = await resolvePluginContext(options);
+  await ensureDefaultPluginMarketplaces(pluginStorageRoot);
   const declared = resolveDeclaredMarketplaceSources({
     configResult,
   });
@@ -587,11 +727,12 @@ export async function updateAIbuddyPluginMarketplace(
   };
 }
 
-export async function installAIbuddyMarketplacePlugin(
+export const installAIbuddyMarketplacePlugin = pluginMutation(installAIbuddyMarketplacePluginLocked);
+async function installAIbuddyMarketplacePluginLocked(
   options: InstallAIbuddyMarketplacePluginOptions,
 ): Promise<AIbuddyPluginInstallData> {
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
-  ensureDefaultPluginMarketplaces(pluginStorageRoot);
+  const { configResult, pluginStorageRoot, workingDirectory } = await resolvePluginContext(options);
+  await ensureDefaultPluginMarketplaces(pluginStorageRoot);
   if (options.dryRun === true) {
     const declarationSource = resolveDeclaredMarketplaceSources({
       configResult,
@@ -649,11 +790,10 @@ export async function installAIbuddyMarketplacePlugin(
     // 内置插件的 filesystem/SEA entry 只是 Catalog 指针，不是普通 Marketplace source。
     // 直接安装必须复用 restore，避免把同一份官方 cache 写进 installed_plugins.json，
     // 否则卸载/更新会把内置资产误判成用户安装并破坏恢复语义。
-    // 当前调用由协议层的 storage lock 保护；这里必须调用不再加锁的核心，
-    // 否则同一 storageRoot 的 promise-chain lock 会等待自身而永久阻塞。
+    // 安装与恢复属于同一次持锁操作；复用核心，不重复获取文件锁。
     await restoreBuiltinPluginCore({ ...options, configResult, pluginId });
-    const fresh = resolvePluginContext({ ...options, configResult: undefined });
-    const outcome = resolveAIbuddyPlugins({
+    const fresh = await resolvePluginContext({ ...options, configResult: undefined });
+    const outcome = await resolveAIbuddyPlugins({
       ...options,
       configResult: fresh.configResult,
       pluginStorageRoot: fresh.pluginStorageRoot,
@@ -750,11 +890,12 @@ export async function installAIbuddyMarketplacePlugin(
   };
 }
 
-export async function uninstallAIbuddyMarketplacePlugin(
-  options: UninstallAIbuddyMarketplacePluginOptions,
-): Promise<AIbuddyInstalledPluginData | null> {
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
-  return withPluginStorageLock(pluginStorageRoot, async () => {
+export const uninstallAIbuddyMarketplacePlugin = pluginMutation(
+  async (
+    options: UninstallAIbuddyMarketplacePluginOptions,
+  ): Promise<AIbuddyInstalledPluginData | null> => {
+    const { configResult, pluginSecretsPath, pluginStorageRoot, workingDirectory } =
+      await resolvePluginContext(options);
     const pluginId = resolvePluginIdForMutation(options);
 
     // 官方 CDN marketplace 与内置插件共享 zcode-plugins-official id 空间，且其缓存
@@ -776,13 +917,15 @@ export async function uninstallAIbuddyMarketplacePlugin(
       if (!removed) return null;
       await removePluginFromFileConfig(configResult.sources.user.path, removed.id);
       await removeSuppressedBuiltinInFileConfig(configResult.sources.user.path, removed.id);
+      // 卸载是彻底清理：私有文件里 user 与全部 workspaces 的条目一起删。
+      await removeStoredPluginSecrets(pluginSecretsPath, removed.id, "all");
       return toInstalledPluginData(removed, false);
     }
 
     // 内置（官方）插件不在 installed_plugins.json 里，无法走 marketplace 卸载路径。
     // 卸载只改变 Runtime 抑制态并清理用户数据/config；Catalog 与不可变 cache 必须保留，
     // 这样详情页仍能离线读取组件，且恢复动作不依赖重新下载或重新构造目录。
-    const outcome = resolveAIbuddyPlugins({
+    const outcome = await resolveAIbuddyPlugins({
       ...options,
       configResult,
       pluginStorageRoot,
@@ -797,6 +940,7 @@ export async function uninstallAIbuddyMarketplacePlugin(
       // 唯一真相源（写入用原子 temp+rename），即使后续删除抛错，下次 resolve 也会跳过并补删
       // 缓存；把 config 清理放在删除之前可保证「恢复时从干净状态开始」即便删除中途失败。
       await removePluginFromFileConfig(configResult.sources.user.path, pluginId);
+      await removeStoredPluginSecrets(pluginSecretsPath, pluginId, "all");
       // 不删除官方 cache：它与 Marketplace Catalog 同属详情/恢复所需的只读资产。
       if (options.keepData !== true) {
         await rm(getPluginDataDir(pluginStorageRoot, pluginId), { force: true, recursive: true });
@@ -818,18 +962,19 @@ export async function uninstallAIbuddyMarketplacePlugin(
     }
 
     return null;
-  });
-}
+  },
+);
 
 /**
  * `aibuddy plugins update <plugin>`：先刷新所属 marketplace 目录，再按同一条目重装。
  * cacheMarketplacePlugin 对已存在的安装记录做原地覆盖并保留 installedAt；启用态只会给
  * 用户配置里尚未显式声明的 id 补默认值，因此更新不会改变用户已经做过的开关选择。
  */
-export async function updateAIbuddyMarketplacePlugin(
+export const updateAIbuddyMarketplacePlugin = pluginMutation(updateAIbuddyMarketplacePluginLocked);
+async function updateAIbuddyMarketplacePluginLocked(
   options: UpdateAIbuddyMarketplacePluginOptions,
 ): Promise<AIbuddyPluginUpdateData> {
-  const { pluginStorageRoot } = resolvePluginContext(options);
+  const { pluginStorageRoot } = await resolvePluginContext(options);
   const record = listInstalledPluginRecords(pluginStorageRoot).find(
     (installed) => installed.id === options.pluginId,
   );
@@ -860,7 +1005,7 @@ export async function updateAIbuddyMarketplacePlugin(
 export async function validateAIbuddyPluginPath(
   options: ValidateAIbuddyPluginPathOptions,
 ): Promise<PluginLoadOutcome["diagnostics"]> {
-  const { pluginStorageRoot } = resolvePluginContext(options);
+  const { pluginStorageRoot } = await resolvePluginContext(options);
   return (
     await validateLocalPluginPath({
       path: options.path,
@@ -898,28 +1043,27 @@ async function restoreBuiltinPluginCore(options: RestoreBuiltinPluginOptions): P
     // 功能开关关闭时在写盘前失败，确保用户配置与插件缓存都保持零痕迹。
     throw new Error("computer-use built-in plugin requires AIBUDDY_CUA_PRODUCT_HELPER to be enabled");
   }
-  const { configResult } = resolvePluginContext(options);
-  await removeSuppressedBuiltinInFileConfig(configResult.sources.user.path, options.pluginId);
-  // 重读磁盘上的最新 config（patch 后），确保抑制集合不再包含刚恢复的 id；
-  // 不能复用 patch 前可能被传入的 configResult。
-  const fresh = resolvePluginContext({ ...options, configResult: undefined });
-  // 立即重新 seed，让插件即刻可用，无需等待下一次 resolve。
-  resolveOfficialPluginRoots({
-    storageRoot: fresh.pluginStorageRoot,
-    suppressedBuiltins: new Set(fresh.configResult.config.plugins.suppressedBuiltins),
+  const { configResult, pluginStorageRoot } = await resolvePluginContext(options);
+  // 准备取消或失败时不能先改变配置；seed 不按抑制态过滤，成功后再提交恢复。
+  options.pluginPreparation?.signal.throwIfAborted();
+  options.pluginPreparation?.invalidate();
+  await resolveOfficialPluginRoots({
+    preparation: options.pluginPreparation,
+    storageRoot: pluginStorageRoot,
   });
+  options.pluginPreparation?.signal.throwIfAborted();
+  await removeSuppressedBuiltinInFileConfig(configResult.sources.user.path, options.pluginId);
 }
 
-export async function restoreBuiltinPlugin(options: RestoreBuiltinPluginOptions): Promise<void> {
-  const { pluginStorageRoot } = resolvePluginContext(options);
-  await withPluginStorageLock(pluginStorageRoot, () => restoreBuiltinPluginCore(options));
-}
+export const restoreBuiltinPlugin = pluginMutation(restoreBuiltinPluginCore);
 
-export async function configureAIbuddyPlugin(options: ConfigureAIbuddyPluginOptions): Promise<void> {
+export const configureAIbuddyPlugin = pluginMutation(configureAIbuddyPluginLocked);
+async function configureAIbuddyPluginLocked(options: ConfigureAIbuddyPluginOptions): Promise<void> {
   const normalizedOptions = normalizePluginOptions(options.options);
   const clearOptionKeys = normalizePluginOptionKeys(options.clearOptionKeys);
-  const { configResult, pluginStorageRoot, workingDirectory } = resolvePluginContext(options);
-  const outcome = resolveAIbuddyPlugins({
+  const { configResult, pluginSecretsPath, pluginStorageRoot, workingDirectory } =
+    await resolvePluginContext(options);
+  const outcome = await resolveAIbuddyPlugins({
     ...options,
     configResult,
     pluginStorageRoot,
@@ -927,35 +1071,44 @@ export async function configureAIbuddyPlugin(options: ConfigureAIbuddyPluginOpti
   });
   const plugin = resolvePluginSelector(options.pluginId, outcome.plugins);
   if (options.dryRun === true) return;
-  await updatePluginOptionsInFileConfig(
-    resolvePluginConfigPath(options, configResult, workingDirectory),
-    plugin.id,
-    normalizedOptions,
+  await savePluginOptions({
     clearOptionKeys,
-  );
+    configPath: resolvePluginConfigPath(options, configResult, workingDirectory),
+    options: normalizedOptions,
+    plugin,
+    // workspace 配置固定写 <workingDirectory>/.aibuddy/config.json，它的 baseDir 就是 workingDirectory。
+    scope:
+      options.scope === "workspace"
+        ? { kind: "workspace", root: workingDirectory }
+        : { kind: "user" },
+    secretsPath: pluginSecretsPath,
+  });
 }
 
 /** 删除指定 scope 的 Plugin 配置键，使 Workspace scope 回退到 User。 */
-export async function resetAIbuddyPluginConfig(
+export const resetAIbuddyPluginConfig = pluginMutation(resetAIbuddyPluginConfigLocked);
+async function resetAIbuddyPluginConfigLocked(
   options: ResetAIbuddyPluginConfigOptions,
 ): Promise<{ path: string; pluginId: string }> {
-  const { configResult, workingDirectory } = resolvePluginContext(options);
+  const { configResult, pluginSecretsPath, workingDirectory } = await resolvePluginContext(options);
   const path = resolvePluginConfigPath(options, configResult, workingDirectory);
   if (options.scope === "workspace") {
     // “恢复继承”只删除 Workspace 的 enable override。options 是独立配置维度，
-    // 不能因为用户恢复开关继承而把 Workspace options/secret 一并抹掉。
+    // 不能因为用户恢复开关继承而把 Workspace options/secret 一并抹掉（私有文件同语义，保留）。
     await removePluginEnabledFromFileConfig(path, options.pluginId);
   } else {
     await removePluginFromFileConfig(path, options.pluginId);
+    await removeStoredPluginSecrets(pluginSecretsPath, options.pluginId, { kind: "user" });
   }
   return { path, pluginId: options.pluginId };
 }
 
-export async function validateAIbuddyPlugin(
+export const validateAIbuddyPlugin = pluginMutation(validateAIbuddyPluginLocked);
+async function validateAIbuddyPluginLocked(
   options: ValidateAIbuddyPluginOptions,
 ): Promise<PluginLoadOutcome["diagnostics"]> {
-  const { pluginStorageRoot } = resolvePluginContext(options);
-  ensureDefaultPluginMarketplaces(pluginStorageRoot);
+  const { pluginStorageRoot } = await resolvePluginContext(options);
+  await ensureDefaultPluginMarketplaces(pluginStorageRoot);
   if (options.source) {
     try {
       const source = await parseMarketplaceSourceInput(options.source);
@@ -1005,35 +1158,45 @@ export async function validateAIbuddyPlugin(
 export async function describeAIbuddyPlugin(
   options: DescribeAIbuddyPluginOptions,
 ): Promise<DescribeMarketplacePluginResult> {
-  const { pluginStorageRoot } = resolvePluginContext(options);
-  ensureDefaultPluginMarketplaces(pluginStorageRoot);
-  return describeMarketplacePlugin({
+  const { pluginStorageRoot } = await resolvePluginContext(options);
+  // 默认市场登记由 ensureMarketplaceManifestAvailable 在写锁内完成；这里不再无锁写 known 列表。
+  return await describeMarketplacePlugin({
     marketplace: options.marketplace,
     name: options.pluginName,
     storageRoot: pluginStorageRoot,
+    withWriteLock: (write) =>
+      withPluginStorageLock(
+        pluginStorageRoot,
+        write,
+        options.pluginStorageLock,
+        options.abortSignal,
+      ),
   });
 }
 
-function resolvePluginContext(options: ResolveAIbuddyPluginsOptions): {
+async function resolvePluginContext(options: ResolveAIbuddyPluginsOptions): Promise<{
   configResult: ConfigResult;
+  pluginSecretsPath: string;
   pluginStorageRoot: string;
   workingDirectory: string;
-} {
+}> {
   const workingDirectory = resolve(options.workingDirectory ?? process.cwd());
   const configResult =
     options.configResult ??
-    createConfig({
+    (await createConfigWithPluginMigrations({
       env: options.env,
       projectConfigPath: options.projectConfigPath,
       workingDirectory,
       skipUserConfig: options.skipUserConfig,
       userConfigPath: options.userConfigPath,
-    });
+    }));
   const storageRoot = resolvePath(configResult.config.storage.dir);
+  const pluginStorageRoot =
+    options.pluginStorageRoot ?? getPluginStorageRoot(getCliStorageRoot(storageRoot));
   return {
     configResult,
-    pluginStorageRoot:
-      options.pluginStorageRoot ?? getPluginStorageRoot(getCliStorageRoot(storageRoot)),
+    pluginSecretsPath: resolvePluginSecretsPath(pluginStorageRoot),
+    pluginStorageRoot,
     workingDirectory,
   };
 }
@@ -1201,6 +1364,8 @@ function toAvailablePluginData(
   installedIds: ReadonlySet<string>,
 ): AIbuddyAvailablePluginData {
   const id = `${entry.name}@${marketplace}`;
+  // 从原始条目读：旧版本缓存的目录不用迁移，下次 overview 就能读到。
+  const extensionSummary = parseEntryExtensionSummary(entry.raw);
   return {
     id,
     name: entry.name,
@@ -1210,6 +1375,7 @@ function toAvailablePluginData(
     installed: installedIds.has(id),
     componentTypes: inferComponentTypes(entry.raw),
     ...(entry.listing ? { listing: entry.listing } : {}),
+    ...(extensionSummary ? { extensionSummary } : {}),
   };
 }
 
@@ -1233,6 +1399,9 @@ function toInstalledPluginData(
   };
 }
 
+/** 只能由目录条目自报的组件类型（docs/plugins/plugin-publishing.md §4.2）。 */
+const CATALOG_CLAIMED_COMPONENT_TYPES = ["ui", "extension"] as const;
+
 function inferComponentTypes(raw: Record<string, unknown>): string[] {
   const types: string[] = [];
   if ("agents" in raw) types.push("agent");
@@ -1241,6 +1410,12 @@ function inferComponentTypes(raw: Record<string, unknown>): string[] {
   if ("hooks" in raw) types.push("hook");
   if ("mcpServers" in raw) types.push("mcp");
   if ("lspServers" in raw) types.push("lsp");
+  // 目录自报的 ui / extension 只是安装前的宣传，装上后以实际清单为准；CLI 只透传、不判断兼容。
+  for (const claimed of CATALOG_CLAIMED_COMPONENT_TYPES) {
+    if (Array.isArray(raw.componentTypes) && raw.componentTypes.includes(claimed)) {
+      types.push(claimed);
+    }
+  }
   return types;
 }
 
@@ -1256,6 +1431,7 @@ function inferComponentTypesFromMetadata(plugin: PluginMetadata): string[] {
     types.push("mcp");
   }
   if (plugin.hookDetails.length > 0) types.push("hook");
+  if (plugin.uiSurfaces?.length) types.push("ui");
   return types;
 }
 
@@ -1309,15 +1485,20 @@ function resolvePluginConfigPath(
   return workspaceConfigPath;
 }
 
-function normalizePluginConfigPathForComparison(
+export function isWorkspacePluginConfigPath(
   path: string,
   platform: NodeJS.Platform = process.platform,
-): string {
-  const resolvedPath = platform === "win32" ? win32.resolve(path) : resolve(path);
-  return platform === "win32" ? resolvedPath.replaceAll("\\", "/").toLowerCase() : resolvedPath;
+): boolean {
+  if (platform === "win32") {
+    return (
+      win32.basename(path).toLowerCase() === "config.json" &&
+      win32.basename(win32.dirname(path)).toLowerCase() === ".aibuddy"
+    );
+  }
+  return basename(path) === "config.json" && basename(dirname(path)) === ".aibuddy";
 }
 
-function resolveMarketplaceRefreshTargetIds(input: {
+export function resolveMarketplaceRefreshTargetIds(input: {
   declaredIds: Iterable<string>;
   knownIds: Iterable<string>;
   marketplace?: string;
@@ -1445,7 +1626,7 @@ function toMarketplaceInstallDiagnostic(
 
 function toMarketplaceRefreshDiagnostic(
   error: unknown,
-  marketplaceId: string,
+  marketplaceId?: string,
 ): PluginLoadOutcome["diagnostics"][number] {
   const message = error instanceof Error ? error.message : String(error);
   return toPluginDiagnostic({

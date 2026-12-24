@@ -15,7 +15,8 @@ import {
 import { resolveRuntimeAIbuddyEndpointOrigin, AIBUDDY_VERSION } from "@aibuddy/shared";
 import type { CliEnv } from "./env.js";
 
-export const SEA_AIBUDDY_BUILTIN_PROVIDER_CONFIG_ASSET_KEY = "aibuddy-provider/aibuddy-builtin.json";
+export const SEA_AIBUDDY_BUILTIN_PROVIDER_CONFIG_ASSET_KEY =
+  "aibuddy-provider/aibuddy-builtin.json";
 
 export function createCliProviderRefreshReporter(
   stderr: Pick<NodeJS.WriteStream, "write"> = process.stderr,
@@ -120,13 +121,7 @@ function requiresProviderRuntime(argv: readonly string[]): boolean {
 
   const command = argv[0];
   if (command === undefined || command.startsWith("-")) return true;
-  return (
-    command === "tui" ||
-    command === "app-server" ||
-    command === "agent-server" ||
-    command === "login" ||
-    command === "logout"
-  );
+  return command === "tui" || command === "app-server" || command === "agent-server";
 }
 
 async function resolveBundledAIbuddyBuiltinProviderConfig(input: {

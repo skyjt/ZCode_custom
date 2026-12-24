@@ -14,7 +14,7 @@ function readRendererImportMetaEnv(): RendererImportMetaEnv {
     {}) as RendererImportMetaEnv;
 }
 
-function createRendererAIbuddyEndpointEnv(
+export function createRendererAIbuddyEndpointEnv(
   env: RendererImportMetaEnv = readRendererImportMetaEnv(),
 ): RuntimeAIbuddyEndpointEnv {
   return {

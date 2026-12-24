@@ -1,29 +1,74 @@
 import { recordArmsCustomEventForE2E } from "@aibuddy/ui";
-import { DesktopCommandIds, buildLocalMediaPreviewUrl, type IPlatformService } from "@aibuddy/shared";
+import {
+  DesktopCommandIds,
+  buildLocalMediaPreviewUrl,
+  resolveLocaleFromLanguageTag,
+  unwrapRemoteWorkspaceBindResult,
+  type IPlatformService,
+} from "@aibuddy/shared";
 
 import { desktopBrowserPlatformBridge } from "./desktopBrowserPlatformBridge.js";
+import { registerAppControlNavigationHandler } from "#src/app-control-navigation/renderer.js";
+import { createDesktopPluginSandboxPlatform } from "./plugin-sandbox/desktopPluginSandboxPlatform.js";
 
 export function createDesktopPlatform(options: {
   isLocalDevelopmentRuntime: boolean;
 }): IPlatformService {
   return {
+    onAppControlNavigation: (handler) =>
+      registerAppControlNavigationHandler(
+        {
+          subscribe: (listener) => window.aibuddy.onAppControlNavigationMessage(listener),
+          register: (generation) =>
+            window.aibuddy.sendAppControlNavigation({ type: "register", generation }),
+          unregister: (generation) =>
+            window.aibuddy.sendAppControlNavigation({ type: "unregister", generation }),
+          reply: (message) => window.aibuddy.sendAppControlNavigation({ type: "result", ...message }),
+        },
+        handler,
+        crypto.randomUUID(),
+      ),
     canSelectFilePath: true,
+    canOpenLocalFiles: true,
+    pluginSandbox: createDesktopPluginSandboxPlatform(),
     createLocalMediaPreviewUrl: buildLocalMediaPreviewUrl,
     isLocalDevelopmentRuntime: options.isLocalDevelopmentRuntime,
     selectDirectory: () => window.aibuddy.selectDirectory(),
+    updateDataBaseDir: (dataBaseDir) => window.aibuddy.updateDataBaseDir(dataBaseDir),
+    selectDirectories: () => window.aibuddy.selectDirectories(),
     selectFile: () => window.aibuddy.selectFile(),
     selectFiles: () => window.aibuddy.selectFiles?.() ?? Promise.resolve([]),
     createTempTextAttachment: (payload) => window.aibuddy.createTempTextAttachment(payload),
+    materializeWorkflowArtifactFile: (payload) =>
+      window.aibuddy.materializeWorkflowArtifactFile(payload),
     onRemoteConnectionLog: (handler) => window.aibuddy.onRemoteConnectionLog(handler),
     onRemoteSessionClosed: (handler) => window.aibuddy.onRemoteSessionClosed(handler),
+    // Source 自动重连会替换 logical session；统一由 preload bridge 转发换代事件。
+    onRemoteSessionReconnected: (handler) =>
+      window.aibuddy.onRemoteSessionReconnected?.(handler) ?? (() => {}),
     activateOrSetWorkspace: (path) =>
       window.aibuddy.activateOrSetWorkspace?.(path) ?? Promise.resolve({ activated: false }),
     connectRemote: (remoteOptions, requestId, context) =>
       window.aibuddy.connectRemote(remoteOptions, requestId, context),
+    requestSourceSettingsAttachment: (sourceServerId) =>
+      window.aibuddy.requestSourceSettingsAttachment?.(sourceServerId) ??
+      Promise.reject(new Error("Source settings attachment bridge unavailable")),
     cancelPendingRemoteConnection: (requestId) =>
       window.aibuddy.cancelPendingRemoteConnection?.(requestId) ?? Promise.resolve(),
-    bindRemoteWorkspaceSessionContext: (context) =>
-      window.aibuddy.bindRemoteWorkspaceSessionContext?.(context) ?? Promise.resolve(),
+    bindRemoteWorkspaceSessionContext: async (context) => {
+      if (!window.aibuddy.bindRemoteWorkspaceSessionContext) {
+        throw new Error("Desktop bindRemoteWorkspaceSessionContext bridge unavailable");
+      }
+      // preload 返回结构化结果，在页面一侧还原错误才能保留 code/retryable。
+      return unwrapRemoteWorkspaceBindResult(
+        await window.aibuddy.bindRemoteWorkspaceSessionContext(context),
+      );
+    },
+    startWebRemoteControl: (context) => window.aibuddy.startWebRemoteControl(context),
+    stopWebRemoteControl: () => window.aibuddy.stopWebRemoteControl(),
+    getWebRemoteControlStatus: () => window.aibuddy.getWebRemoteControlStatus(),
+    onWebRemoteControlStatusChanged: (handler) =>
+      window.aibuddy.onWebRemoteControlStatusChanged?.(handler) ?? (() => {}),
     disposeRemoteSession: (sessionId) => window.aibuddy.disposeRemoteSession(sessionId),
     isDockerAvailable: () => window.aibuddy.isDockerAvailable(),
     listWSLDistros: () => window.aibuddy.listWSLDistros(),
@@ -51,11 +96,14 @@ export function createDesktopPlatform(options: {
     startCuaHelperPermissionDrag: window.aibuddy.startCuaHelperPermissionDrag
       ? () => window.aibuddy.startCuaHelperPermissionDrag?.()
       : undefined,
+    notifyWebRemoteControlAuthStateChanged: (change) =>
+      window.aibuddy.notifyWebRemoteControlAuthStateChanged(change),
     registerOAuthState: (payload) => window.aibuddy.registerOAuthState(payload),
     onOAuthCallback: (callback) => window.aibuddy.onOAuthCallback(callback),
     onPaymentCallback: (callback) => window.aibuddy.onPaymentCallback(callback),
     onShareImport: (callback) => window.aibuddy.onShareImport?.(callback) ?? (() => {}),
     notifyRendererReady: () => window.aibuddy.notifyRendererReady(),
+    syncTelemetryContext: (context) => window.aibuddy.syncTelemetryContext(context),
     reportTelemetryEvent: (payload) => window.aibuddy.reportTelemetryEvent(payload),
     reportArmsCustomEvent: (payload) => {
       recordArmsCustomEventForE2E(payload);
@@ -75,16 +123,41 @@ export function createDesktopPlatform(options: {
       ? (sample) => window.aibuddy.reportRendererHeapSample!(sample)
       : undefined,
     showTaskNotification: (payload) => window.aibuddy.showTaskNotification(payload),
+    // 扩展的系统通知（§18.1 H8）：只有桌面实现；Web 与手机远控没有这两个方法，Renderer 按 unsupported 处理。
+    showExtensionNotification: (payload) => window.aibuddy.showExtensionNotification(payload),
+    onExtensionNotificationClick: (handler) => window.aibuddy.onExtensionNotificationClick(handler),
     syncWindowTabs: (paths) => window.aibuddy.syncWindowTabs(paths),
+    syncWebRemoteControlWorkspaces: (workspaces) =>
+      window.aibuddy.syncWebRemoteControlWorkspaces?.(workspaces),
+    onWebRemoteControlReconnectWorkspace: (handler) =>
+      window.aibuddy.onWebRemoteControlReconnectWorkspace?.(handler) ?? (() => {}),
+    onWebRemoteControlRendererAction: (handler) =>
+      window.aibuddy.onWebRemoteControlRendererAction?.(handler) ?? (() => {}),
     syncWindowUnreadCount: (count) => window.aibuddy.syncWindowUnreadCount(count),
     syncActiveTaskSession: (sessionId) => window.aibuddy.syncActiveTaskSession(sessionId),
     syncAppSettings: (patch) => window.aibuddy.syncAppSettings?.(patch),
+    // 桥缺失（旧 preload 升级窗口）时按 supported 兜底，与 Windows 现状一致，设置开关可用。
+    getCloseToTrayCapability: () =>
+      window.aibuddy.getCloseToTrayCapability?.() ??
+      Promise.resolve({ supported: true, gnomeLikeWithoutTray: false }),
     setShortcutRecordingActive: (active) => window.aibuddy.setShortcutRecordingActive?.(active),
     onFocusTab: (handler) => window.aibuddy.onFocusTab(handler),
     onNewTab: (handler) => window.aibuddy.onNewTab(handler),
     onCloseActiveContextRequest: (handler) =>
       window.aibuddy.onCloseActiveContextRequest?.(handler) ?? (() => {}),
     onOpenBrowserUrl: (handler) => window.aibuddy.onOpenBrowserUrl?.(handler) ?? (() => {}),
+    onEmbeddedBrowserPermissionPrompt: (handler) =>
+      window.aibuddy.onEmbeddedBrowserPermissionPrompt?.(handler) ?? (() => {}),
+    resolveEmbeddedBrowserPermissionPrompt: (request) =>
+      window.aibuddy.resolveEmbeddedBrowserPermissionPrompt?.(request),
+    getEmbeddedBrowserSitePermissions: () =>
+      window.aibuddy.getEmbeddedBrowserSitePermissions?.() ?? Promise.resolve({}),
+    setEmbeddedBrowserSitePermission: (request) =>
+      window.aibuddy.setEmbeddedBrowserSitePermission?.(request) ?? Promise.resolve({}),
+    clearEmbeddedBrowserSitePermissions: () =>
+      window.aibuddy.clearEmbeddedBrowserSitePermissions?.() ?? Promise.resolve({}),
+    resetEmbeddedBrowserSitePermission: (request) =>
+      window.aibuddy.resetEmbeddedBrowserSitePermission?.(request) ?? Promise.resolve({}),
     onBrowserViewScreenshotSurfacePrepare: (handler) =>
       window.aibuddy.onBrowserViewScreenshotSurfacePrepare?.(handler) ?? (() => {}),
     onBrowserViewScreenshotSurfaceRelease: (handler) =>
@@ -100,6 +173,7 @@ export function createDesktopPlatform(options: {
       return window.aibuddy.onOpenWorkspace?.(handler) ?? (() => {});
     },
     onOpenWorkspacePath: (handler) => window.aibuddy.onOpenWorkspacePath?.(handler) ?? (() => {}),
+    onOpenAttachmentPaths: (handler) => window.aibuddy.onOpenAttachmentPaths?.(handler) ?? (() => {}),
     onOpenFeedbackDialog: (handler) => window.aibuddy.onOpenFeedbackDialog?.(handler) ?? (() => {}),
     onOpenTicketsPanel: (handler) => window.aibuddy.onOpenTicketsPanel?.(handler) ?? (() => {}),
     onWindowFullscreenChanged: (handler) => window.aibuddy.onWindowFullscreenChanged(handler),
@@ -139,6 +213,11 @@ export function createDesktopPlatform(options: {
     getAIbuddyStdioTapDevState: () =>
       window.aibuddy.getAIbuddyStdioTapDevState?.() ??
       Promise.resolve({ enabled: false, visible: false, logDir: "", statePath: "" }),
+    executePreinstalledToolsCommand: (command) =>
+      window.aibuddy.executePreinstalledToolsCommand!(command),
+    getPreinstalledToolsState: () => window.aibuddy.getPreinstalledToolsState!(),
+    onPreinstalledToolsState: (callback) =>
+      window.aibuddy.onPreinstalledToolsState?.(callback) ?? (() => {}),
     onSettingsChanged: (callback) => window.aibuddy.onSettingsChanged?.(callback) ?? (() => {}),
     onApplicationLocaleChanged: (callback) =>
       window.aibuddy.onApplicationLocaleChanged?.(callback) ?? (() => {}),
@@ -147,16 +226,22 @@ export function createDesktopPlatform(options: {
       window.aibuddy.acknowledgePostUpdateReleaseNotes(version),
     skipUpdateVersion: (version) => window.aibuddy.skipUpdateVersion?.(version) ?? Promise.resolve(),
     quitAndInstallUpdate: () => window.aibuddy.quitAndInstallUpdate(),
-    getInstalledEditors: () => window.aibuddy.getInstalledEditors(),
+    getInstalledEditors: (filePath) => window.aibuddy.getInstalledEditors(filePath),
+    getFileApplications: (target) => window.aibuddy.getFileApplications(target),
+    openFileWithApplication: (applicationId, target) =>
+      window.aibuddy.openFileWithApplication(applicationId, target),
     getApplicationIcon: (bundleId) =>
       window.aibuddy.getApplicationIcon?.(bundleId) ?? Promise.resolve(null),
     openInEditor: (editorId, path, editorOptions) =>
       window.aibuddy.openInEditor(editorId, path, editorOptions),
     executeDesktopCommand: (command) => window.aibuddy.executeDesktopCommand(command),
     setApplicationLocale: (locale) => window.aibuddy.setApplicationLocale(locale),
+    setReplyLanguage: (language) => window.aibuddy.setReplyLanguage(language),
     getSystemLocale: () =>
       window.aibuddy.getSystemLocale?.() ??
-      Promise.resolve(navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US"),
+      Promise.resolve(resolveLocaleFromLanguageTag(navigator.language)),
+    getSystemLanguageTag: () =>
+      window.aibuddy.getSystemLanguageTag?.() ?? Promise.resolve(navigator.language || null),
     setTitleBarTheme: (theme) => window.aibuddy.setTitleBarTheme(theme),
     getDeviceId: () =>
       (window as Window & { __AIBUDDY_DEVICE_ID__?: string }).__AIBUDDY_DEVICE_ID__ ?? "",

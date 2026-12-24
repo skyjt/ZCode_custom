@@ -3,7 +3,7 @@ import type { AIbuddyModelTrajectory } from "@aibuddy/services";
 import { logger } from "@/logger.js";
 import { useAIbuddyTaskService } from "@/hooks/useAIbuddyTaskService.js";
 
-interface ModelTrajectoryState {
+export interface ModelTrajectoryState {
   loading: boolean;
   data: AIbuddyModelTrajectory | null;
   error: string | null;

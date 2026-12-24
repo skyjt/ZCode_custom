@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
-  isProviderProvisioningAccountCredentialKey,
   providerProvisioningEnvelopeSchema,
   type ProviderProvisioningEnvelope,
 } from "@aibuddy/shared";
@@ -14,17 +12,8 @@ import { decodeProviderConfigFile, encodeProviderConfigFile } from "@aibuddy/pro
 import { type CredentialCipherProvider } from "../credential/providers/credentialCipherProvider.js";
 import type { ISettingService } from "../setting/setting.js";
 
-const CREDENTIAL_FILE_NAME = "credentials.json";
-export const PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS = [
-  "oauth:active_provider",
-  "oauth:zai:access_token",
-  "oauth:zai:refresh_token",
-  "oauth:zai:user_info",
-  "oauth:bigmodel:access_token",
-  "oauth:bigmodel:refresh_token",
-  "oauth:bigmodel:user_info",
-  "zcodejwttoken",
-] as const;
+// 保留 Host 订阅入口，API 模式没有需要同步的产品账号凭据。
+export const PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS: readonly string[] = [];
 
 export interface ProviderProvisioningSource {
   read(syncId: string): Promise<ProviderProvisioningEnvelope>;
@@ -55,7 +44,7 @@ export function createProviderProvisioningSource(
         providerFamilyConnectionSelections: {},
       };
       return providerProvisioningEnvelopeSchema.parse({
-        schemaVersion: 1,
+        schemaVersion: 3,
         syncId,
         personalConfig,
         accountSettings,
@@ -103,10 +92,6 @@ export async function readProvisionablePersonalConfig(
   }
 }
 
-function isRecord(input: unknown): input is Record<string, unknown> {
-  return typeof input === "object" && input !== null && !Array.isArray(input);
-}
-
 function isFileNotFound(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -116,25 +101,8 @@ function isFileNotFound(error: unknown): boolean {
   );
 }
 
-export function resolveCredentialFilePath(appConfigDir: string): string {
-  return join(appConfigDir, CREDENTIAL_FILE_NAME);
-}
-
-/** 只枚举 Provisioning allowlist 的物理 key，供目标端实现 replace-allowlist 删除语义。 */
 export async function listProviderProvisioningCredentialKeys(
-  credentialFilePath: string,
+  _credentialFilePath: string,
 ): Promise<readonly string[]> {
-  let raw: string;
-  try {
-    raw = await readFile(credentialFilePath, "utf8");
-  } catch (error) {
-    if (isFileNotFound(error)) return [];
-    throw error;
-  }
-  const parsed = JSON.parse(raw) as unknown;
-  if (!isRecord(parsed)) throw new Error("Credential Store 必须是 JSON 对象");
-  const oauthKeys = new Set<string>(PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS);
-  return Object.keys(parsed).filter(
-    (key) => oauthKeys.has(key) || isProviderProvisioningAccountCredentialKey(key),
-  );
+  return PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS;
 }

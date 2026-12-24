@@ -1,0 +1,18 @@
+{
+  "extensionName": { "message": "AIbuddy Browser Bridge" },
+  "extensionDescription": {
+    "message": "Lets the AIbuddy desktop app control the Chrome tabs it opens, using this Chrome profile's sign-ins."
+  },
+  "popupTitle": { "message": "AIbuddy Browser Bridge" },
+  "statusConnected": { "message": "Connected to AIbuddy" },
+  "statusDisconnected": { "message": "AIbuddy is not running" },
+  "statusConnecting": { "message": "Looking for AIbuddy…" },
+  "controlledTabs": {
+    "message": "Tabs controlled by AIbuddy: $COUNT$",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "popupHint": {
+    "message": "AIbuddy opens its tabs in a \"AIbuddy\" tab group. Chrome shows a debugging bar while AIbuddy controls a tab; click Cancel there to stop it."
+  },
+  "reconnect": { "message": "Reconnect" }
+}

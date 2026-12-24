@@ -1,13 +1,14 @@
 import type { ProviderSettingsView } from "@aibuddy/services";
 import { ArrowLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { resolveProviderTemplateName } from "@aibuddy/provider";
+import { OFFICIAL_PROVIDER_TEMPLATE_IDS, toZhOrEnLocale } from "@aibuddy/shared";
 import type { ReactNode } from "react";
 import {
   TID_MODEL_PROVIDER_TEMPLATE_BACK_BUTTON,
   TID_MODEL_PROVIDER_TEMPLATE_ITEM,
   TID_MODEL_PROVIDER_TEMPLATE_PICKER,
   testId,
-} from "@aibuddy/shared";
+} from "@aibuddy/shared/test-ids";
 import { Button } from "@/components/ui/button.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
@@ -34,17 +35,18 @@ export function ProviderTemplatePicker({
   const { intl, locale } = useAIbuddyIntl();
   const { dismissFeedback, showFeedback } = useProviderDetailFeedback();
   const customLabel = intl.formatMessage({ id: "settings.modelProvider.newProviderName" });
-  const zhipuIds = ["bigmodel-api", "zai-api", "bigmodel-standard-api", "zai-standard-api"];
   const groups = [
     {
       id: "zhipu",
-      templates: zhipuIds.flatMap((id) =>
+      templates: OFFICIAL_PROVIDER_TEMPLATE_IDS.flatMap((id) =>
         templates.filter((template) => template.templateId === id),
       ),
     },
     {
       id: "other",
-      templates: templates.filter((template) => !zhipuIds.includes(template.templateId)),
+      templates: templates.filter(
+        (template) => !OFFICIAL_PROVIDER_TEMPLATE_IDS.includes(template.templateId),
+      ),
     },
   ] as const;
   const createWithFeedback = async (create: () => Promise<void>) => {
@@ -107,7 +109,17 @@ export function ProviderTemplatePicker({
                 />
               ) : null}
               {group.templates.map((template) => {
-                const label = resolveProviderTemplateName(template.templateId, template, locale);
+                const name = resolveProviderTemplateName(
+                  template.templateId,
+                  template,
+                  // Provider 模板名只有中英两套。
+                  toZhOrEnLocale(locale),
+                );
+                // 这两个模板只接受用户已有的 API Key，保留官方端点名称以区别标准 API。
+                const label =
+                  template.config.access?.type === "zhipu-coding-plan-api-key"
+                    ? `${name} · ${intl.formatMessage({ id: "settings.modelProvider.apiKey" })}`
+                    : name;
                 return (
                   <ProviderTemplateCard
                     key={template.templateId}

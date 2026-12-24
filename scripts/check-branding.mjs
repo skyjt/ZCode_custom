@@ -69,6 +69,14 @@ for (const size of [16, 24, 32, 48, 64, 128, 256, 512, 1024]) {
   assert.equal(source.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
   assert.equal(source.readUInt32BE(16), size);
   assert.equal(source.readUInt32BE(20), size);
+  if (size === 32) {
+    assert.ok(
+      (await read("packages/web/index.html")).includes(
+        `data:image/png;base64,${source.toString("base64")}`,
+      ),
+    );
+    assert.match(await read("packages/web-share/index.html"), /aibuddy-icon\.png/);
+  }
   assert.deepEqual(
     await readFile(resolve(root, `packages/desktop/build/icons/${size}x${size}.png`)),
     source,
@@ -195,8 +203,21 @@ const updaterRuntime = {
 const upstreamUpdater = new ManifestUpdateProvider({}, {}, updaterRuntime);
 await assert.rejects(upstreamUpdater.getLatestVersion(), /Configure an AIbuddy update source/);
 assert.equal(updateRequests, 0);
+const desktopMain = await read("packages/desktop/src/main/index.ts");
+assert.doesNotMatch(desktopMain, /load\(["'](?:zcode|aibuddy)jwttoken["']\)/);
+assert.match(desktopMain, /forceUpdateOrigin !== UPSTREAM_PRODUCT_ORIGIN/);
+const help = await import("../packages/shared/src/aibuddy-slash-command-help.ts");
+assert.equal(
+  help.BUILTIN_AIBUDDY_SLASH_COMMAND_HELP_ENTRIES.some(({ name }) =>
+    ["login", "logout"].includes(name),
+  ),
+  false,
+);
 const ownUpdater = new ManifestUpdateProvider(
-  { endpointOrigin: "https://downloads.example.com" },
+  {
+    endpointOrigin: "https://downloads.example.com",
+    resolveAIbuddyJwtToken: () => assert.fail("Update checks must not read retired credentials"),
+  },
   {},
   updaterRuntime,
 );

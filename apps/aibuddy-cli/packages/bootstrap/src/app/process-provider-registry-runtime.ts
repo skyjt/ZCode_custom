@@ -1,5 +1,6 @@
 import {
   AccountProviderService,
+  ProviderConfigMap,
   MutableAccountProviderConfigSource,
   parseAccountProviderConfigMap,
   type AccountProviderConfigSnapshot,
@@ -20,19 +21,13 @@ import {
   AIBUDDY_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
   type AIbuddyBuiltinRefreshEvent,
 } from "@aibuddy/provider-node";
-import {
-  createSharedAIbuddyCredentialStore,
-  type SharedAIbuddyCredentialStore,
-} from "@aibuddy/adapters/auth";
+import type { SharedAIbuddyCredentialStore } from "@aibuddy/adapters/auth";
 import { readLegacyCliPersonalProviderConfig } from "./legacy-cli-personal-provider-config-importer.js";
-import {
-  createStandaloneProviderRuntimeHeadersPort,
-  readStandaloneAccountProviderConfigSnapshot,
-} from "./standalone-account-provider-runtime.js";
 
 export interface ProcessProviderRegistryRuntimeOptions {
-  /** Standalone Prompt CLI / TUI 自己拥有账号凭据与旧配置的一次性导入。 */
+  /** Standalone Prompt CLI / TUI 可一次性导入旧的个人 API 配置。 */
   readonly standalone?: {
+    /** 兼容旧入口的选项，不再读取或订阅产品账号凭据。 */
     readonly credentialStore?: SharedAIbuddyCredentialStore;
     readonly legacyCliUserConfigFilePath?: string;
     readonly onAccountInitializationError?: (error: unknown) => void;
@@ -52,9 +47,6 @@ export async function startProcessProviderRegistryRuntime(
   }
 
   const accountSource = new MutableAccountProviderConfigSource();
-  const credentialStore = options.standalone
-    ? (options.standalone.credentialStore ?? createSharedAIbuddyCredentialStore({ env: { ...env } }))
-    : undefined;
   let standaloneAccount: AccountProviderService | undefined;
   const bundledFile = options.standalone
     ? env[AIBUDDY_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]?.trim()
@@ -71,13 +63,14 @@ export async function startProcessProviderRegistryRuntime(
               "aibuddy-builtin-refresh.json",
             ),
             resolveEndpointKey: () => resolveRuntimeAIbuddyEndpointOrigin(env),
-            fetchRelease: (endpointOrigin, signal) =>
+            fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
               downloadAIbuddyBuiltinRelease({
                 endpointOrigin,
                 signal,
                 appVersion: AIBUDDY_VERSION,
                 platform: resolveAIbuddyBuiltinClientPlatform(),
                 request: options.standalone?.request ?? globalThis.fetch,
+                ...(reuseUrl ? { reuseUrl } : {}),
               }),
             onRefreshResult: options.standalone?.onBuiltinRefreshResult,
           },
@@ -85,19 +78,14 @@ export async function startProcessProviderRegistryRuntime(
       : {}),
     onAIbuddyBuiltinRefreshError: options.standalone?.onBuiltinRefreshError,
     accountSource,
-    ...(credentialStore
+    ...(options.standalone
       ? {
           createAccountSource(configService) {
             standaloneAccount = new AccountProviderService({
               configSource: configService,
-              async resolve({ configRevision, configuredProviders }) {
-                // 使用本轮捕获的 Built-in，而不是异步读另一份文件后仅贴上新 revision。
-                const snapshot = await readStandaloneAccountProviderConfigSnapshot(
-                  credentialStore,
-                  env,
-                  { revision: configRevision, providers: configuredProviders },
-                );
-                return { providers: snapshot.providers, states: snapshot.states ?? {} };
+              // Built-in 更新仍经同一 revision 屏障，API 模式始终发布空的账号层。
+              async resolve() {
+                return { providers: ProviderConfigMap.empty(), states: {} };
               },
             });
             standaloneAccount.onDidRefreshError(({ error }) => {
@@ -132,11 +120,6 @@ export async function startProcessProviderRegistryRuntime(
           await standaloneAccount!.refresh("builtin-account-recovery");
       })
     : undefined;
-  // 复用 AccountService 的串行、过期结果丢弃机制，凭据变化与 Built-in 变化不能各自发布。
-  const disposeCredentialSubscription = credentialStore?.onDidChange?.(async () => {
-    await standaloneAccount!.refresh("standalone-credentials-changed");
-    await runtime.registryService.refresh("standalone-credentials-barrier");
-  });
   try {
     await runtime.start();
     const snapshot = runtime.registryService.getSnapshot()!;
@@ -157,32 +140,22 @@ export async function startProcessProviderRegistryRuntime(
           return changed;
         },
         dispose() {
-          disposeCredentialSubscription?.();
           disposeRecovery?.();
           standaloneAccount?.dispose();
           modelSelectionConfigRepository.dispose();
           runtime.dispose();
         },
-        ...(credentialStore
-          ? {
-              providerRuntimeHeadersPort: createStandaloneProviderRuntimeHeadersPort(
-                credentialStore,
-                env,
-              ),
-            }
-          : {}),
+        providerRuntimeHeadersPort: undefined,
         runtime,
         snapshot,
         modelSelectionConfigRepository,
         configuredDefaultModelSelection,
       });
     } catch (error) {
-      disposeCredentialSubscription?.();
       modelSelectionConfigRepository.dispose();
       throw error;
     }
   } catch (error) {
-    disposeCredentialSubscription?.();
     disposeRecovery?.();
     standaloneAccount?.dispose();
     runtime.dispose();

@@ -1,6 +1,6 @@
 // Run with: node --import tsx scripts/intranet-skills-smoke.mjs [--staged-root <glm>]
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
@@ -56,7 +56,7 @@ try {
     projectConfigPath: join(temporary, "project.json"),
     workingDirectory: temporary,
   };
-  let outcome = listAIbuddyPlugins(options);
+  let outcome = await listAIbuddyPlugins(options);
   const plugin = outcome.plugins.find((item) => item.id === pluginId);
   assert.ok(plugin, "bundled intranet plugin must be discoverable");
   assert.equal(plugin.enabled, true);
@@ -84,6 +84,34 @@ try {
     });
     assert.equal(loaded.truncated, false);
     assert.ok(loaded.content.includes("scripts/officecli.sh"));
+    // 验证真实缓存下的文件，不能只验证构建目录中存在二进制。
+    const binaryName = process.platform === "win32" ? "officecli.exe" : "officecli";
+    const executable = join(office.rootPath, "bin", binaryName);
+    assert.equal(
+      (await stat(executable)).size,
+      (await stat(join(seedRoot, "packages/officecli-plugin/bin", binaryName))).size,
+    );
+    if (process.platform !== "win32") {
+      for (const path of [executable, join(office.rootPath, "scripts/officecli.sh")]) {
+        assert.ok((await stat(path)).mode & 0o111, `Missing execute permission: ${path}`);
+      }
+    }
+    await setAIbuddyPluginEnabled({ ...options, plugin: officeId, enabled: false });
+    assert.ok(
+      (await listAIbuddyPlugins(options)).skillRoots.every((root) => root.pluginId !== officeId),
+    );
+    await uninstallAIbuddyMarketplacePlugin({ ...options, pluginId: officeId });
+    const restoredOffice = await installAIbuddyMarketplacePlugin({
+      ...options,
+      marketplace,
+      pluginName: "officecli",
+    });
+    assert.deepEqual(restoredOffice.diagnostics, []);
+    assert.equal(
+      (await listAIbuddyPlugins(options)).plugins.find((item) => item.id === officeId)?.enabled,
+      true,
+    );
+    assert.ok((await stat(executable)).isFile());
   }
   const skills = await adapter.discoverSkills(request);
   assert.deepEqual(skills.diagnostics, []);
@@ -107,18 +135,20 @@ try {
   assert.ok(individual.skills.every((skill) => skill.path !== disabledPath));
 
   await setAIbuddyPluginEnabled({ ...options, plugin: pluginId, enabled: false });
-  outcome = listAIbuddyPlugins(options);
+  outcome = await listAIbuddyPlugins(options);
   assert.equal(outcome.plugins.find((item) => item.id === pluginId).enabled, false);
   assert.ok(outcome.skillRoots.every((root) => root.pluginId !== pluginId));
   await uninstallAIbuddyMarketplacePlugin({ ...options, pluginId });
-  assert.ok(listAIbuddyPlugins(options).plugins.every((item) => item.id !== pluginId));
+  assert.ok((await listAIbuddyPlugins(options)).plugins.every((item) => item.id !== pluginId));
   assert.ok(
-    getAIbuddyPluginsOverview(options).restorableBuiltins.some((item) => item.id === pluginId),
+    (await getAIbuddyPluginsOverview(options)).restorableBuiltins.some(
+      (item) => item.id === pluginId,
+    ),
   );
   const restored = await installAIbuddyMarketplacePlugin({ ...options, marketplace, pluginName });
   assert.deepEqual(restored.diagnostics, []);
   assert.equal(
-    listAIbuddyPlugins(options).plugins.find((item) => item.id === pluginId).enabled,
+    (await listAIbuddyPlugins(options)).plugins.find((item) => item.id === pluginId).enabled,
     true,
   );
   assert.equal(networkAttempts.length, 0);
@@ -142,7 +172,8 @@ try {
   await rm(join(incompletePlugin, "skills", expectedNames[0], "SKILL.md"));
   await assert.rejects(
     collectSeaOfficialPluginAssets({
-      root: incompleteRoot,
+      root: cliRoot,
+      pluginRoots: { [pluginName]: incompletePlugin },
       stagingDirectory: join(temporary, "bad-sea"),
     }),
     /Missing intranet-skills required seed asset/,

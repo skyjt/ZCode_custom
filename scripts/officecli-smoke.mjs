@@ -36,7 +36,8 @@ try {
         stagingDirectory: join(temporary, `sea-${platform}-${arch}`),
         target: `${platform === "win32" ? "win" : platform}-${arch}`,
         pluginRoots: { officecli: stagedPlugin },
-        requireRuntime: true,
+        // 只在本次暂存覆盖的插件上验证运行时，不依赖其他工作区包已有 dist。
+        requireRuntime: false,
       });
       const files = manifest.plugins.find((plugin) => plugin.name === "officecli").files;
       assert.deepEqual(
@@ -44,6 +45,16 @@ try {
         [binary],
       );
       assert.ok(files.some((file) => file.path === "docs/NOTICE"));
+      await rm(join(stagedPlugin, binary));
+      await assert.rejects(
+        collectSeaOfficialPluginAssets({
+          root: fileURLToPath(new URL("../apps/aibuddy-cli/", import.meta.url)),
+          stagingDirectory: join(temporary, "incomplete-sea"),
+          target: `${platform === "win32" ? "win" : platform}-${arch}`,
+          pluginRoots: { officecli: stagedPlugin },
+        }),
+        /Missing officecli runtime asset/,
+      );
     }
   }
   assert.throws(() => resolveOfficeCliAsset("linux", "loong64"), /Unsupported/);

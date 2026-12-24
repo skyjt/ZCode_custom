@@ -45,3 +45,8 @@ sequenceDiagram
 - macOS arm64 桌面暂存目录的真实文件通过同一验证；OfficeCLI 插件默认启用且技能正文可读取。
 - 根 typecheck / lint 通过（lint 66 warnings、0 errors）；CLI typecheck 27 项通过。CLI lint 未通过，当前输出 84 项存量错误，未改动相关业务文件；本次 CLI 修改文件单独 lint 为 0 errors、1 项原有 warning。
 - 架构检查：0 violations / 0 baseline / 0 new。无新增依赖或后台进程；未发布安装包。
+
+### 4.2.0 兼容性验收
+
+- 跟随异步插件发现与恢复接口，离线验证不读取真实用户配置。内网技能及 OfficeCLI 在桌面和远端的插件缓存中保留原 ID。远端打包用插件清单声明的名称记录身份，用实际目录定位文件，并检查独立的 node-repl-host 及 Browser Use 客户端。
+- 插件目录的动态发现、工作区信任校验和扩展静态表都按 AIbuddy、ZCode、Claude、Codex 的顺序选择第一份清单。插件命令和 hook 对同一插件使用相同的路径、身份和兼容变量，普通命令不继承旧凭据。上游扩展的 engines.zcode 版本要求兼容映射到 engines.aibuddy，沿用现有版本及未知字段校验。

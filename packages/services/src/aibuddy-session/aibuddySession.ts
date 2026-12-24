@@ -6,6 +6,7 @@ import type {
   AIbuddyMessageWithParts,
   ModelSelection,
   AIbuddyPermissionRequestParams,
+  AIbuddyProviderRuntimeHeadersRequestParams,
   AIbuddyUserInputRequestParams,
   AIbuddyUserInputResponse,
   AIbuddySessionInfo,
@@ -18,6 +19,7 @@ import type {
   AIbuddyWorkspacePresentation,
 } from "@aibuddy/shared";
 import { createServiceDescriptor } from "#src/descriptors.js";
+import type { ProviderRuntimeHeadersUiResponse } from "#src/aibuddy-agent/aibuddyAgent.js";
 
 export interface AIbuddySessionWorkspaceTarget {
   workspacePath: string;
@@ -56,7 +58,6 @@ export interface AIbuddySessionResumeParams extends AIbuddyTaskTarget {
 }
 
 export interface AIbuddySessionListParams extends AIbuddySessionWorkspaceTarget {
-  includeArchived?: boolean;
   limit?: number;
 }
 
@@ -93,6 +94,11 @@ export interface AIbuddySessionSetModeParams extends AIbuddyTaskTarget {
   expectedRevision?: number;
 }
 
+export interface AIbuddySessionRespondProviderRuntimeHeadersParams extends AIbuddyTaskTarget {
+  requestId: string;
+  response: ProviderRuntimeHeadersUiResponse;
+}
+
 export interface AIbuddySessionSubscribeParams extends AIbuddyTaskTarget {
   deliveryKind: AIbuddyDeliveryKind;
   afterSeq?: number;
@@ -113,6 +119,7 @@ export type AIbuddySessionServiceEvent =
       requestId: string;
       response: AIbuddyUserInputResponse;
     }
+  | { type: "providerRuntimeHeaders.request"; request: AIbuddyProviderRuntimeHeadersRequestParams }
   | { type: "snapshot"; snapshot: AIbuddySessionStateSnapshot };
 
 export interface AIbuddySessionInitializeResult {
@@ -152,7 +159,12 @@ export interface IAIbuddySessionService {
   setModel(params: AIbuddySessionSetModelParams): Promise<AIbuddySessionStateSnapshot>;
   setThoughtLevel(params: AIbuddySessionSetThoughtLevelParams): Promise<AIbuddySessionStateSnapshot>;
   setMode(params: AIbuddySessionSetModeParams): Promise<AIbuddySessionStateSnapshot>;
-  // renderer 订阅面走 agentService 的 conversation/sessions-index 帧通道。
+  respondProviderRuntimeHeaders(
+    params: AIbuddySessionRespondProviderRuntimeHeadersParams,
+  ): Promise<void>;
+  // M5 删波次 2：onDynamicSessionEvent（旧 session/subscribe 词表的 renderer 订阅面）
+  // 已删除——v4 UI 走 agentService 的 conversation/sessions-index 帧通道，
+  // 该方法在 renderer 侧已无任何调用者（grep packages/ui packages/desktop 为零）。
 }
 
 export const IAIbuddySessionService = createServiceDescriptor<IAIbuddySessionService>(

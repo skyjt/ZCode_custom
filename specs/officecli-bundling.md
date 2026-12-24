@@ -52,3 +52,9 @@ sequenceDiagram
 - 根 typecheck、根 lint、CLI typecheck、架构检查通过；CLI lint 输出 84 项既有业务代码错误，本次修改文件的定向检查 0 errors。完整记录见 intranet-skills.md。
 - 上游授权与署名材料已随插件保存，集中声明/清单已再生成，许可标识和声明新鲜度基础检查通过。仓库另有 19 项既有材料待补齐，未将该基础检查记为严格发布检查通过。
 - 构建前按现有锁文件恢复缺失依赖，未修改依赖声明或锁文件。原生 Windows、Linux/UOS 20、其他 macOS 架构及 Office/WPS 版式仍待实机验收；本次未生成或发布安装器。
+
+## 4.2.0 升级
+
+- 保留六项内网技能和 OfficeCLI 的现有 ID、版本、配置及离线加载。桌面开发、生产和 Source Server 运行包共用离线插件暂存入口，按目标平台准备 OfficeCLI。两个插件为纯资源目录，没有 workspace package.json，须显式纳入 Source Server 的 official-plugins 组件清单和哈希。SEA 按相同的资源清单校验技能及许可，并只嵌入目标平台的一个二进制。
+- 新增的 Python、qpdf、Pandoc、Poppler 和 LibreOffice 工具与 OfficeCLI 独立。预装工具进程读取设置，未选择时不自动下载。用户显式开启后按原有串行队列准备，重启沿用已保存选择。CDN 资源内的文件名保持原样，工具命令使用 AIbuddy 命名。无匹配资源时不回退到其他平台。
+- 回归包括首启无自动下载、用户选择后可下载、无资源平台不可下载，离线插件种子发现、恢复、版本与双架构打包，以及 Source Server 清单含两插件路径。真实跨系统安装另验。

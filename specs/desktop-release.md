@@ -2,9 +2,9 @@
 
 ## 规则
 
-- 将界面性能优化、六项内网技能及按平台内置的 OfficeCLI 发布为 `3.16.0`。应用版本唯一来源是根 `package.json`；CLI 独立版本不随桌面版本修改。
+- 桌面版升级到 `4.2.0`，保留界面性能优化、六项内网技能和按平台内置的 OfficeCLI。macOS 最低版本为 13。应用版本唯一来源是根 `package.json`；CLI 独立版本不随桌面版本修改。
 - GitHub Actions 手动触发五个原生 runner：Linux x64/arm64、Windows x64、macOS x64/arm64。产物分别为两份 `.deb`、一份 NSIS `.exe`、两份 `.dmg`。
-- 复用现有 runtime 准备、生产构建及 electron-builder 配置。每个阶段只运行一次；远端运行时按现有 `AIBUDDY_SKIP_REMOTE_ASSETS=1` 跳过，桌面内置 Agent、插件与搜索工具完整打包。
+- 复用现有 runtime 准备、生产构建及 electron-builder 配置。每个阶段只运行一次；本地 runtime 准备只处理本机资源，远端资源由 `pnpm prepare:remote-assets` 单独生成，桌面内置 Agent、插件与搜索工具完整打包。
 - 先准备本地 runtime、生成 CLI workspace 包的 dist，再执行品牌及 API 回归检查；全新 checkout 不得依赖开发机已有构建缓存。
 - 安装依赖时禁用自动生命周期脚本；显式安装 Electron，使用仓库已提供的 N-API prebuild。Linux node-pty 仍由既有 beforePack 恢复。这避免宿主 Ubuntu 的临时原生编译物进入 Debian 10 包；所需原生绑定必须通过成包测试。
 - afterPack 完成 ASAR 重打包后负责恢复 macOS node-pty `spawn-helper` 的执行权限；ASAR 解包不保留 unpacked 文件的可执行位，必须在最终产物上修复。成包终端测试必须执行真实 shell 并收到输出。

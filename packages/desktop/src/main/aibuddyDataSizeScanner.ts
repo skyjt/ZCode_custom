@@ -20,7 +20,7 @@ export interface AIbuddyDataSizeScanRequest {
   maxFiles: number;
 }
 
-interface AIbuddyDataSizeScanOptions extends AIbuddyDataSizeScanRequest {
+export interface AIbuddyDataSizeScanOptions extends AIbuddyDataSizeScanRequest {
   signal?: AbortSignal;
   /** 仅用于定向测试时间上限，不进入 Worker 消息。 */
   now?: () => number;

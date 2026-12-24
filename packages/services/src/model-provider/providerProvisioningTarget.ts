@@ -11,8 +11,9 @@ import {
   providerProvisioningResultSchema,
   type ProviderProvisioningEnvelope,
   type ProviderProvisioningResult,
+  type ProviderProvisioningErrorCode,
 } from "@aibuddy/shared";
-import type { ICredentialService } from "../credential/credential.js";
+import type { LocalCredentialService } from "#src/credential/credentialService.js";
 import type { ISettingService } from "../setting/setting.js";
 import type { ProviderRuntime } from "./providerRuntime.js";
 import type { AccountProviderService } from "@aibuddy/provider";
@@ -24,8 +25,8 @@ const PROVISIONING_SCHEMA_VERSION = 1 as const;
 export interface ProviderProvisioningTargetOptions {
   readonly providerRuntime: ProviderRuntime;
   readonly personalRepository: PersonalProviderConfigRepository;
-  readonly accountProviderSource: AccountProviderService;
-  readonly credentialService: ICredentialService;
+  readonly accountProviderSource: Pick<AccountProviderService, "refresh">;
+  readonly credentialService: Pick<LocalCredentialService, "loadMany" | "updateMany">;
   readonly settingService: ISettingService;
   readonly personalConfigFilePath: string;
   readonly stateFilePath: string;
@@ -49,7 +50,11 @@ export function createProviderProvisioningTarget(
   return {
     async apply(input: ProviderProvisioningEnvelope): Promise<ProviderProvisioningResult> {
       const envelope = providerProvisioningEnvelopeSchema.parse(input);
-      if (envelope.credentials.length > 0) {
+      if (
+        envelope.credentials.length > 0 ||
+        envelope.accountSettings.providerFamilyDomain !== null ||
+        Object.keys(envelope.accountSettings.providerFamilyConnectionSelections).length > 0
+      ) {
         throw new Error(
           "Product account provisioning has been removed. Sync API providers instead.",
         );
@@ -74,6 +79,7 @@ export function createProviderProvisioningTarget(
           personalConfigExpected: personalUpdate,
         };
 
+        let errorCode: ProviderProvisioningErrorCode = "target-write-failed";
         try {
           // API 配置同步不读取、删除或转发旧产品账号凭据。
           applied.personalConfig = true;
@@ -85,16 +91,10 @@ export function createProviderProvisioningTarget(
             return personalUpdate;
           });
 
+          errorCode = "target-refresh-failed";
           const snapshot =
             await options.providerRuntime.registryService.refresh("provider-provisioning");
-          if (
-            personalUpdate.defaultModelSelection &&
-            !options.providerRuntime.registryService.validateSelection(
-              personalUpdate.defaultModelSelection,
-            ).ok
-          ) {
-            throw new Error("同步后的远端 Registry 不支持本地默认模型");
-          }
+          // 默认偏好可能暂时不可用，沿用上游的推荐逻辑，不因旧模型或档位中断远端连接。
 
           const result = {
             syncId: envelope.syncId,
@@ -104,6 +104,7 @@ export function createProviderProvisioningTarget(
             configRevision: snapshot.sourceRevisions.config,
             rolledBack: false,
           } satisfies ProviderProvisioningResult;
+          errorCode = "target-commit-failed";
           await writeStateFile(options.stateFilePath, appendStateRecord(previousState, result));
           return result;
         } catch (error) {
@@ -116,6 +117,7 @@ export function createProviderProvisioningTarget(
               status: "rollback_failed",
               personalProviderCount: before.personal.providers.keys().length,
               credentialCount: envelope.credentials.length,
+              errorCode,
               errorMessage: `${formatError(error)}；回滚失败：${formatError(rollbackError)}`,
               rolledBack: false,
             } satisfies ProviderProvisioningResult;
@@ -125,6 +127,7 @@ export function createProviderProvisioningTarget(
             status: "failed",
             personalProviderCount: before.personal.providers.keys().length,
             credentialCount: envelope.credentials.length,
+            errorCode,
             errorMessage: formatError(error),
             rolledBack: true,
           } satisfies ProviderProvisioningResult;

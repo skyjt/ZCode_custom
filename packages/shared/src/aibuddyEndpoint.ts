@@ -1,40 +1,74 @@
 import type { AIbuddyEnv } from "./env.js";
 
-export const DEFAULT_AIBUDDY_ENDPOINT_ORIGIN = "https://zcode.z.ai";
+// 上游业务接口可以继续使用，但不能作为本分支的安装包或强制更新来源。
+export const UPSTREAM_PRODUCT_ORIGIN = "https://zcode.z.ai";
+export const DEFAULT_AIBUDDY_ENDPOINT_ORIGIN = UPSTREAM_PRODUCT_ORIGIN;
+export const TEST_AIBUDDY_ENDPOINT_ORIGIN = "https://zcode.z.ai";
+export const CODING_PLAN_LOCAL_WEBVIEW_ORIGIN = "http://localhost:3000";
 export const DEFAULT_BIGMODEL_API_ORIGIN = "https://bigmodel.cn";
+export const TEST_BIGMODEL_API_ORIGIN = "https://bigmodel.cn";
 export const DEFAULT_ZAI_OAUTH_ORIGIN = "https://chat.z.ai";
+export const TEST_ZAI_OAUTH_ORIGIN = "https://chat.z.ai";
 export const DEFAULT_ZAI_BUSINESS_BASE_URL = "https://api.z.ai";
+export const TEST_ZAI_BUSINESS_BASE_URL = "https://api.z.ai";
 export const DEFAULT_ZAI_OAUTH_CLIENT_ID = "client_P8X5CMWmlaRO9gyO-KSqtg";
+export const TEST_ZAI_OAUTH_CLIENT_ID = "client_P8X5CMWmlaRO9gyO-KSqtg";
+export const DEFAULT_WEB_REMOTE_CONTROL_RELAY_WS_URL = "wss://zcode.z.ai/api/v1/remote/ws2";
+export const WEB_REMOTE_CONTROL_V4_MIN_APP_VERSION = "3.4.0";
 
-// 构建仅注入公开链接；Node 调用方仍可显式传 env，避免读取另一进程的配置。
-declare const __AIBUDDY_ENDPOINT_ENV__: Record<string, string | undefined> | undefined;
-export function pickProductEndpointEnv(
-  env: Record<string, string | undefined>,
-): Record<string, string> {
-  const keys = [
-    "AIBUDDY_BASE_URL",
-    "AIBUDDY_ENDPOINT_ORIGIN",
-    "BIGMODEL_API_BASE_URL",
-    "ZAI_OAUTH_ORIGIN",
-    "ZAI_BUSINESS_BASE_URL",
-    "ZAI_OAUTH_CLIENT_ID",
-    "ZAI_OAUTH_APP_ID",
-  ];
-  return Object.fromEntries(
-    keys.flatMap((key) => (env[key]?.trim() ? [[key, env[key]!.trim()]] : [])),
-  );
+export interface BuildAIbuddyEndpointUrlsOptions {
+  appVersion?: string;
 }
-export function readProductEndpointEnv(): Record<string, string | undefined> {
-  return {
-    ...(typeof __AIBUDDY_ENDPOINT_ENV__ === "undefined" ? {} : __AIBUDDY_ENDPOINT_ENV__),
-    ...pickProductEndpointEnv(typeof process === "undefined" ? {} : process.env),
-  };
+
+function isWebRemoteControlV4AppVersion(appVersion: string | undefined): boolean {
+  if (!appVersion) {
+    return false;
+  }
+
+  // aibuddyEndpoint 会被 Vite 配置在 Node 加载期直接导入，不能依赖源码态 `.js` runtime import。
+  // 这里只比较固定的稳定版门槛；高于 3.4.0 的预发布版本仍满足门槛，3.4.0 自身的预发布版本不满足。
+  const normalizedVersion = appVersion.trim().replace(/^v/i, "");
+  const match = normalizedVersion.match(
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([^+]+))?(?:\+(.+))?$/,
+  );
+  if (!match) {
+    return false;
+  }
+
+  const prereleaseIdentifiers = match[4]?.split(".");
+  const hasValidPrerelease =
+    prereleaseIdentifiers === undefined ||
+    prereleaseIdentifiers.every(
+      (identifier) =>
+        /^[0-9A-Za-z-]+$/.test(identifier) &&
+        (!/^\d+$/.test(identifier) || /^(0|[1-9]\d*)$/.test(identifier)),
+    );
+  const buildIdentifiers = match[5]?.split(".");
+  const hasValidBuild =
+    buildIdentifiers === undefined ||
+    buildIdentifiers.every((identifier) => /^[0-9A-Za-z-]+$/.test(identifier));
+  if (!hasValidPrerelease || !hasValidBuild) {
+    return false;
+  }
+
+  const versionParts = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const floorParts = WEB_REMOTE_CONTROL_V4_MIN_APP_VERSION.split(".").map(Number);
+  for (let index = 0; index < floorParts.length; index += 1) {
+    if (versionParts[index]! !== floorParts[index]!) {
+      return versionParts[index]! > floorParts[index]!;
+    }
+  }
+
+  return prereleaseIdentifiers === undefined;
 }
 
 export interface AIbuddyEndpointUrls {
   origin: string;
   apiBaseUrl: string;
+  remoteUrl: string;
+  webRemoteCallbackUrl: string;
   webShareCallbackUrl: string;
+  relayWsUrl: string;
   aibuddyPlanOpenAiBaseUrl: string;
   aibuddyPlanAnthropicBaseUrl: string;
   aibuddyPlanBillingCurrentUrl: string;
@@ -46,20 +80,30 @@ export interface RuntimeAIbuddyEndpointEnv {
   AIBUDDY_ENV?: string;
   AIBUDDY_BASE_URL?: string;
   AIBUDDY_ENDPOINT_ORIGIN?: string;
+  AIBUDDY_TEST_BASE_URL?: string;
+  AIBUDDY_PRODUCTION_BASE_URL?: string;
 }
 
 export interface RuntimeBigModelApiEnv {
   [key: string]: string | undefined;
   AIBUDDY_ENV?: string;
   BIGMODEL_API_BASE_URL?: string;
+  BIGMODEL_TEST_API_BASE_URL?: string;
+  BIGMODEL_PRODUCTION_API_BASE_URL?: string;
 }
 
 export interface RuntimeZaiEndpointEnv {
   [key: string]: string | undefined;
   AIBUDDY_ENV?: string;
   ZAI_OAUTH_ORIGIN?: string;
+  ZAI_TEST_OAUTH_ORIGIN?: string;
+  ZAI_PRODUCTION_OAUTH_ORIGIN?: string;
   ZAI_BUSINESS_BASE_URL?: string;
+  ZAI_TEST_BUSINESS_BASE_URL?: string;
+  ZAI_PRODUCTION_BUSINESS_BASE_URL?: string;
   ZAI_OAUTH_CLIENT_ID?: string;
+  ZAI_TEST_OAUTH_CLIENT_ID?: string;
+  ZAI_PRODUCTION_OAUTH_CLIENT_ID?: string;
   ZAI_OAUTH_APP_ID?: string;
 }
 
@@ -82,6 +126,15 @@ function readRuntimeEnvValue(
 ): string | undefined {
   const value = env[key]?.trim();
   return value ? value : undefined;
+}
+
+function readRuntimeAIbuddyEnvScopedValue(
+  env: Record<string, string | undefined>,
+  aibuddyEnv: AIbuddyEnv,
+  testKey: string,
+  productionKey: string,
+): string | undefined {
+  return readRuntimeEnvValue(env, aibuddyEnv === "production" ? productionKey : testKey);
 }
 
 export function normalizeAIbuddyEndpointOrigin(value: string): string {
@@ -112,7 +165,8 @@ export function isTrustedCodingPlanWebviewOrigin(
     const origin = normalizeAIbuddyEndpointOrigin(value);
     if (
       origin === DEFAULT_AIBUDDY_ENDPOINT_ORIGIN ||
-      origin === resolveRuntimeAIbuddyEndpointOrigin()
+      origin === TEST_AIBUDDY_ENDPOINT_ORIGIN ||
+      origin === CODING_PLAN_LOCAL_WEBVIEW_ORIGIN
     ) {
       return true;
     }
@@ -128,95 +182,152 @@ export function resolveAIbuddyEndpointOrigin(options?: {
   envBaseOrigin?: string | null;
   overrideOrigin?: string | null;
 }): string {
-  const origin = options?.overrideOrigin?.trim() || options?.envBaseOrigin?.trim();
-  return origin ? normalizeAIbuddyEndpointOrigin(origin) : DEFAULT_AIBUDDY_ENDPOINT_ORIGIN;
+  const env = options?.env ?? "test";
+  const envBaseOrigin = options?.envBaseOrigin?.trim();
+  if (env === "production") {
+    return envBaseOrigin
+      ? normalizeAIbuddyEndpointOrigin(envBaseOrigin)
+      : DEFAULT_AIBUDDY_ENDPOINT_ORIGIN;
+  }
+
+  const overrideOrigin = options?.overrideOrigin?.trim();
+  if (overrideOrigin) {
+    return normalizeAIbuddyEndpointOrigin(overrideOrigin);
+  }
+
+  return envBaseOrigin ? normalizeAIbuddyEndpointOrigin(envBaseOrigin) : TEST_AIBUDDY_ENDPOINT_ORIGIN;
 }
 
-export function resolveRuntimeAIbuddyEnv(
-  env: RuntimeAIbuddyEndpointEnv = readProductEndpointEnv(),
-): AIbuddyEnv {
-  // 产品身份仅用于既有展示与安装标识，不参与地址解析。
+export function resolveRuntimeAIbuddyEnv(env: RuntimeAIbuddyEndpointEnv = {}): AIbuddyEnv {
+  // 独立 CLI / 服务测试未注入 AIBUDDY_ENV 时默认生产域；桌面测试包会显式下发 AIBUDDY_ENV=test。
   return env.AIBUDDY_ENV?.trim().toLowerCase() === "test" ? "test" : "production";
 }
 
 export function resolveRuntimeAIbuddyEndpointOrigin(
-  env: RuntimeAIbuddyEndpointEnv = readProductEndpointEnv(),
+  env: RuntimeAIbuddyEndpointEnv = {},
   options?: { overrideOrigin?: string | null },
 ): string {
+  const aibuddyEnv = resolveRuntimeAIbuddyEnv(env);
+  const scopedBaseOrigin =
+    aibuddyEnv === "production"
+      ? readRuntimeEnvValue(env, "AIBUDDY_PRODUCTION_BASE_URL")
+      : readRuntimeEnvValue(env, "AIBUDDY_TEST_BASE_URL");
+
   return resolveAIbuddyEndpointOrigin({
+    env: aibuddyEnv,
     envBaseOrigin:
       readRuntimeEnvValue(env, "AIBUDDY_BASE_URL") ??
-      readRuntimeEnvValue(env, "AIBUDDY_ENDPOINT_ORIGIN"),
+      readRuntimeEnvValue(env, "AIBUDDY_ENDPOINT_ORIGIN") ??
+      scopedBaseOrigin,
     overrideOrigin: options?.overrideOrigin,
   });
 }
 
 export function buildRuntimeAIbuddyEndpointUrls(
-  env: RuntimeAIbuddyEndpointEnv = readProductEndpointEnv(),
+  env: RuntimeAIbuddyEndpointEnv = {},
 ): AIbuddyEndpointUrls {
   return buildAIbuddyEndpointUrls(resolveRuntimeAIbuddyEndpointOrigin(env));
 }
 
-export function buildRuntimeAIbuddyApiUrl(
-  env: RuntimeAIbuddyEndpointEnv = readProductEndpointEnv(),
-  path: string,
-): string {
+export function buildRuntimeAIbuddyApiUrl(env: RuntimeAIbuddyEndpointEnv = {}, path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${resolveRuntimeAIbuddyEndpointOrigin(env)}${normalizedPath}`;
 }
 
-export function resolveBigModelApiOrigin(
-  env: RuntimeBigModelApiEnv = readProductEndpointEnv(),
-): string {
+export function resolveWebRemoteControlRelayWsUrl(options?: {
+  endpointOrigin?: string | null | undefined;
+  overrideUrl?: string | null | undefined;
+}): string {
+  const overrideUrl = options?.overrideUrl?.trim();
+  if (overrideUrl) {
+    return overrideUrl;
+  }
+
+  const origin = new URL(
+    normalizeAIbuddyEndpointOrigin(options?.endpointOrigin?.trim() || DEFAULT_AIBUDDY_ENDPOINT_ORIGIN),
+  );
+  origin.protocol = origin.protocol === "https:" ? "wss:" : "ws:";
+  origin.pathname = "/api/v1/remote/ws2";
+  return origin.toString();
+}
+
+export function resolveBigModelApiOrigin(env: RuntimeBigModelApiEnv = {}): string {
+  const aibuddyEnv = resolveRuntimeAIbuddyEnv(env);
+  const scopedBaseOrigin =
+    aibuddyEnv === "production"
+      ? readRuntimeEnvValue(env, "BIGMODEL_PRODUCTION_API_BASE_URL")
+      : readRuntimeEnvValue(env, "BIGMODEL_TEST_API_BASE_URL");
+  const fallbackOrigin =
+    aibuddyEnv === "production" ? DEFAULT_BIGMODEL_API_ORIGIN : TEST_BIGMODEL_API_ORIGIN;
+
   return normalizeAIbuddyEndpointOrigin(
-    readRuntimeEnvValue(env, "BIGMODEL_API_BASE_URL") ?? DEFAULT_BIGMODEL_API_ORIGIN,
+    readRuntimeEnvValue(env, "BIGMODEL_API_BASE_URL") ?? scopedBaseOrigin ?? fallbackOrigin,
   );
 }
 
-export function buildBigModelApiUrl(
-  env: RuntimeBigModelApiEnv = readProductEndpointEnv(),
-  path: string,
-): string {
+export function buildBigModelApiUrl(env: RuntimeBigModelApiEnv = {}, path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${resolveBigModelApiOrigin(env)}${normalizedPath}`;
 }
 
-export function buildBigModelCodingPlanPersonalManageUrl(
-  env: RuntimeBigModelApiEnv = readProductEndpointEnv(),
-): string {
-  // 管理页与业务 API 共用显式 origin，避免把已登录账号带到另一个部署。
+export function buildBigModelCodingPlanPersonalManageUrl(env: RuntimeBigModelApiEnv = {}): string {
+  // 修复原因：BigModel Coding Plan 管理页要跟随 AIBUDDY_ENV；
+  // 测试环境如果继续写死 bigmodel.cn，会把测试账号带到生产套餐页。
   return buildBigModelApiUrl(env, "/coding-plan/personal/overview");
 }
 
-export function buildBigModelCodingPlanTeamManageUrl(
-  env: RuntimeBigModelApiEnv = readProductEndpointEnv(),
-): string {
+export function buildBigModelCodingPlanTeamManageUrl(env: RuntimeBigModelApiEnv = {}): string {
   return buildBigModelApiUrl(env, "/coding-plan/team/plans");
 }
 
-export function resolveZaiOAuthOrigin(
-  env: RuntimeZaiEndpointEnv = readProductEndpointEnv(),
-): string {
+export function resolveZaiOAuthOrigin(env: RuntimeZaiEndpointEnv = {}): string {
+  const aibuddyEnv = resolveRuntimeAIbuddyEnv(env);
+  const scopedOrigin = readRuntimeAIbuddyEnvScopedValue(
+    env,
+    aibuddyEnv,
+    "ZAI_TEST_OAUTH_ORIGIN",
+    "ZAI_PRODUCTION_OAUTH_ORIGIN",
+  );
+  const fallbackOrigin =
+    aibuddyEnv === "production" ? DEFAULT_ZAI_OAUTH_ORIGIN : TEST_ZAI_OAUTH_ORIGIN;
+
   return normalizeAIbuddyEndpointOrigin(
-    readRuntimeEnvValue(env, "ZAI_OAUTH_ORIGIN") ?? DEFAULT_ZAI_OAUTH_ORIGIN,
+    readRuntimeEnvValue(env, "ZAI_OAUTH_ORIGIN") ?? scopedOrigin ?? fallbackOrigin,
   );
 }
 
-export function resolveZaiBusinessBaseUrl(
-  env: RuntimeZaiEndpointEnv = readProductEndpointEnv(),
-): string {
+export function resolveZaiBusinessBaseUrl(env: RuntimeZaiEndpointEnv = {}): string {
+  const aibuddyEnv = resolveRuntimeAIbuddyEnv(env);
+  const scopedOrigin = readRuntimeAIbuddyEnvScopedValue(
+    env,
+    aibuddyEnv,
+    "ZAI_TEST_BUSINESS_BASE_URL",
+    "ZAI_PRODUCTION_BUSINESS_BASE_URL",
+  );
+  const fallbackOrigin =
+    aibuddyEnv === "production" ? DEFAULT_ZAI_BUSINESS_BASE_URL : TEST_ZAI_BUSINESS_BASE_URL;
+
   return normalizeAIbuddyEndpointOrigin(
-    readRuntimeEnvValue(env, "ZAI_BUSINESS_BASE_URL") ?? DEFAULT_ZAI_BUSINESS_BASE_URL,
+    readRuntimeEnvValue(env, "ZAI_BUSINESS_BASE_URL") ?? scopedOrigin ?? fallbackOrigin,
   );
 }
 
-export function resolveZaiOAuthClientId(
-  env: RuntimeZaiEndpointEnv = readProductEndpointEnv(),
-): string {
+export function resolveZaiOAuthClientId(env: RuntimeZaiEndpointEnv = {}): string {
+  const aibuddyEnv = resolveRuntimeAIbuddyEnv(env);
+  const scopedClientId = readRuntimeAIbuddyEnvScopedValue(
+    env,
+    aibuddyEnv,
+    "ZAI_TEST_OAUTH_CLIENT_ID",
+    "ZAI_PRODUCTION_OAUTH_CLIENT_ID",
+  );
+  const fallbackClientId =
+    aibuddyEnv === "production" ? DEFAULT_ZAI_OAUTH_CLIENT_ID : TEST_ZAI_OAUTH_CLIENT_ID;
+
   return (
     readRuntimeEnvValue(env, "ZAI_OAUTH_CLIENT_ID") ??
+    scopedClientId ??
     readRuntimeEnvValue(env, "ZAI_OAUTH_APP_ID") ??
-    DEFAULT_ZAI_OAUTH_CLIENT_ID
+    fallbackClientId
   );
 }
 
@@ -225,23 +336,17 @@ export function buildZaiOAuthUrl(origin: string, path: string): string {
   return `${normalizeAIbuddyEndpointOrigin(origin)}${normalizedPath}`;
 }
 
-export function buildRuntimeZaiOAuthUrl(
-  env: RuntimeZaiEndpointEnv = readProductEndpointEnv(),
-  path: string,
-): string {
+export function buildRuntimeZaiOAuthUrl(env: RuntimeZaiEndpointEnv = {}, path: string): string {
   return buildZaiOAuthUrl(resolveZaiOAuthOrigin(env), path);
 }
 
-export function buildRuntimeZaiBusinessUrl(
-  env: RuntimeZaiEndpointEnv = readProductEndpointEnv(),
-  path: string,
-): string {
+export function buildRuntimeZaiBusinessUrl(env: RuntimeZaiEndpointEnv = {}, path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${resolveZaiBusinessBaseUrl(env)}${normalizedPath}`;
 }
 
 export function resolveRuntimeProductEndpointConfig(
-  env: RuntimeProductEndpointEnv = readProductEndpointEnv(),
+  env: RuntimeProductEndpointEnv = {},
 ): RuntimeProductEndpointConfig {
   const aibuddyEnv = resolveRuntimeAIbuddyEnv(env);
   const aibuddyEndpointOrigin = resolveRuntimeAIbuddyEndpointOrigin(env);
@@ -257,12 +362,24 @@ export function resolveRuntimeProductEndpointConfig(
   };
 }
 
-export function buildAIbuddyEndpointUrls(origin: string): AIbuddyEndpointUrls {
+export function buildAIbuddyEndpointUrls(
+  origin: string,
+  options: BuildAIbuddyEndpointUrlsOptions = {},
+): AIbuddyEndpointUrls {
   const normalizedOrigin = normalizeAIbuddyEndpointOrigin(origin);
+  const parsed = new URL(normalizedOrigin);
+  const wsProtocol = parsed.protocol === "https:" ? "wss:" : "ws:";
+  const wsOrigin = `${wsProtocol}//${parsed.host}`;
+  // 无法解析或低于分界版本时保守使用 v3，避免开发版本和旧客户端进入未兼容的 v4 页面。
+  const remoteVersion = isWebRemoteControlV4AppVersion(options.appVersion) ? "v4" : "v3";
+
   return {
     origin: normalizedOrigin,
     apiBaseUrl: `${normalizedOrigin}/api/v1`,
+    remoteUrl: `${normalizedOrigin}/remote/${remoteVersion}`,
+    webRemoteCallbackUrl: `${normalizedOrigin}/remote/v4`,
     webShareCallbackUrl: `${normalizedOrigin}/cn/share/callback`,
+    relayWsUrl: `${wsOrigin}/api/v1/remote/ws2`,
     aibuddyPlanOpenAiBaseUrl: `${normalizedOrigin}/api/v1/zcode-plan`,
     aibuddyPlanAnthropicBaseUrl: `${normalizedOrigin}/api/v1/zcode-plan/anthropic`,
     aibuddyPlanBillingCurrentUrl: `${normalizedOrigin}/api/v1/zcode-plan/billing/current`,

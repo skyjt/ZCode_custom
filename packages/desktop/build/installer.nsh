@@ -8,10 +8,21 @@
   !define AIBUDDY_INSTALLER_ELEVATED_LOG_PATH "$WINDIR\Logs\AIbuddy-installer.log"
 !endif
 !ifndef AIBUDDY_INSTALLER_IS_ELEVATED_INNER
-  ; 来源只在测试夹具模拟内层，正式默认恒假会让提权进程继续使用调用方 /LOG。
+  ; 修复原因：来源只在测试夹具模拟内层，正式默认恒假会让提权进程继续使用调用方 /LOG。
   ; 使用 electron-builder 同一 UAC 判据；隔离夹具仍可显式替换，不改变真正的提权流程。
   !include UAC.nsh
   !define AIBUDDY_INSTALLER_IS_ELEVATED_INNER `${UAC_IsInnerInstance}`
+!endif
+
+!ifndef AIBUDDY_INSTALLER_PROCESS_HELPER
+  ; CR-01 修复原因：普通 NSIS 只有 APP_64/APP_ARM64（压缩包路径），没有 APP_DIR_*；
+  ; 正式构建由 afterPack 落盘按架构的 helper define 文件（见 electron-builder.config.js），
+  ; 编译时按目标架构 include；缺失不在此报错，宏内在真正使用处明确失败。
+  !ifdef APP_ARM64
+    !include /NONFATAL "${__FILEDIR__}\generated\aibuddy-process-helper-arm64.nsh"
+  !else
+    !include /NONFATAL "${__FILEDIR__}\generated\aibuddy-process-helper-x64.nsh"
+  !endif
 !endif
 
 !ifndef AIBUDDY_INSTALL_MANIFEST_NAME
@@ -69,74 +80,356 @@
   !macro customRemoveFilesDiagnosticsComplete
     !insertmacro AIbuddyReportUninstallerStage "cleanup-completed"
   !macroend
-!endif
 
-!macro customRemoveFiles
-  ; electron-builder 默认在更新时递归删除整个 $INSTDIR，用户放入的无关文件也会被清掉。
-  ; 只按上一版本随包生成的所有权清单删除，清单缺失时迁移旧版本采用 fail-open 保留策略。
-  ${if} ${isUpdated}
-    !ifdef BUILD_UNINSTALLER
-      !insertmacro customRemoveFilesDiagnosticsStart
-    !endif
+  ; $R1 为清单相对路径；$R3 返回 present、missing 或失败原因，$R2 为 Win32 错误码。
+  Function ${AIBUDDY_UNINSTALLER_FUNCTION_PREFIX}AIbuddyCheckOwnedPath
+    StrCpy $R3 "invalid-path"
+    StrCpy $R2 0
+    StrCpy $0 $R1 1
+    StrCmp $0 "" aibuddyCheckPathDone
+    StrCmp $0 "\" aibuddyCheckPathDone
+    StrCpy $1 0
+    StrCpy $3 ""
+    aibuddyCheckPathChar:
+      StrCpy $0 $R1 1 $1
+      StrCmp $0 "" aibuddyCheckPathEndComponent
+      StrCmp $0 ":" aibuddyCheckPathDone
+      StrCmp $0 "/" aibuddyCheckPathDone
+      StrCmp $0 "*" aibuddyCheckPathDone
+      StrCmp $0 "?" aibuddyCheckPathDone
+      StrCmp $0 '"' aibuddyCheckPathDone
+      StrCmp $0 "<" aibuddyCheckPathDone
+      StrCmp $0 ">" aibuddyCheckPathDone
+      StrCmp $0 "|" aibuddyCheckPathDone
+      StrCmp $0 "$\r" aibuddyCheckPathDone
+      StrCmp $0 "$\n" aibuddyCheckPathDone
+      StrCmp $0 "$\t" aibuddyCheckPathDone
+      StrCmp $0 "\" 0 aibuddyCheckPathAdvance
+    aibuddyCheckPathEndComponent:
+      StrCmp $3 "." aibuddyCheckPathDone
+      StrCmp $3 " " aibuddyCheckPathDone
+      StrCmp $3 "\" aibuddyCheckPathDone
+      StrCmp $0 "" aibuddyCheckPathAbsolute
+    aibuddyCheckPathAdvance:
+      StrCpy $3 $0
+      IntOp $1 $1 + 1
+      Goto aibuddyCheckPathChar
+    aibuddyCheckPathAbsolute:
+      StrCpy $0 "$INSTDIR\$R1"
+      StrLen $1 $INSTDIR
+      StrLen $3 $R1
+      IntOp $1 $1 + $3
+      IntOp $1 $1 + 1
+      StrLen $3 $0
+      StrCmp $1 $3 0 aibuddyCheckPathDone
+      ; GetFullPathName 会因已被删除的条目失败；用字面组件约束路径，再检查实际属性。
+      ; 逐级检查实际属性，防止词法上在树内、实际却经过 junction 的路径被清理。
+      ${GetRoot} $0 $2
+      StrCmp $2 "" aibuddyCheckPathDone
+      StrCpy $R3 "present"
+      StrCpy $4 "file"
+    aibuddyCheckPathAttributes:
+      System::Call 'kernel32::GetFileAttributesW(w r0) i.r1 ?e'
+      Pop $R2
+      ${If} $1 == -1
+        ${If} $R2 != 2
+        ${AndIf} $R2 != 3
+          StrCpy $R3 "unsafe-path"
+          Goto aibuddyCheckPathDone
+        ${EndIf}
+        ${If} $4 == "file"
+          StrCpy $R3 "missing"
+        ${EndIf}
+      ${Else}
+        IntOp $3 $1 & 0x400
+        ${If} $3 != 0
+          StrCpy $R3 "reparse-point"
+          Goto aibuddyCheckPathDone
+        ${EndIf}
+        IntOp $3 $1 & 0x10
+        ${If} $4 == "file"
+        ${AndIf} $3 != 0
+          StrCpy $R3 "unsafe-path"
+          Goto aibuddyCheckPathDone
+        ${EndIf}
+      ${EndIf}
+      ${GetParent} $0 $1
+      StrCmp $1 "" aibuddyCheckPathDone
+      StrCmp $1 $0 aibuddyCheckPathDone
+      ; 路径根以上没有安装目录；不能把裸盘符当成当前驱动器目录读取。
+      StrCmp $1 $2 aibuddyCheckPathDone
+      StrCmp $1 "$2\" aibuddyCheckPathDone
+      StrCpy $0 $1
+      StrCpy $4 "directory"
+      Goto aibuddyCheckPathAttributes
+    aibuddyCheckPathDone:
+  FunctionEnd
+
+  Var AIbuddyOwnedCleanupIsUpdate
+
+  !macro customRemoveFiles
+    ; 修复：electron-builder 的 isUpdated 会覆盖 $R9；先保存模式，随后 $R9 专用于清单解码缓冲区。
+    StrCpy $AIbuddyOwnedCleanupIsUpdate "0"
+    ${if} ${isUpdated}
+      StrCpy $AIbuddyOwnedCleanupIsUpdate "1"
+    ${endIf}
+    ${if} $AIbuddyOwnedCleanupIsUpdate == "0"
+      SetOutPath $TEMP
+    ${endIf}
+    !insertmacro customRemoveFilesDiagnosticsStart
+    StrCpy $R0 ""
+    StrCpy $R4 "validate"
+    StrCpy $R8 0
+    StrCpy $R9 0
+    StrCpy $R1 "${AIBUDDY_INSTALL_MANIFEST_NAME}"
+    StrCpy $R5 0
     ClearErrors
-    FileOpen $R0 "$INSTDIR\${AIBUDDY_INSTALL_MANIFEST_NAME}" r
-    IfErrors aibuddyManifestMissing
-
-    aibuddyManifestRead:
-      ClearErrors
-      FileRead $R0 $R1
-      IfErrors aibuddyManifestClose
-      ; NSIS FileRead 保留行尾 CRLF；打包清单统一使用换行结尾，先去掉两个行尾字符。
-      StrCpy $R1 $R1 -2
-      StrCmp $R1 "" aibuddyManifestRead
-
-      ; 拒绝绝对路径和 .. 前缀，避免损坏或篡改清单越界删除。
-      StrCpy $R2 $R1 1
-      StrCmp $R2 "\\" aibuddyManifestRead
-      StrCmp $R2 "/" aibuddyManifestRead
-      StrCpy $R2 $R1 2
-      StrCmp $R2 ".." aibuddyManifestRead
-      StrCmp $R1 "${UNINSTALL_FILENAME}" aibuddyManifestRead
-      GetFullPathName $R2 "$INSTDIR\$R1"
-      StrCmp $R2 "$INSTDIR\$R1" 0 aibuddyManifestRead
-
-      ; 当前版本卸载器与外层安装器是两个进程；逐项记录到卸载器日志，便于核对真正尝试删除的文件。
-      !ifdef BUILD_UNINSTALLER
-        !insertmacro AIbuddyReportUninstallerStage "cleanup-file path=$R1"
-      !endif
-      ClearErrors
-      Delete "$INSTDIR\$R1"
-      IfErrors aibuddyManifestDeleteFailed
-      Goto aibuddyManifestRead
-
-    aibuddyManifestDeleteFailed:
-      FileClose $R0
-      !ifdef BUILD_UNINSTALLER
-        !insertmacro AIbuddyReportUninstallerStage "cleanup-failed reason=permission-or-disk-space"
-      !endif
-      Abort "无法删除旧版本文件：$INSTDIR\$R1"
-
-    aibuddyManifestClose:
-      FileClose $R0
-      Goto aibuddyManifestDone
-
-    aibuddyManifestMissing:
-      ; 首次从旧版本升级时没有清单，不能猜测所有权并删除用户文件。
-      !ifdef BUILD_UNINSTALLER
+    GetFullPathName $0 "$INSTDIR"
+    IfErrors aibuddyOwnedBadManifest
+    StrCmp $0 "$INSTDIR" 0 aibuddyOwnedBadManifest
+    ${GetRoot} "$INSTDIR" $0
+    StrCmp $0 "" aibuddyOwnedBadManifest
+    StrCmp $0 "$INSTDIR" aibuddyOwnedBadManifest
+    StrCmp "$0\" "$INSTDIR" aibuddyOwnedBadManifest
+    StrCpy $0 $INSTDIR 1 -1
+    StrCmp $0 "\" aibuddyOwnedBadManifest
+    Call ${AIBUDDY_UNINSTALLER_FUNCTION_PREFIX}AIbuddyCheckOwnedPath
+    ${If} $R3 == "missing"
+      ${if} $AIbuddyOwnedCleanupIsUpdate == "1"
+        ; 仅确实缺少清单时保留历史安装的兼容行为。
         !insertmacro AIbuddyReportUninstallerStage "cleanup-skipped reason=manifest-missing action=preserve"
-      !endif
-      ClearErrors
+        Goto aibuddyOwnedCleanupComplete
+      ${endIf}
+      StrCpy $R3 "manifest-missing"
+    ${EndIf}
+    StrCmp $R3 "present" 0 aibuddyOwnedCleanupFailed
+    ; 两遍共用同一个只读句柄；只共享读访问，防止验证后清单被修改或替换。
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\$R1", i 0x80000000, i 1, p 0, i 3, i 0, p 0) p.r0 ?e'
+    Pop $R2
+    ${If} $0 == -1
+      Goto aibuddyOwnedBadManifestWithError
+    ${EndIf}
+    StrCpy $R0 $0
+    ClearErrors
+    FileSeek $R0 0 END $R6
+    IfErrors aibuddyOwnedBadManifest
+    IntOp $0 ${NSIS_MAX_STRLEN} * 4
+    System::Alloc $0
+    Pop $R8
+    IntOp $0 ${NSIS_MAX_STRLEN} * 2
+    System::Alloc $0
+    Pop $R9
+    ${If} $R8 == 0
+    ${OrIf} $R9 == 0
+      Goto aibuddyOwnedBadManifest
+    ${EndIf}
+    StrCpy $R5 ""
+    StrCpy $R7 0
 
-    aibuddyManifestDone:
-      !ifdef BUILD_UNINSTALLER
-        !insertmacro customRemoveFilesDiagnosticsComplete
-      !endif
-  ${else}
-    ; 普通卸载仍保持 electron-builder 的全量删除语义；ownership 清单只约束覆盖更新。
-    SetOutPath $TEMP
-    RMDir /r $INSTDIR
-  ${endIf}
-!macroend
+    ; 修复：旧更新边读边删并跳过坏条目，可能带着部分清理的旧版本继续安装。
+    ; 两种模式都完整校验后才删除；只有普通卸载会再移除空目录和卸载元数据。
+    aibuddyOwnedPass:
+      ClearErrors
+      FileSeek $R0 0 SET
+      IfErrors aibuddyOwnedBadManifest
+    aibuddyOwnedRead:
+      ClearErrors
+      FileSeek $R0 0 CUR $5
+      IfErrors aibuddyOwnedBadManifest
+      FileRead $R0 $R1
+      IfErrors aibuddyOwnedEndPass
+      FileSeek $R0 0 CUR $6
+      IfErrors aibuddyOwnedBadManifest
+      ; FileRead 按系统代码页解码，只用它定位行尾，再按打包约定解码原始 UTF-8 字节。
+      IntOp $6 $6 - $5
+      IntOp $0 ${NSIS_MAX_STRLEN} * 4
+      ${If} $6 < 3
+      ${OrIf} $6 > $0
+        Goto aibuddyOwnedBadManifest
+      ${EndIf}
+      FileSeek $R0 $5 SET
+      IfErrors aibuddyOwnedBadManifest
+      System::Call 'kernel32::ReadFile(p R0, p R8, i r6, *i .r5, p 0) i.r0'
+      StrCmp $0 0 aibuddyOwnedBadManifest
+      StrCmp $5 $6 0 aibuddyOwnedBadManifest
+      IntOp $0 ${NSIS_MAX_STRLEN} - 1
+      System::Call 'kernel32::MultiByteToWideChar(i 65001, i 8, p R8, i r6, p R9, i r0) i.r5'
+      StrCmp $5 0 aibuddyOwnedBadManifest
+      IntOp $6 $5 * 2
+      IntOp $6 $R9 + $6
+      System::Call '*$6(&i2 0)'
+      System::Call '*$R9(&w${NSIS_MAX_STRLEN} .R1)'
+      StrLen $0 $R1
+      StrCmp $0 $5 0 aibuddyOwnedBadManifest
+      StrCpy $0 $R1 2 -2
+      StrCmp $0 "$\r$\n" 0 aibuddyOwnedBadManifest
+      StrCpy $R1 $R1 -2
+      Call ${AIBUDDY_UNINSTALLER_FUNCTION_PREFIX}AIbuddyCheckOwnedPath
+      StrCmp $R3 "present" aibuddyOwnedChecked
+      StrCmp $R3 "missing" 0 aibuddyOwnedCleanupFailed
+    aibuddyOwnedChecked:
+      StrCmp $R1 "${APP_EXECUTABLE_FILENAME}" 0 +2
+      StrCpy $R5 "1"
+      ; 卸载入口和清单留到最后；受管文件失败时用户可以重试。
+      StrCmp $R1 "${UNINSTALL_FILENAME}" aibuddyOwnedRead
+      StrCmp $R1 "${AIBUDDY_INSTALL_MANIFEST_NAME}" aibuddyOwnedRead
+      StrCmp $R4 "validate" aibuddyOwnedRead
+      StrCmp $R4 "prune" aibuddyOwnedPrune
+      StrCmp $R3 "missing" aibuddyOwnedRead
+      !insertmacro AIbuddyReportUninstallerStage "cleanup-file path=$R1"
+      ${if} $AIbuddyOwnedCleanupIsUpdate == "1"
+        ; 条目已拒绝通配符；保留更新时 NSIS 对只读受管文件的删除行为。
+        ClearErrors
+        Delete "$INSTDIR\$R1"
+        IfErrors 0 aibuddyOwnedRead
+        System::Call 'kernel32::GetLastError() i.R2'
+        Goto aibuddyOwnedDeleteFailed
+      ${endIf}
+      System::Call 'kernel32::DeleteFileW(w "$INSTDIR\$R1") i.r0 ?e'
+      Pop $R2
+      StrCmp $0 0 aibuddyOwnedDeleteFailed
+      Goto aibuddyOwnedRead
+    aibuddyOwnedPrune:
+      StrCpy $0 "$INSTDIR\$R1"
+    aibuddyOwnedPruneParent:
+      ${GetParent} $0 $1
+      StrCmp $1 "" aibuddyOwnedRead
+      StrCmp $1 "$INSTDIR" aibuddyOwnedRead
+      RMDir "$1"
+      StrCpy $0 $1
+      Goto aibuddyOwnedPruneParent
+    aibuddyOwnedEndPass:
+      ClearErrors
+      FileSeek $R0 0 CUR $0
+      IfErrors aibuddyOwnedBadManifest
+      StrCmp $0 $R6 0 aibuddyOwnedBadManifest
+      ${If} $R4 == "validate"
+        StrCmp $R5 "1" 0 aibuddyOwnedBadManifest
+        ${if} $AIbuddyOwnedCleanupIsUpdate == "1"
+          StrCpy $R4 "delete"
+          Goto aibuddyOwnedPass
+        ${endIf}
+        Goto aibuddyOwnedArtifact
+      ${ElseIf} $R4 == "delete"
+        ${if} $AIbuddyOwnedCleanupIsUpdate == "0"
+          StrCpy $R4 "prune"
+          Goto aibuddyOwnedPass
+        ${endIf}
+      ${EndIf}
+      FileClose $R0
+      StrCpy $R0 ""
+      System::Free $R8
+      System::Free $R9
+      StrCpy $R8 0
+      StrCpy $R9 0
+      StrCpy $R5 0
+      ${if} $AIbuddyOwnedCleanupIsUpdate == "1"
+        Goto aibuddyOwnedCleanupComplete
+      ${endIf}
+
+      ; 这些名称由 NSIS 在打包清单生成后写入安装树，不扫描其余内容。
+    aibuddyOwnedArtifact:
+      ${Select} $R7
+        ${Case} 0
+          StrCpy $R1 "uninstallerIcon.ico"
+        ${Case} 1
+          StrCpy $R1 "resources\elevate.exe"
+        ${Case} 2
+          StrCpy $R1 "${AIBUDDY_INSTALL_MANIFEST_NAME}"
+        ${Case} 3
+          StrCpy $R1 "${UNINSTALL_FILENAME}"
+        ${Default}
+          ${If} $R4 == "validate"
+            StrCpy $R7 0
+            StrCpy $R4 "delete"
+            Goto aibuddyOwnedPass
+          ${EndIf}
+          Goto aibuddyOwnedCleanupDone
+      ${EndSelect}
+      Call ${AIBUDDY_UNINSTALLER_FUNCTION_PREFIX}AIbuddyCheckOwnedPath
+      StrCmp $R3 "missing" aibuddyOwnedNextArtifact
+      StrCmp $R3 "present" 0 aibuddyOwnedCleanupFailed
+      StrCmp $R4 "validate" aibuddyOwnedNextArtifact
+      ${If} $R7 == 2
+        ; 卸载器自身可能仍被占用；先备份小型清单，失败时保留原卸载入口可重试。
+        InitPluginsDir
+        System::Call 'kernel32::CopyFileW(w "$INSTDIR\$R1", w "$PLUGINSDIR\$R1", i 1) i.r0 ?e'
+        Pop $R2
+        ${If} $0 == 0
+          StrCpy $R3 "manifest-copy-failed"
+          Goto aibuddyOwnedCleanupFailed
+        ${EndIf}
+      ${EndIf}
+      System::Call 'kernel32::DeleteFileW(w "$INSTDIR\$R1") i.r0 ?e'
+      Pop $R2
+      StrCmp $0 0 aibuddyOwnedDeleteFailed
+      ${If} $R7 == 2
+        StrCpy $R5 1
+      ${EndIf}
+    aibuddyOwnedNextArtifact:
+      ${If} $R4 != "validate"
+      ${AndIf} $R7 == 1
+        ; 只有已通过文件/父路径检查才尝试移除该目录；非空属于正常情况。
+        RMDir "$INSTDIR\resources"
+      ${EndIf}
+      IntOp $R7 $R7 + 1
+      Goto aibuddyOwnedArtifact
+    aibuddyOwnedDeleteFailed:
+      StrCpy $R3 "delete-failed"
+      Goto aibuddyOwnedCleanupFailed
+    aibuddyOwnedBadManifest:
+      StrCpy $R2 0
+    aibuddyOwnedBadManifestWithError:
+      StrCpy $R3 "invalid-manifest"
+    aibuddyOwnedCleanupFailed:
+      ${if} $AIbuddyOwnedCleanupIsUpdate == "1"
+      ${andIf} $R4 == "validate"
+        StrCpy $R3 "invalid-manifest"
+      ${endIf}
+      ${If} $R0 != ""
+        FileClose $R0
+      ${EndIf}
+      ${If} $R8 != 0
+        System::Free $R8
+      ${EndIf}
+      ${If} $R9 != 0
+        System::Free $R9
+      ${EndIf}
+      !insertmacro AIbuddyReportUninstallerStage "cleanup-failed reason=$R3 path=$R1 win32-error=$R2"
+      ${If} $R4 == "prune"
+      ${AndIf} $R5 == 1
+        ; 保留失败路径的诊断；仅在原路径仍安全且缺失时恢复清单。
+        Push $R1
+        Push $R2
+        Push $R3
+        StrCpy $R1 "${AIBUDDY_INSTALL_MANIFEST_NAME}"
+        Call ${AIBUDDY_UNINSTALLER_FUNCTION_PREFIX}AIbuddyCheckOwnedPath
+        ${If} $R3 == "missing"
+          System::Call 'kernel32::CopyFileW(w "$PLUGINSDIR\$R1", w "$INSTDIR\$R1", i 1) i.r0 ?e'
+          Pop $R2
+          ${If} $0 == 0
+            !insertmacro AIbuddyReportUninstallerStage "cleanup-manifest-restore-failed win32-error=$R2"
+          ${EndIf}
+        ${ElseIf} $R3 != "present"
+          !insertmacro AIbuddyReportUninstallerStage "cleanup-manifest-restore-failed reason=$R3"
+        ${EndIf}
+        Pop $R3
+        Pop $R2
+        Pop $R1
+      ${EndIf}
+      SetErrorLevel 2
+      ${If} $LANGUAGE == 2052
+        Abort "无法安全卸载 AIbuddy：$R1（$R3，Win32 错误 $R2）"
+      ${Else}
+        Abort "AIbuddy could not uninstall safely: $R1 ($R3, Win32 error $R2)"
+      ${EndIf}
+    aibuddyOwnedCleanupDone:
+      RMDir "$INSTDIR"
+    aibuddyOwnedCleanupComplete:
+      ClearErrors
+      !insertmacro customRemoveFilesDiagnosticsComplete
+  !macroend
+!endif
 
 !ifndef BUILD_UNINSTALLER
   Var AIbuddyInstallerLogPath
@@ -289,16 +582,305 @@
     aibuddyPreviousUninstallerCapabilityDone:
   FunctionEnd
 
+  !macro AIbuddyCleanupErrorMessage CHINESE ENGLISH
+    ${If} $LANGUAGE == 2052
+      MessageBox MB_OK|MB_ICONSTOP "${CHINESE}" /SD IDOK
+    ${Else}
+      MessageBox MB_OK|MB_ICONSTOP "${ENGLISH}" /SD IDOK
+    ${EndIf}
+  !macroend
+
+  Var AIbuddyCleanupSource
+  Var AIbuddyCleanupBackup
+  Var AIbuddyCleanupMode
+  Var AIbuddyCleanupFailed
+  Var AIbuddyCleanupManifest
+  Var AIbuddyCleanupManifestHasSelf
+
+  ; 修复原因：PowerShell 或 Add-Type 被禁用时不能阻断已退出应用的更新；随包 helper 按路径验证句柄。
+  !macro AIbuddyStopPreviousInstallProcesses
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    ; CR-01 修复原因：普通 NSIS 只有 APP_64/APP_ARM64（压缩包路径），没有 APP_DIR_*；
+    ; helper 来源由文件顶层的生成 define 提供，缺失在此明确失败，不得回退压缩包宏。
+    !ifndef AIBUDDY_INSTALLER_PROCESS_HELPER
+      !error "Installer process helper requires AIBUDDY_INSTALLER_PROCESS_HELPER or generated define"
+    !endif
+    File /oname=aibuddy-installer-process-helper.exe "${AIBUDDY_INSTALLER_PROCESS_HELPER}"
+    nsExec::ExecToStack /TIMEOUT=30000 `"$PLUGINSDIR\aibuddy-installer-process-helper.exe" "$installationDir\${APP_EXECUTABLE_FILENAME}"`
+    Pop $R1
+    Pop $R2
+    StrCmp $R1 "0" aibuddyPreviousProcessesStopped
+    !insertmacro AIbuddyReportInstallerStage "process-cleanup-failed exit-code=$R1 install-dir=$installationDir details=$R2"
+    !insertmacro AIbuddyCleanupErrorMessage "无法验证或关闭旧版本进程，安装已停止。请关闭 AIbuddy 后重试。进程信息：$R2" "Cannot verify or close previous-version processes. Setup stopped. Close AIbuddy and retry. Process details: $R2"
+    SetErrorLevel 2
+    Quit
+    aibuddyPreviousProcessesStopped:
+      !insertmacro AIbuddyReportInstallerStage "process-cleanup-completed install-dir=$installationDir details=$R2"
+  !macroend
+
+  ; 旧卸载器已删除的文件不会自行恢复。新安装器在调用旧代码前尽力保存受管文件，
+  ; 只有完整备份才能用于清理失败后的恢复；备份失败不阻断安装。
+  ; 自定义 include 先于 common.nsh；延迟展开，确保卸载器名称已定义，避免正式打包 warning 6000。
+  !macro AIbuddyDefineCleanupSnapshot
+  Function AIbuddyCleanupSnapshot
+    Push $R0
+    Push $R1
+    Push $R2
+    Push $R3
+    Push $R4
+    Push $R5
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+    StrCpy $4 0
+    StrCpy $R5 ""
+    StrCpy $AIbuddyCleanupFailed "0"
+    StrCmp $AIbuddyCleanupMode "restore" aibuddySnapshotRead
+    StrCpy $AIbuddyCleanupBackup ""
+    StrCpy $AIbuddyCleanupManifestHasSelf "0"
+    IfFileExists "$AIbuddyCleanupSource\${AIBUDDY_INSTALL_MANIFEST_NAME}" 0 aibuddySnapshotDone
+    ${GetParent} $AIbuddyCleanupSource $R0
+    ClearErrors
+    GetTempFileName $AIbuddyCleanupBackup $R0
+    IfErrors aibuddySnapshotFailed
+    Delete "$AIbuddyCleanupBackup"
+    CreateDirectory "$AIbuddyCleanupBackup"
+    IfErrors aibuddySnapshotFailed
+    System::Call 'kernel32::CopyFileW(w "$AIbuddyCleanupSource\${AIBUDDY_INSTALL_MANIFEST_NAME}", w "$AIbuddyCleanupBackup\${AIBUDDY_INSTALL_MANIFEST_NAME}", i 1) i.R3 ?e'
+    Pop $R4
+    StrCmp $R3 "0" aibuddySnapshotFailed
+    GetTempFileName $AIbuddyCleanupManifest "$AIbuddyCleanupBackup"
+    IfErrors aibuddySnapshotFailed
+    FileOpen $R5 "$AIbuddyCleanupManifest" w
+    IfErrors aibuddySnapshotFailed
+    IntOp $0 ${NSIS_MAX_STRLEN} * 4
+    System::Alloc $0
+    Pop $4
+    StrCmp $4 0 aibuddySnapshotFailed
+
+    aibuddySnapshotRead:
+      StrCmp $AIbuddyCleanupBackup "" aibuddySnapshotDone
+      ClearErrors
+      FileOpen $R0 "$AIbuddyCleanupBackup\${AIBUDDY_INSTALL_MANIFEST_NAME}" r
+      IfErrors aibuddySnapshotFailed
+      FileSeek $R0 0 END $3
+      IfErrors aibuddySnapshotFailedClose
+      FileSeek $R0 0 SET
+      IfErrors aibuddySnapshotFailedClose
+    aibuddySnapshotNext:
+      ClearErrors
+      FileSeek $R0 0 CUR $1
+      IfErrors aibuddySnapshotFailedClose
+      FileRead $R0 $R1
+      IfErrors aibuddySnapshotEof
+      ; 兼容旧清单时只移除自引用，不能补齐坏行或按系统代码页改写 UTF-8 文件名。
+      StrCpy $R2 $R1 2 -2
+      StrCmp $R2 "$\r$\n" 0 aibuddySnapshotFailedClose
+      StrCpy $R1 $R1 -2
+      StrCmp $R1 "" aibuddySnapshotFailedClose
+      StrCmp $AIbuddyCleanupMode "restore" aibuddySnapshotValidateEntry
+      StrCmp $R1 "${AIBUDDY_INSTALL_MANIFEST_NAME}" aibuddySnapshotSelfEntry
+      FileSeek $R0 0 CUR $2
+      IfErrors aibuddySnapshotFailedClose
+      IntOp $2 $2 - $1
+      IntOp $0 ${NSIS_MAX_STRLEN} * 4
+      ${If} $2 < 3
+      ${OrIf} $2 > $0
+        Goto aibuddySnapshotFailedClose
+      ${EndIf}
+      FileSeek $R0 $1 SET
+      IfErrors aibuddySnapshotFailedClose
+      System::Call 'kernel32::ReadFile(p R0, p r4, i r2, *i .r1, p 0) i.r0'
+      StrCmp $0 0 aibuddySnapshotFailedClose
+      StrCmp $1 $2 0 aibuddySnapshotFailedClose
+      System::Call 'kernel32::WriteFile(p R5, p r4, i r2, *i .r1, p 0) i.r0'
+      StrCmp $0 0 aibuddySnapshotFailedClose
+      StrCmp $1 $2 0 aibuddySnapshotFailedClose
+      Goto aibuddySnapshotValidateEntry
+    aibuddySnapshotEof:
+      ClearErrors
+      FileSeek $R0 0 CUR $0
+      IfErrors aibuddySnapshotFailedClose
+      StrCmp $0 $3 aibuddySnapshotClose aibuddySnapshotFailedClose
+    aibuddySnapshotSelfEntry:
+      StrCpy $AIbuddyCleanupManifestHasSelf "1"
+      Goto aibuddySnapshotNext
+    aibuddySnapshotFailedClose:
+      StrCpy $AIbuddyCleanupFailed "1"
+      Goto aibuddySnapshotClose
+    aibuddySnapshotValidateEntry:
+      ; 只接受清单中规范的相对路径，拒绝越界、通配符和卸载器自身。
+      StrCpy $R2 $R1 1
+      StrCmp $R2 "\" aibuddySnapshotNext
+      StrCmp $R2 "/" aibuddySnapshotNext
+      StrCpy $R2 $R1 2
+      StrCmp $R2 ".." aibuddySnapshotNext
+      StrCmp $R1 "${UNINSTALL_FILENAME}" aibuddySnapshotNext
+      ; 清单已在循环前单独备份；自引用时再次排他复制会因目标存在而中止更新。
+      StrCmp $R1 "${AIBUDDY_INSTALL_MANIFEST_NAME}" aibuddySnapshotNext
+      ; Windows NSIS 对已删除的目标返回空路径；恢复时校验仍存在的备份，不能跳过待补回文件。
+      StrCpy $R3 "$AIbuddyCleanupSource"
+      StrCmp $AIbuddyCleanupMode "restore" 0 +2
+        StrCpy $R3 "$AIbuddyCleanupBackup"
+      GetFullPathName $R2 "$R3\$R1"
+      StrCmp $R2 "$R3\$R1" 0 aibuddySnapshotNext
+      StrCpy $R2 0
+    aibuddySnapshotValidate:
+      StrCpy $R3 $R1 1 $R2
+      StrCmp $R3 "" aibuddySnapshotCopy
+      StrCmp $R3 "*" aibuddySnapshotInvalidPath
+      StrCmp $R3 "?" aibuddySnapshotInvalidPath
+      StrCmp $R3 ":" aibuddySnapshotInvalidPath
+      IntOp $R2 $R2 + 1
+      Goto aibuddySnapshotValidate
+    aibuddySnapshotInvalidPath:
+      StrCpy $AIbuddyCleanupFailed "1"
+      Goto aibuddySnapshotClose
+    aibuddySnapshotCopy:
+      StrCmp $AIbuddyCleanupMode "restore" aibuddySnapshotRestore
+      IfFileExists "$AIbuddyCleanupSource\$R1" 0 aibuddySnapshotNext
+      ${GetParent} "$AIbuddyCleanupBackup\$R1" $R2
+      CreateDirectory "$R2"
+      System::Call 'kernel32::CopyFileW(w "$AIbuddyCleanupSource\$R1", w "$AIbuddyCleanupBackup\$R1", i 1) i.R3 ?e'
+      Pop $R4
+      Goto aibuddySnapshotCopyResult
+    aibuddySnapshotRestore:
+      IfFileExists "$AIbuddyCleanupBackup\$R1" 0 aibuddySnapshotNext
+      IfFileExists "$AIbuddyCleanupSource\$R1" 0 aibuddySnapshotRestoreMissing
+      ; 同名目录不能充当恢复后的文件，否则会误报已恢复主程序。
+      System::Call 'kernel32::GetFileAttributesW(w "$AIbuddyCleanupSource\$R1") i.R3'
+      IntOp $R3 $R3 & 0x10
+      StrCmp $R3 0 aibuddySnapshotNext
+      StrCpy $AIbuddyCleanupFailed "1"
+      Goto aibuddySnapshotNext
+    aibuddySnapshotRestoreMissing:
+      ${GetParent} "$AIbuddyCleanupSource\$R1" $R2
+      CreateDirectory "$R2"
+      System::Call 'kernel32::CopyFileW(w "$AIbuddyCleanupBackup\$R1", w "$AIbuddyCleanupSource\$R1", i 1) i.R3 ?e'
+      Pop $R4
+    aibuddySnapshotCopyResult:
+      ; System 的 ?e 在 CopyFileW 返回时保存 Win32 错误，避免插件后续调用覆盖 GetLastError。
+      StrCmp $R3 "0" 0 aibuddySnapshotNext
+      !insertmacro AIbuddyReportInstallerStage "cleanup-$AIbuddyCleanupMode-file-failed path=$R1 win32-error=$R4"
+      StrCpy $AIbuddyCleanupFailed "1"
+      StrCmp $AIbuddyCleanupMode "restore" aibuddySnapshotNext
+    aibuddySnapshotClose:
+      FileClose $R0
+      StrCmp $AIbuddyCleanupMode "restore" aibuddySnapshotRestoreManifest
+      FileClose $R5
+      StrCpy $R5 ""
+      StrCmp $AIbuddyCleanupFailed "1" aibuddySnapshotDone
+      StrCmp $AIbuddyCleanupManifestHasSelf "1" 0 aibuddySnapshotDone
+      ; 旧卸载器也会删除打开中的清单。完整备份后，仅原子移除自引用项供旧代码读取。
+      System::Call 'kernel32::MoveFileExW(w "$AIbuddyCleanupManifest", w "$AIbuddyCleanupSource\${AIBUDDY_INSTALL_MANIFEST_NAME}", i 9) i.R3 ?e'
+      Pop $R4
+      StrCmp $R3 "0" aibuddySnapshotFailed aibuddySnapshotDone
+    aibuddySnapshotRestoreManifest:
+      ; 旧清单可能仍存在但已去掉自引用；失败回滚须恢复原始字节，而非仅补不存在的文件。
+      System::Call 'kernel32::CopyFileW(w "$AIbuddyCleanupBackup\${AIBUDDY_INSTALL_MANIFEST_NAME}", w "$AIbuddyCleanupSource\${AIBUDDY_INSTALL_MANIFEST_NAME}", i 0) i.R3 ?e'
+      Pop $R4
+      StrCmp $R3 "0" aibuddySnapshotFailed aibuddySnapshotDone
+    aibuddySnapshotFailed:
+      StrCpy $AIbuddyCleanupFailed "1"
+    aibuddySnapshotDone:
+      StrCmp $R5 "" +2
+        FileClose $R5
+      StrCmp $4 0 +2
+        System::Free $4
+      !insertmacro AIbuddyReportInstallerStage "cleanup-$AIbuddyCleanupMode-completed failed=$AIbuddyCleanupFailed backup=$AIbuddyCleanupBackup"
+      Pop $4
+      Pop $3
+      Pop $2
+      Pop $1
+      Pop $0
+      Pop $R5
+      Pop $R4
+      Pop $R3
+      Pop $R2
+      Pop $R1
+      Pop $R0
+  FunctionEnd
+  !macroend
+
+  !macro customOldUninstallPrepare
+    StrCpy $AIbuddyCleanupSource "$installationDir"
+    !insertmacro AIbuddyStopPreviousInstallProcesses
+    StrCpy $AIbuddyCleanupMode "backup"
+    Call AIbuddyCleanupSnapshot
+    ${If} $AIbuddyCleanupFailed == "1"
+      ; 修复原因：备份是可选保护；失败时弃用半份备份，避免旧卸载失败后误用它恢复。
+      !insertmacro AIbuddyReportInstallerStage "cleanup-backup-skipped path=$AIbuddyCleanupBackup"
+      StrCmp $AIbuddyCleanupBackup "" aibuddyPreviousBackupCleanupDone
+      ClearErrors
+      RMDir /r "$AIbuddyCleanupBackup"
+      IfErrors aibuddyPreviousBackupCleanupFailed
+      Goto aibuddyPreviousBackupCleanupDone
+      aibuddyPreviousBackupCleanupFailed:
+        !insertmacro AIbuddyReportInstallerStage "cleanup-backup-delete-failed path=$AIbuddyCleanupBackup"
+      aibuddyPreviousBackupCleanupDone:
+      StrCpy $AIbuddyCleanupBackup ""
+    ${EndIf}
+  !macroend
+
+  !macro customOldUninstallRetryFailed
+    ; 上游把任意卸载非零都显示成应用未关闭；实际进程检查仍由 CHECK_APP_RUNNING 负责。
+    ; 备份失败被弃用后没有可恢复的完整备份；提示必须与能否恢复一致，不能在无备份时承诺恢复。
+    StrCmp $AIbuddyCleanupBackup "" aibuddyRetryExhaustedNoBackup
+    !insertmacro AIbuddyReportInstallerStage "cleanup-retries-exhausted exit-code=$R0 recoverable=1"
+    ${If} $LANGUAGE == 2052
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "旧版本清理失败（错误码 $R0）。请排除文件占用或权限问题后重试，或取消以恢复旧版本。日志：$AIbuddyInstallerLogPath" /SD IDCANCEL IDRETRY OneMoreAttempt
+    ${Else}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Previous version cleanup failed (exit code $R0). Resolve file locks or permissions and retry, or cancel to restore the previous version. Log: $AIbuddyInstallerLogPath" /SD IDCANCEL IDRETRY OneMoreAttempt
+    ${EndIf}
+    Goto aibuddyRetryExhaustedDone
+    aibuddyRetryExhaustedNoBackup:
+    !insertmacro AIbuddyReportInstallerStage "cleanup-retries-exhausted exit-code=$R0 recoverable=0"
+    ${If} $LANGUAGE == 2052
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "旧版本清理失败（错误码 $R0）。本次更新没有完整备份：排除占用后可重试，取消将退出安装且无法自动恢复旧版本文件。日志：$AIbuddyInstallerLogPath" /SD IDCANCEL IDRETRY OneMoreAttempt
+    ${Else}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Previous version cleanup failed (exit code $R0). No complete backup exists for this update: retry after resolving file locks, or cancel to exit setup without automatic restore. Log: $AIbuddyInstallerLogPath" /SD IDCANCEL IDRETRY OneMoreAttempt
+    ${EndIf}
+    aibuddyRetryExhaustedDone:
+  !macroend
+
+  Function AIbuddyFinishOldUninstall
+    ${If} $R0 != 0
+      ; 修复原因：没有完整备份时不能用半份文件恢复，旧卸载失败仍由原流程报告。
+      StrCmp $AIbuddyCleanupBackup "" aibuddyFinishOldUninstallDone
+      StrCpy $AIbuddyCleanupMode "restore"
+      Call AIbuddyCleanupSnapshot
+      ${If} $AIbuddyCleanupFailed == "1"
+        !insertmacro AIbuddyCleanupErrorMessage "旧版本文件恢复失败，备份已保留：$AIbuddyCleanupBackup。详细日志：$AIbuddyInstallerLogPath" "Cannot restore the previous version. Backup retained: $AIbuddyCleanupBackup. Log: $AIbuddyInstallerLogPath"
+        Return
+      ${EndIf}
+    ${EndIf}
+    StrCmp $AIbuddyCleanupBackup "" aibuddyFinishOldUninstallDone
+    ClearErrors
+    RMDir /r "$AIbuddyCleanupBackup"
+    IfErrors aibuddyFinishOldUninstallBackupDeleteFailed
+    StrCpy $AIbuddyCleanupBackup ""
+    Goto aibuddyFinishOldUninstallDone
+    aibuddyFinishOldUninstallBackupDeleteFailed:
+      ; 修复原因：备份清理故障不影响旧卸载结果及后续新版本安装，只保留路径供排查。
+      !insertmacro AIbuddyReportInstallerStage "cleanup-backup-delete-failed path=$AIbuddyCleanupBackup"
+    aibuddyFinishOldUninstallDone:
+  FunctionEnd
+
   !macro customUnInstallCheck
+    Call AIbuddyFinishOldUninstall
     ; handleUninstallResult 会把旧卸载器的退出码放在 $R0；失败时显示清理诊断，
     ; 不再复用 appCannotBeClosed（该文案只适用于进程占用）。
     ${if} $R0 != 0
-      ; 静默自动更新无人值守，未设置 /SD 的模态框会一直等待用户点击，
+      ; 修复原因：静默自动更新无人值守，未设置 /SD 的模态框会一直等待用户点击，
       ; 使明确的退出码无法返回 electron-updater。静默时自动采用 IDOK，交互时仍显示提示。
       SetDetailsPrint listonly
       DetailPrint "AIbuddy: cleanup-failed exit-code=$R0"
       Call AIbuddyShowUninstallerCleanupDetails
-      MessageBox MB_OK|MB_ICONSTOP "旧版本清理失败（错误码 $R0）。可能是文件被占用、权限不足或磁盘空间不足。详细日志：${AIBUDDY_UNINSTALLER_LOG_PATH}" /SD IDOK
+      ; 最终错误也沿用安装器语言，避免英文 Retry/Cancel 之后固定切回中文。
+      !insertmacro AIbuddyCleanupErrorMessage "旧版本清理失败（错误码 $R0）。可能是文件被占用、权限不足或磁盘空间不足。详细日志：${AIBUDDY_UNINSTALLER_LOG_PATH}" "Previous version cleanup failed (exit code $R0). Files may be in use, permissions may be insufficient, or disk space may be low. Log: ${AIBUDDY_UNINSTALLER_LOG_PATH}"
       SetErrorLevel 2
       Quit
     ${endif}
@@ -315,7 +897,8 @@
 
 !macro customHeader
   !ifndef BUILD_UNINSTALLER
-    ; 异步生成的 header 可能先 include 本文件，再注册 UAC 插件目录。
+    !insertmacro AIbuddyDefineCleanupSnapshot
+    ; 修复原因：异步生成的 header 可能先 include 本文件，再注册 UAC 插件目录。
     ; 在 customHeader 展开函数，确保插件已注册；preInit 仍调用同一函数和真实 UAC 判据。
     Function AIbuddyInitializeInstallerLog
       Push $R0
@@ -348,11 +931,11 @@
       Pop $R0
     FunctionEnd
 
-    ; electron-builder 的 common.nsh 先设置 ShowInstDetails nevershow；
+    ; 修复原因：electron-builder 的 common.nsh 先设置 ShowInstDetails nevershow；
     ; hide 在该模板组合下仍可能留下空白列表且没有可展开入口，因此直接常显阶段详情。
     ShowInstDetails show
     !ifdef allowToChangeInstallationDirectory
-      ; electron-builder 已在 assistedInstaller.nsh 中用该开关生成安装目录页面，
+      ; 修复原因：electron-builder 已在 assistedInstaller.nsh 中用该开关生成安装目录页面，
       ; 但 installUtil.nsh 随后还会用它禁止无 --updated 的手动覆盖保留快捷方式，导致旧卸载器
       ; 调用 UninstShortcut 注销开始菜单固定项。页面生成后撤掉开关，让自动更新和手动覆盖
       ; 在同一安装目录覆盖时都通过 KeepShortcuts 保留同一个 .lnk。
@@ -362,7 +945,7 @@
 !macroend
 
 !ifndef BUILD_UNINSTALLER
-  ; electron-builder 会先编译卸载器，但快捷方式目标读取只在安装更新流程中调用。
+  ; 修复原因：electron-builder 会先编译卸载器，但快捷方式目标读取只在安装更新流程中调用。
   ; 若把函数带入卸载器，NSIS 会产生 6010 未引用告警，并在 /WX 下直接中断 Windows CI。
   Function AIbuddyReadShortcutTarget
     Exch $R9
@@ -395,7 +978,7 @@
     Pop $R0
     StrCmp $R0 "$appExe" ${LABEL_PREFIX}Done 0
 
-    ; 历史版本可能留下指向已移动 exe 的 .lnk，但无条件覆盖正确快捷方式会让
+    ; 修复原因：历史版本可能留下指向已移动 exe 的 .lnk，但无条件覆盖正确快捷方式会让
     ; 部分 Windows 11 丢失“所有应用”索引或用户固定关系，因此只修复目标不一致的项。
     ClearErrors
     CreateShortCut "${SHORTCUT_PATH}" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
@@ -406,7 +989,7 @@
       Goto ${LABEL_PREFIX}Done
     ${LABEL_PREFIX}Succeeded:
       WinShell::SetLnkAUMI "${SHORTCUT_PATH}" "${APP_ID}"
-      ; 重写后的 .lnk 必须在最后一次写入后通知 Shell，避免开始菜单继续使用旧索引。
+      ; 修复后的 .lnk 必须在最后一次写入后通知 Shell，避免开始菜单继续使用旧索引。
       System::Call 'Shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "${SHORTCUT_PATH}", p 0)'
     ${LABEL_PREFIX}Done:
   ${endIf}
@@ -427,9 +1010,15 @@
     !endif
   ${endIf}
 
-  ; 手动覆盖没有 --updated，继承旧快捷方式时仍需检查目标；首次安装没有旧项，
+  ; 修复原因：手动覆盖没有 --updated，继承旧快捷方式时仍需检查目标；首次安装没有旧项，
   ; 不应额外启动 PowerShell。用户已删除的快捷方式也不会重建。
   ; assisted installer 完成页始终直接运行本次安装落盘的 exe。
+  ; 修复原因：安装信息键的 InstallLocation 用于旧卸载器路径解析；卸载注册表键也写入相同值，
+  ; 避免 Windows 应用列表中的卸载项长期为空，并为后续迁移提供确定目录。
+  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
+  !ifdef UNINSTALL_REGISTRY_KEY_2
+    WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" InstallLocation "$INSTDIR"
+  !endif
   StrCpy $launchLink "$appExe"
   !ifndef BUILD_UNINSTALLER
     !insertmacro AIbuddyReportInstallerStage "install-completed"
@@ -453,7 +1042,7 @@
     IntCmp $7 ${AIBUDDY_INSTALL_DIR_BACK_BUTTON_WIDTH} aibuddyResizeInstallDirBackButtonDone aibuddyResizeInstallDirBackButtonResize aibuddyResizeInstallDirBackButtonDone
 
     aibuddyResizeInstallDirBackButtonResize:
-      ; 阻断页把“上一步”改成中文动作文案，NSIS 默认按钮宽度可能裁掉文字。
+      ; 修复原因：阻断页把“上一步”改成中文动作文案，NSIS 默认按钮宽度可能裁掉文字。
       ; 保持右边缘不动向左扩宽，避免和右侧“安装/取消”按钮重叠。
       IntOp $3 $5 - ${AIBUDDY_INSTALL_DIR_BACK_BUTTON_WIDTH}
       System::Call "user32::MoveWindow(p r1, i r3, i r4, i ${AIBUDDY_INSTALL_DIR_BACK_BUTTON_WIDTH}, i r8, i 1)"
@@ -506,7 +1095,7 @@
     Call AIbuddyDetectPreviousUninstallerCapabilities
     StrCmp $AIbuddyPreviousUninstallerSupportsManifest "1" aibuddyInstallDirDataBlockSkip
 
-    ;  用户可能把数据存储目录放进安装目录，Windows 更新覆盖安装目录时会清掉 .aibuddy。
+    ; Bugfix: 用户可能把数据存储目录放进安装目录，Windows 更新覆盖安装目录时会清掉 .aibuddy。
     ; assisted installer 会把不含应用名的选择目录补成 "$INSTDIR\${APP_FILENAME}"，所以这里按相同规则计算最终安装目录。
     ${StrContains} $R1 "${APP_FILENAME}" "$INSTDIR"
     StrCmp $R1 "" 0 aibuddyInstallDirDataBlockUseSelectedDir
@@ -517,7 +1106,7 @@
       StrCpy $R0 "$INSTDIR"
 
     aibuddyInstallDirDataBlockCheckDir:
-      ; 旧阻断只检查最终安装目录直属的 .aibuddy，漏掉 data\.aibuddy 等子目录数据。
+      ; 修复原因：旧阻断只检查最终安装目录直属的 .aibuddy，漏掉 data\.aibuddy 等子目录数据。
       ; 安装器覆盖安装时会管理整个安装目录树，递归命中任意 .aibuddy 都必须阻断。
       Push "$R0"
       Call AIbuddyFindNestedDataDir
@@ -560,7 +1149,7 @@
   FunctionEnd
 
   Function AIbuddyBlockInstallDirContainsDataLeave
-    ; 阻断页的下一步按钮已禁用，但自动化或系统快捷键仍可能触发下一页。
+    ; 修复原因：阻断页的下一步按钮已禁用，但自动化或系统快捷键仍可能触发下一页。
     ; leave 回调只处理继续前进的路径，这里强制留在当前页，确保用户只能返回修改安装目录。
     Abort
   FunctionEnd

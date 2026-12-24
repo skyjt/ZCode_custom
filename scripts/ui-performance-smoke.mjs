@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "vite";
 import { chromium, _electron } from "playwright-core";
-import electron from "electron";
 
 // 用真实浏览器验证按需加载与绘制；不依赖模型服务或用户数据。
 const root = resolve(import.meta.dirname, "..");
@@ -41,7 +40,7 @@ createRoot(document.getElementById("root")).render(h(Fixture));
 `;
 const server = await createServer({
   configFile: resolve(root, "packages/desktop/vite.config.ts"),
-  server: { host: "127.0.0.1", port: 0, open: false },
+  server: { host: "127.0.0.1", port: 0, strictPort: false, open: false },
   plugins: [
     {
       name: "ui-performance-smoke",
@@ -73,13 +72,17 @@ const server = await createServer({
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const executablePath = process.env.CHROME_EXECUTABLE_PATH;
+  browser = await chromium.launch({
+    ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    headless: true,
+  });
   const page = await browser.newPage();
   const requests = [];
   const errors = [];
   page.on("request", (request) => requests.push(request.url()));
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`${server.resolvedUrls.local[0]}__ui-performance`);
+  await page.goto(`${server.resolvedUrls.local[0]}__ui-performance`, { timeout: 120_000 });
   await page.locator("[data-status]").first().waitFor();
   assert.equal(
     requests.some((url) => /@streamdown_mermaid|mermaid_dist|mermaid\.js/.test(url)),
@@ -165,6 +168,8 @@ try {
 }
 
 if (process.argv.includes("--desktop")) {
+  // 纯浏览器回归不依赖本机已下载的 Electron，桌面验证才解析其可执行文件。
+  const { default: electron } = await import("electron");
   const desktopHome = join(output, "desktop-home");
   const env = {
     ...process.env,

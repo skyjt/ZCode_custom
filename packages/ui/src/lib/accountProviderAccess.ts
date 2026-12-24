@@ -1,7 +1,7 @@
 import type { ProviderSettingsView } from "@aibuddy/services";
 import { type AIbuddyProviderAccountAccess, aibuddyProviderAccountAccessSchema } from "@aibuddy/shared";
 
-interface EntitledAccountProviderAccess {
+export interface EntitledAccountProviderAccess {
   readonly providerId: string;
   readonly access: AIbuddyProviderAccountAccess;
   readonly label?: string;

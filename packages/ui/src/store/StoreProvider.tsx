@@ -16,7 +16,7 @@ import type { IBroadcastService } from "@aibuddy/services";
 import { createAIbuddyStore, type AIbuddyStore, type AIbuddyState } from "./index.js";
 
 // 导出 Context 供测试直接注入已构造的 store 实例（如跨窗口广播抑制用例）。
-const StoreContext = createContext<AIbuddyStore | null>(null);
+export const StoreContext = createContext<AIbuddyStore | null>(null);
 
 export function StoreProvider({
   broadcastService,

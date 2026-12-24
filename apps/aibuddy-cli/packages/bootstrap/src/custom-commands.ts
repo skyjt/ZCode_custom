@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { createConfig } from "@aibuddy/adapters/config";
+import { createConfigWithPluginMigrations } from "@aibuddy/adapters/config";
 import { createNodeCustomCommandAdapter } from "@aibuddy/adapters/commands";
 import type {
   CustomCommandContent,
@@ -7,10 +7,14 @@ import type {
   CustomCommandLoadOutcome,
   Logger,
 } from "@aibuddy/contracts";
-import { resolveAIbuddyPlugins } from "./plugins.js";
+import { resolveAIbuddyPlugins, type ResolveAIbuddyPluginsOptions } from "./plugins.js";
 import { collectDisabledPaths } from "./skill-command-overrides.js";
 
 export interface ListAIbuddyCustomCommandsOptions {
+  workspaceIdentity?: string;
+  remoteSessionId?: string;
+  pluginPreparation?: ResolveAIbuddyPluginsOptions["pluginPreparation"];
+  pluginDiscovery?: ResolveAIbuddyPluginsOptions["pluginDiscovery"];
   env?: NodeJS.ProcessEnv;
   homeDirectory?: string;
   logger?: Logger;
@@ -18,6 +22,7 @@ export interface ListAIbuddyCustomCommandsOptions {
   skipUserConfig?: boolean;
   userConfigPath?: string;
   workingDirectory?: string;
+  additionalDirectories?: readonly string[];
 }
 
 export interface InspectAIbuddyCustomCommandOptions extends ListAIbuddyCustomCommandsOptions {
@@ -32,7 +37,7 @@ export interface AIbuddyCustomCommandInspection {
 export async function listAIbuddyCustomCommands(
   options: ListAIbuddyCustomCommandsOptions = {},
 ): Promise<CustomCommandLoadOutcome> {
-  const discovery = createCustomCommandDiscovery(options);
+  const discovery = await createCustomCommandDiscovery(options);
   return await discovery.adapter.discoverCommands({
     workingDirectory: discovery.workingDirectory,
   });
@@ -41,7 +46,7 @@ export async function listAIbuddyCustomCommands(
 export async function inspectAIbuddyCustomCommand(
   options: InspectAIbuddyCustomCommandOptions,
 ): Promise<AIbuddyCustomCommandInspection> {
-  const discovery = createCustomCommandDiscovery(options);
+  const discovery = await createCustomCommandDiscovery(options);
   const workingDirectory = discovery.workingDirectory;
   const adapter = discovery.adapter;
   const outcome = await adapter.discoverCommands({ workingDirectory });
@@ -62,23 +67,27 @@ export async function inspectAIbuddyCustomCommand(
 export async function loadAIbuddyCustomCommand(
   options: InspectAIbuddyCustomCommandOptions,
 ): Promise<CustomCommandContent> {
-  const discovery = createCustomCommandDiscovery(options);
+  const discovery = await createCustomCommandDiscovery(options);
   return await discovery.adapter.loadCommand({
     name: normalizeCommandName(options.name),
     workingDirectory: discovery.workingDirectory,
   });
 }
 
-function createCustomCommandDiscovery(options: ListAIbuddyCustomCommandsOptions) {
+async function createCustomCommandDiscovery(options: ListAIbuddyCustomCommandsOptions) {
   const workingDirectory = resolve(options.workingDirectory ?? process.cwd());
-  const configResult = createConfig({
+  const configResult = await createConfigWithPluginMigrations({
     env: options.env,
     projectConfigPath: options.projectConfigPath,
     workingDirectory,
     skipUserConfig: options.skipUserConfig,
     userConfigPath: options.userConfigPath,
   });
-  const pluginOutcome = resolveAIbuddyPlugins({
+  const pluginOutcome = await resolveAIbuddyPlugins({
+    pluginPreparation: options.pluginPreparation,
+    pluginDiscovery: options.pluginDiscovery,
+    workspaceIdentity: options.workspaceIdentity,
+    remoteSessionId: options.remoteSessionId,
     configResult,
     env: options.env,
     logger: options.logger,
@@ -92,6 +101,7 @@ function createCustomCommandDiscovery(options: ListAIbuddyCustomCommandsOptions)
       extraResolvedRoots: pluginOutcome.commandRoots,
       disabledPaths: collectDisabledPaths(configResult.config.commandOverrides),
       homeDirectory: options.homeDirectory,
+      additionalDirectories: options.additionalDirectories,
     }),
     workingDirectory,
   };

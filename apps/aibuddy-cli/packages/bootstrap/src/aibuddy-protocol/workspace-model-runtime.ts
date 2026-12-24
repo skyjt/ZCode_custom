@@ -2,7 +2,10 @@
 import { createInMemorySessionEventStore } from "@aibuddy/adapters/storage";
 import type { ModelSelection } from "@aibuddy/contracts";
 import {
+  AIBUDDY_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
+  aibuddyProtocolMethods,
   aibuddyProviderTestModelConnectivityParamsSchema,
+  aibuddySessionReadReplyLanguageResultSchema,
   aibuddyWorkspaceReadPresentationParamsSchema,
   type AIbuddyWorkspaceRef,
 } from "@aibuddy/shared";
@@ -10,11 +13,13 @@ import type { AIbuddyApp, AIbuddyAppOptions } from "../app/types.js";
 import { listProtocolSlashCommands } from "./slash-commands.js";
 import {
   parseParams,
+  protocolTraceFromTraceContext,
   type AIbuddyProtocolAgentServerContext,
   type AIbuddyProtocolSessionRecord,
 } from "./server-types.js";
-import { runSessionModelConfigMutation } from "../aibuddy-protocol-v4/model-config-mutation.js";
 import { createProviderRuntimeHeadersPort } from "./provider-runtime-headers.js";
+import { offPeakLifecycleNotificationSchema } from "@aibuddy/shared";
+import { V4_NOTIFICATIONS } from "@aibuddy/shared/aibuddy-protocol-v4";
 
 export async function readWorkspacePresentation(
   context: AIbuddyProtocolAgentServerContext,
@@ -29,6 +34,10 @@ export async function readWorkspacePresentation(
       dynamicWorkflowEnabled: context.appRuntimePreferences.dynamicWorkflowEnabled,
       env: context.deps.env,
       logger: context.logger,
+      pluginPreparation: context.deps?.pluginPreparation,
+      pluginDiscovery: context.deps?.pluginDiscovery,
+      workspaceIdentity: params.workspace.workspaceIdentity,
+      remoteSessionId: params.workspace.remoteSessionId,
       workingDirectory: params.workspace.workspacePath,
     }),
   };
@@ -73,10 +82,20 @@ export async function createWorkspaceAIbuddyApp(
 ): Promise<AIbuddyApp> {
   const providerRuntimeHeadersPort =
     options.providerRuntimeHeadersPort ?? createProviderRuntimeHeadersPort(context, workspace);
+  const readReplyLanguage = options.readReplyLanguage ?? createReplyLanguageReader(context);
   return context.deps.createAIbuddyApp({
     ...options,
+    // Hook Trust 等对外字段用会话所属 workspace 的 key；受管 worktree 会话 = 项目 key。
+    workspaceKey: workspace.workspaceKey,
+    onOffPeakLifecycleEvent: (event) =>
+      context.notify({
+        method: V4_NOTIFICATIONS.offPeakLifecycle,
+        params: offPeakLifecycleNotificationSchema.parse(event),
+      }),
+    includeVisualize: true,
     platform: context.deps.platform,
     providerRuntimeHeadersPort,
+    readReplyLanguage,
     runtimeConfig: {
       ...options.runtimeConfig,
       // createAIbuddyApp 会把 workingDirectory 规范化为执行 cwd。把协议入口的
@@ -109,27 +128,6 @@ export function hasSessionModelProvider(
   return record.app.listModels().some((model) => model.ref.providerId === providerId);
 }
 
-async function ensureSessionModelAvailableUnlocked(
-  context: AIbuddyProtocolAgentServerContext,
-  record: AIbuddyProtocolSessionRecord,
-): Promise<boolean> {
-  // 存量模型失效时不能静默改成 Registry 第一项覆盖用户选择；失效选择保持未绑定，
-  // 由恢复/Composer 的选择校验和首发门禁处理；这里不能再写入另一份默认模型事实。
-  // 保留该过渡入口是为了让旧协议调用方平稳退场。
-  void context;
-  void record;
-  return false;
-}
-
-export async function ensureSessionModelAvailable(
-  context: AIbuddyProtocolAgentServerContext,
-  record: AIbuddyProtocolSessionRecord,
-): Promise<boolean> {
-  return runSessionModelConfigMutation(record.app, () =>
-    ensureSessionModelAvailableUnlocked(context, record),
-  );
-}
-
 export function resolveSessionModelContextWindow(
   _context: AIbuddyProtocolAgentServerContext,
   record: Pick<AIbuddyProtocolSessionRecord, "app" | "workspace" | "restoredModelSelection">,
@@ -138,4 +136,27 @@ export function resolveSessionModelContextWindow(
   const selection = record.app.runtime.getSessionModelSelection() ?? record.restoredModelSelection;
   const value = selection && record.app.getModelOption?.(selection)?.contextWindow;
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/**
+ * 回复语言的独立反向请求（docs/i18n/agent-reply-language.md）：Host 从内存同步应答，
+ * 单独的方法与短超时让这次读取的耗时可控，不受其他反向请求排队影响。
+ * 只做传输：失败原样抛出，由 core 统一跳过本次公告。
+ */
+function createReplyLanguageReader(
+  context: AIbuddyProtocolAgentServerContext,
+): NonNullable<AIbuddyAppOptions["readReplyLanguage"]> {
+  return async ({ sessionId, signal, traceContext }) => {
+    const result = await context.requestClient(
+      aibuddyProtocolMethods.sessionReadReplyLanguage,
+      { sessionId },
+      aibuddySessionReadReplyLanguageResultSchema,
+      {
+        signal,
+        trace: protocolTraceFromTraceContext(traceContext),
+        timeoutMs: AIBUDDY_REPLY_LANGUAGE_REQUEST_TIMEOUT_MS,
+      },
+    );
+    return result.language;
+  };
 }

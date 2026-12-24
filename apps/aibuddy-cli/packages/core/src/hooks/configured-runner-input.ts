@@ -29,7 +29,6 @@ export async function createCompatibleHookStdin(input: HookInput): Promise<{
   compatible.transcriptPath = transcriptPath;
 
   if ("toolName" in input) {
-
     // 这里只补无损 alias，继续保留 AIbuddy camelCase 字段作为内部主契约。
     compatible.tool_name = input.toolName;
     compatible.tool_input = input.toolInput;
@@ -44,7 +43,6 @@ export async function createCompatibleHookStdin(input: HookInput): Promise<{
       compatible.tool_response = input.toolResponse;
       break;
     case HookEventName.PostToolUseFailure:
-
       compatible.error_details = input.error;
       compatible.error = input.error.message;
       compatible.is_interrupt = input.isInterrupt;
@@ -93,6 +91,12 @@ export function createPluginEnvOverlay(
       AIBUDDY_PLUGIN_ID: plugin.id,
       AIBUDDY_PLUGIN_NAME: plugin.name,
       AIBUDDY_PLUGIN_ROOT: plugin.rootPath,
+      // 只给插件 hook 兼容变量，避免普通工具进程继承旧版的身份与路径。
+      ZCODE_PLUGIN_DATA: plugin.dataPath,
+      ZCODE_PLUGIN_ID: plugin.id,
+      ZCODE_PLUGIN_NAME: plugin.name,
+      ZCODE_PLUGIN_ROOT: plugin.rootPath,
+      ZCODE_PROJECT_DIR: input.cwd || workingDirectory,
     },
   };
 }
@@ -115,9 +119,12 @@ export function expandPluginVariables(
     replacements.CLAUDE_PLUGIN_ROOT = plugin.rootPath;
     replacements.AIBUDDY_PLUGIN_DATA = plugin.dataPath;
     replacements.AIBUDDY_PLUGIN_ROOT = plugin.rootPath;
+    replacements.ZCODE_PLUGIN_DATA = plugin.dataPath;
+    replacements.ZCODE_PLUGIN_ROOT = plugin.rootPath;
+    replacements.ZCODE_PROJECT_DIR = input.cwd || workingDirectory;
   }
   return value.replace(
-    /\$\{(CLAUDE_CODE_SESSION_ID|CLAUDE_PLUGIN_DATA|CLAUDE_PLUGIN_ROOT|CLAUDE_PROJECT_DIR|CLAUDE_SESSION_ID|CLAUDE_SKILL_DIR|AIBUDDY_PLUGIN_DATA|AIBUDDY_PLUGIN_ROOT|AIBUDDY_PROJECT_DIR|AIBUDDY_SESSION_ID|AIBUDDY_SKILL_DIR)\}/gu,
+    /\$\{(CLAUDE_CODE_SESSION_ID|CLAUDE_PLUGIN_DATA|CLAUDE_PLUGIN_ROOT|CLAUDE_PROJECT_DIR|CLAUDE_SESSION_ID|CLAUDE_SKILL_DIR|(?:AIBUDDY|ZCODE)_(?:PLUGIN_DATA|PLUGIN_ROOT|PROJECT_DIR)|AIBUDDY_SESSION_ID|AIBUDDY_SKILL_DIR)\}/gu,
     (_match, key: string) => {
       if (key === "CLAUDE_SKILL_DIR" || key === "AIBUDDY_SKILL_DIR") {
         // hook 运行时没有“当前 skill”语义，不能把该变量交给 shell 展开为空字符串。

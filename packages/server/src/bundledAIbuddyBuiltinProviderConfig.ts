@@ -2,7 +2,7 @@ import { materializeAIbuddyBuiltinProviderConfig } from "@aibuddy/services/node"
 
 declare const __AIBUDDY_BUILTIN_PROVIDER_CONFIG_JSON__: string | undefined;
 
-interface MaterializeBundledAIbuddyBuiltinProviderConfigOptions {
+export interface MaterializeBundledAIbuddyBuiltinProviderConfigOptions {
   readonly environmentConfigRoot: string;
   readonly content: string;
 }

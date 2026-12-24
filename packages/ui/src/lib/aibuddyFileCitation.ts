@@ -3,11 +3,15 @@ import {
   findAssistantDirectivePrefixStart,
   findMarkdownCodeRanges,
   findUnclosedAssistantDirectiveStart,
+  MODEL_TOLERANT_DIRECTIVE_NAMES,
+  MODEL_TOLERANT_DIRECTIVE_PREFIX_OPTIONS,
+  MODEL_TOLERANT_DIRECTIVE_SYNTAX,
+  AIBUDDY_FILE_CITATION_DIRECTIVE_NAME,
 } from "@/lib/assistantDirectiveParser.js";
 
-type AIbuddyFileCitationPreviewKind = "docx" | "xlsx" | "pptx" | "pdf" | "video" | "audio";
+export type AIbuddyFileCitationPreviewKind = "docx" | "xlsx" | "pptx" | "pdf" | "video" | "audio";
 
-interface AIbuddyFileCitation {
+export interface AIbuddyFileCitation {
   artifactKind?: string;
   end: number;
   path: string;
@@ -16,7 +20,7 @@ interface AIbuddyFileCitation {
   start: number;
 }
 
-interface AIbuddyFileCitationDirective {
+export interface AIbuddyFileCitationDirective {
   artifactKind?: string;
   end: number;
   path?: string;
@@ -25,7 +29,7 @@ interface AIbuddyFileCitationDirective {
   start: number;
 }
 
-interface AIbuddyFileCitationProjection {
+export interface AIbuddyFileCitationProjection {
   visibleText: string;
 }
 
@@ -55,19 +59,12 @@ const PREVIEW_EXTENSION_TO_KIND: Readonly<Record<string, AIbuddyFileCitationPrev
   ".webm": "video",
   ".weba": "audio",
 };
-const AIBUDDY_FILE_CITATION_DIRECTIVE_NAME = "aibuddy-file-citation";
-const AIBUDDY_FILE_CITATION_SINGLE_COLON_PREFIX_LENGTH = ":aibuddy".length;
-const AIBUDDY_FILE_CITATION_SYNTAX = {
-  allowSingleColon: true,
-  allowSmartQuotes: true,
-  allowTripleColon: true,
-} as const;
 
 export function extractAIbuddyFileCitationDirectives(content: string): AIbuddyFileCitationDirective[] {
   return extractAssistantDirectives(
     content,
     AIBUDDY_FILE_CITATION_DIRECTIVE_NAME,
-    AIBUDDY_FILE_CITATION_SYNTAX,
+    MODEL_TOLERANT_DIRECTIVE_SYNTAX,
   ).map((directive) => ({
     start: directive.start,
     end: directive.end,
@@ -111,18 +108,14 @@ export function projectAIbuddyFileCitations(
     content,
     AIBUDDY_FILE_CITATION_DIRECTIVE_NAME,
     protectedRanges,
-    AIBUDDY_FILE_CITATION_SYNTAX,
+    MODEL_TOLERANT_DIRECTIVE_SYNTAX,
   );
   if (unclosedStart === null) {
     const prefixStart = findAssistantDirectivePrefixStart(
       content,
-      ["code-comment", AIBUDDY_FILE_CITATION_DIRECTIVE_NAME],
+      MODEL_TOLERANT_DIRECTIVE_NAMES,
       protectedRanges,
-      {
-        minimumSingleColonPrefixLength: AIBUDDY_FILE_CITATION_SINGLE_COLON_PREFIX_LENGTH,
-        singleColonDirectiveNames: [AIBUDDY_FILE_CITATION_DIRECTIVE_NAME],
-        tripleColonDirectiveNames: [AIBUDDY_FILE_CITATION_DIRECTIVE_NAME],
-      },
+      MODEL_TOLERANT_DIRECTIVE_PREFIX_OPTIONS,
     );
     return prefixStart === null
       ? { visibleText: content }
