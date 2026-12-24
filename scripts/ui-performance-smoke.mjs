@@ -10,11 +10,28 @@ const root = resolve(import.meta.dirname, "..");
 const output = await mkdtemp(join(tmpdir(), "aibuddy-ui-performance-"));
 const fixtureId = "virtual:ui-performance-smoke";
 const fixtureSource = `
-import { createElement as h, useState } from "react";
+import { createElement as h, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AIbuddyIntlProvider } from "@/i18n/IntlProvider.js";
 import { MermaidBlock } from "@/components/ai-elements/mermaid-block.js";
+import { useCodingPlanBillingDiscountFromService } from "@/CodingPlanBillingDiscount.js";
 import "@/styles.css";
+let discountRequests = 0;
+const billingService = {
+  async getBillingDiscount() {
+    discountRequests += 1;
+    return { "zh-CN": { badgeBody: "不应出现" } };
+  },
+};
+function DiscountProbe() {
+  const { active, loading, refresh } = useCodingPlanBillingDiscountFromService(billingService);
+  const [refreshed, setRefreshed] = useState(false);
+  useEffect(() => {
+    void refresh().then(() => setRefreshed(true));
+  }, [refresh]);
+  return refreshed && h("output", { id: "billing", hidden: true },
+    JSON.stringify({ active, loading, discountRequests }));
+}
 function Fixture() {
   const [code, setCode] = useState(null);
   const [theme, setTheme] = useState("light");
@@ -26,6 +43,7 @@ function Fixture() {
   };
   return h(AIbuddyIntlProvider, { initialLocale: "zh-CN" },
     h("div", { className: theme === "dark" ? "dark" : "", style: { padding: 16 } },
+      h(DiscountProbe),
       h("button", { id: "show", onClick: () => setCode("graph TD; A[开始]-->B[完成]") }, "图表"),
       h("button", { id: "theme", onClick: switchTheme }, "主题"),
       h("button", { id: "invalid", onClick: () => setCode("invalid diagram") }, "无效语法"),
@@ -84,6 +102,12 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${server.resolvedUrls.local[0]}__ui-performance`, { timeout: 120_000 });
   await page.locator("[data-status]").first().waitFor();
+  // API 模式即使拿到完整 Host 服务，也不应在会话初始化或主动刷新时拉取套餐活动。
+  assert.deepEqual(JSON.parse(await page.locator("#billing").textContent()), {
+    active: false,
+    loading: false,
+    discountRequests: 0,
+  });
   assert.equal(
     requests.some((url) => /@streamdown_mermaid|mermaid_dist|mermaid\.js/.test(url)),
     false,

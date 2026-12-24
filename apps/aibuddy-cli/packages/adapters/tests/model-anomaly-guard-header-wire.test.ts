@@ -57,7 +57,7 @@ function createCapture() {
   vi.stubGlobal("fetch", transport);
   const registry = new TestProviderConfigFixture({
     env: {},
-    defaultHeaders: { "X-AIbuddy-Anomaly-Guard": "stale_default" },
+    defaultHeaders: { "X-ZCode-Anomaly-Guard": "stale_default" },
     providers: {
       fixture: {
         kind: "openai-compatible",

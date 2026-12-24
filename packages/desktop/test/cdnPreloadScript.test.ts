@@ -43,6 +43,9 @@ function runPreload(workspaceDir: string, env: NodeJS.ProcessEnv): PreloadRun {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
+      CDN_DOMAIN: "",
+      CDN_PRELOAD_PROFILE: "",
+      ALIYUN_CDN_PROFILE: "",
       ...env,
       CDN_PRELOAD_TASKS_FILE: join(workspaceDir, "cdn-preload-tasks.txt"),
       CDN_PRELOAD_RESULT_FILE: join(workspaceDir, "cdn-preload-result.json"),
@@ -86,6 +89,22 @@ else process.stdout.write("\\n");
 }
 
 describe.skipIf(isWindows)("cdn-preload.sh", () => {
+  it("配置 CDN 账号时必须显式提供对应域名", () => {
+    expect(() =>
+      execFileSync("bash", ["scripts/cdn-preload.sh"], {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          CDN_DOMAIN: "",
+          CDN_PRELOAD_PROFILE: "primary-account",
+          CDN_URLS_IN: join(makeTempDir("cdn-no-domain-"), "missing.txt"),
+        },
+        stdio: "pipe",
+        encoding: "utf-8",
+      }),
+    ).toThrow(/CDN_DOMAIN must contain at least one domain/);
+  });
+
   it("默认预热 upload 阶段写出的所有有效文件大小记录", () => {
     const workspaceDir = makeTempDir("cdn-preload-workspace-");
     const binDir = join(workspaceDir, "bin");
@@ -97,9 +116,9 @@ describe.skipIf(isWindows)("cdn-preload.sh", () => {
     writeFileSync(
       cdnUrlsIn,
       [
-        "https://cdn-zcode.z.ai/zcode/electron/releases/1.3.0/ZCode-1.3.0-mac-arm64.dmg\t3145728",
-        "https://cdn-zcode.z.ai/zcode/electron/releases/update/mac/arm64/latest-mac.yml\t128",
-        "https://cdn-zcode.z.ai/zcode/electron/releases/1.3.0/ZCode-1.3.0-mac-arm64.zip",
+        "https://primary.example.com/aibuddy/electron/releases/1.3.0/AIbuddy-1.3.0-mac-arm64.dmg\t3145728",
+        "https://primary.example.com/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml\t128",
+        "https://primary.example.com/aibuddy/electron/releases/1.3.0/AIbuddy-1.3.0-mac-arm64.zip",
         "",
       ].join("\n"),
       "utf-8",
@@ -138,7 +157,7 @@ exit 1
     expect(output).toContain("no minimum file size threshold is applied");
     expect(output).toContain("Filtered URLs: 2, Skipped URLs: 1");
     expect(output).toContain(
-      "skip preload (missing/invalid recorded size): https://cdn-zcode.z.ai/zcode/electron/releases/1.3.0/ZCode-1.3.0-mac-arm64.zip",
+      "skip preload (missing/invalid recorded size): https://primary.example.com/aibuddy/electron/releases/1.3.0/AIbuddy-1.3.0-mac-arm64.zip",
     );
 
     const aliyunCalls = readFileSync(aliyunLogPath, "utf-8")
@@ -169,8 +188,8 @@ exit 1
     writeFileSync(
       cdnUrlsIn,
       [
-        "https://cdn-zcode.z.ai/zcode/electron/releases/1.3.0/ZCode-1.3.0-linux-arm64.AppImage\t3145728",
-        "https://cdn.zcode-ai.com/zcode/electron/releases/1.3.0/ZCode-1.3.0-linux-arm64.AppImage\t3145728",
+        "https://primary.example.com/aibuddy/electron/releases/1.3.0/AIbuddy-1.3.0-linux-arm64.AppImage\t3145728",
+        "https://secondary.example.com/aibuddy/electron/releases/1.3.0/AIbuddy-1.3.0-linux-arm64.AppImage\t3145728",
       ].join("\n"),
       "utf-8",
     );
@@ -191,10 +210,10 @@ for ((i = 1; i <= $#; i++)); do
 done
 
 if [[ "$2" == "PushObjectCache" ]]; then
-  if [[ "$profile" == "z-ai-account" ]]; then
-    printf '%s\\n' '{"PushTaskId":"task-z-ai"}'
-  elif [[ "$profile" == "aibuddy-ai-account" ]]; then
-    printf '%s\\n' '{"PushTaskId":"task-aibuddy-ai"}'
+  if [[ "$profile" == "primary-account" ]]; then
+    printf '%s\\n' '{"PushTaskId":"task-primary"}'
+  elif [[ "$profile" == "secondary-account" ]]; then
+    printf '%s\\n' '{"PushTaskId":"task-secondary"}'
   else
     echo "unexpected profile: $profile" >&2
     exit 1
@@ -217,8 +236,8 @@ exit 1
     const { output } = runPreload(workspaceDir, {
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
       CDN_URLS_IN: cdnUrlsIn,
-      CDN_DOMAIN: "cdn-zcode.z.ai,cdn.aibuddy-ai.com",
-      CDN_PRELOAD_PROFILE: "z-ai-account,aibuddy-ai-account",
+      CDN_DOMAIN: "primary.example.com,secondary.example.com",
+      CDN_PRELOAD_PROFILE: "primary-account,secondary-account",
       POLL_INTERVAL: "0",
     });
 
@@ -235,24 +254,26 @@ exit 1
     expect(describeCalls).toHaveLength(2);
     expect(
       pushCalls.some(
-        (line) => line.includes("cdn-zcode.z.ai") && line.includes("--profile z-ai-account"),
+        (line) =>
+          line.includes("primary.example.com") && line.includes("--profile primary-account"),
       ),
     ).toBe(true);
     expect(
       pushCalls.some(
-        (line) => line.includes("cdn.aibuddy-ai.com") && line.includes("--profile aibuddy-ai-account"),
+        (line) =>
+          line.includes("secondary.example.com") && line.includes("--profile secondary-account"),
       ),
     ).toBe(true);
     expect(pushCalls.every((line) => !line.includes("--region"))).toBe(true);
     expect(pushCalls.every((line) => !line.includes("--Area"))).toBe(true);
     expect(
       describeCalls.some(
-        (line) => line.includes("task-z-ai") && line.includes("--profile z-ai-account"),
+        (line) => line.includes("task-primary") && line.includes("--profile primary-account"),
       ),
     ).toBe(true);
     expect(
       describeCalls.some(
-        (line) => line.includes("task-aibuddy-ai") && line.includes("--profile aibuddy-ai-account"),
+        (line) => line.includes("task-secondary") && line.includes("--profile secondary-account"),
       ),
     ).toBe(true);
     expect(describeCalls.every((line) => !line.includes("--region"))).toBe(true);
@@ -268,8 +289,8 @@ exit 1
     writeFileSync(
       cdnUrlsIn,
       [
-        "https://cdn.codegeex.cn/aibuddy/electron/releases/1.3.0/AIbuddy-1.3.0-mac-arm64.dmg\t3145728",
-        "https://cdn.codegeex.cn/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml\t128",
+        "https://primary.example.com/aibuddy/electron/releases/1.3.0/AIbuddy-1.3.0-mac-arm64.dmg\t3145728",
+        "https://primary.example.com/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml\t128",
       ].join("\n"),
       "utf-8",
     );
@@ -328,7 +349,7 @@ exit 1
     mkdirSync(binDir, { recursive: true });
     writeFileSync(
       cdnUrlsIn,
-      "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-mac-arm64.dmg\t3145728\n",
+      "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-mac-arm64.dmg\t3145728\n",
       "utf-8",
     );
 
@@ -390,7 +411,7 @@ exit 1
     mkdirSync(binDir, { recursive: true });
     writeFileSync(
       cdnUrlsIn,
-      "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-mac-arm64.dmg\t3145728\n",
+      "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-mac-arm64.dmg\t3145728\n",
       "utf-8",
     );
 
@@ -443,7 +464,7 @@ exit 1
     mkdirSync(binDir, { recursive: true });
     writeFileSync(
       cdnUrlsIn,
-      "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-mac-arm64.dmg\t3145728\n",
+      "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-mac-arm64.dmg\t3145728\n",
       "utf-8",
     );
 
@@ -489,9 +510,11 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const urls = {
-      failed: "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
-      unknown: "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.zip",
-      task: "https://cdn.codegeex.cn/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
+      failed:
+        "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
+      unknown:
+        "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.zip",
+      task: "https://primary.example.com/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
     };
 
     mkdirSync(binDir, { recursive: true });
@@ -570,7 +593,7 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const url =
-      "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg";
+      "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg";
 
     mkdirSync(binDir, { recursive: true });
     writeFileSync(cdnUrlsIn, `${url}\t3145728\n`, "utf-8");
@@ -620,8 +643,10 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const urls = {
-      failed: "https://cdn-zcode.z.ai/zcode/electron/releases/1.6.0/ZCode-1.6.0-darwin-arm64.dmg",
-      untracked: "https://cdn.zcode-ai.com/zcode/electron/releases/1.6.0/ZCode-1.6.0-win-arm64.exe",
+      failed:
+        "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
+      untracked:
+        "https://secondary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-win-arm64.exe",
     };
 
     mkdirSync(binDir, { recursive: true });
@@ -649,9 +674,9 @@ for ((i = 1; i <= $#; i++)); do
 done
 
 if [[ "$2" == "PushObjectCache" ]]; then
-  if [[ "$profile" == "z-ai-account" ]]; then
+  if [[ "$profile" == "primary-account" ]]; then
     printf '%s\n' '{"PushTaskId":"task-failed"}'
-  elif [[ "$profile" == "aibuddy-ai-account" ]]; then
+  elif [[ "$profile" == "secondary-account" ]]; then
     printf '%s\n' '{"PushTaskId":"task-untracked"}'
   else
     echo "unexpected profile: $profile" >&2
@@ -679,8 +704,8 @@ exit 1
     const { output, result } = runPreload(workspaceDir, {
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
       CDN_URLS_IN: cdnUrlsIn,
-      CDN_DOMAIN: "cdn-zcode.z.ai,cdn.aibuddy-ai.com",
-      CDN_PRELOAD_PROFILE: "z-ai-account,aibuddy-ai-account",
+      CDN_DOMAIN: "primary.example.com,secondary.example.com",
+      CDN_PRELOAD_PROFILE: "primary-account,secondary-account",
       CDN_PRELOAD_MAX_ATTEMPTS: "2",
       CDN_PRELOAD_RETRY_SLEEP: "0",
       POLL_INTERVAL: "0",
@@ -704,8 +729,10 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const urls = {
-      complete: "https://cdn-zcode.z.ai/zcode/electron/releases/1.6.0/ZCode-1.6.0-darwin-arm64.dmg",
-      failed: "https://cdn.zcode-ai.com/zcode/electron/releases/1.6.0/ZCode-1.6.0-win-arm64.exe",
+      complete:
+        "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
+      failed:
+        "https://secondary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-win-arm64.exe",
     };
 
     mkdirSync(binDir, { recursive: true });
@@ -756,7 +783,7 @@ exit 1
     const { aliyunCalls, result } = runPreload(workspaceDir, {
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
       CDN_URLS_IN: cdnUrlsIn,
-      CDN_DOMAIN: "cdn-zcode.z.ai,cdn.aibuddy-ai.com",
+      CDN_DOMAIN: "primary.example.com,secondary.example.com",
       CDN_PRELOAD_PROFILE: "account-a,account-b",
       POLL_INTERVAL: "0",
     });
@@ -779,8 +806,8 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const urls = [
-      "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
-      "https://cdn.codegeex.cn/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
+      "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
+      "https://primary.example.com/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
     ];
 
     mkdirSync(binDir, { recursive: true });
@@ -841,8 +868,9 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const urls = {
-      ok: "https://cdn.codegeex.cn/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
-      failed: "https://cdn.codegeex.cn/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
+      ok: "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
+      failed:
+        "https://primary.example.com/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
     };
 
     mkdirSync(binDir, { recursive: true });
@@ -911,8 +939,8 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const urls = [
-      "https://cdn-zcode.z.ai/zcode/electron/releases/1.6.0/ZCode-1.6.0-darwin-arm64.dmg",
-      "https://cdn-zcode.z.ai/zcode/electron/releases/update/mac/arm64/latest-mac.yml",
+      "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
+      "https://primary.example.com/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
     ];
 
     mkdirSync(binDir, { recursive: true });
@@ -966,8 +994,8 @@ exit 1
     const binDir = join(workspaceDir, "bin");
     const cdnUrlsIn = join(workspaceDir, "cdn-urls.txt");
     const urls = [
-      "https://cdn-zcode.z.ai/zcode/electron/releases/1.6.0/ZCode-1.6.0-darwin-arm64.dmg",
-      "https://cdn-zcode.z.ai/zcode/electron/releases/update/mac/arm64/latest-mac.yml",
+      "https://primary.example.com/aibuddy/electron/releases/1.6.0/AIbuddy-1.6.0-darwin-arm64.dmg",
+      "https://primary.example.com/aibuddy/electron/releases/update/mac/arm64/latest-mac.yml",
     ];
 
     mkdirSync(binDir, { recursive: true });

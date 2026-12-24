@@ -16,7 +16,7 @@ CDN_PRELOAD_MAX_ATTEMPTS="${CDN_PRELOAD_MAX_ATTEMPTS:-3}"
 CDN_PRELOAD_BATCH_SIZE="${CDN_PRELOAD_BATCH_SIZE:-1000}"
 CDN_PRELOAD_RETRY_SLEEP="${CDN_PRELOAD_RETRY_SLEEP:-5}"
 SIGNATURE_NONCE_USED_SENTINEL="__AIBUDDY_SIGNATURE_NONCE_USED__"
-CDN_DOMAIN_RAW="${CDN_DOMAIN:-cdn-zcode.z.ai}"
+CDN_DOMAIN_RAW="${CDN_DOMAIN:-}"
 CDN_PRELOAD_PROFILE_RAW="${CDN_PRELOAD_PROFILE:-${ALIYUN_CDN_PROFILE:-}}"
 CDN_DOMAIN_TARGETS=()
 CDN_PRELOAD_PROFILE_TARGETS=()
@@ -78,8 +78,12 @@ while IFS= read -r value; do CDN_DOMAIN_TARGETS+=("$value"); done < <(parse_csv_
 while IFS= read -r value; do CDN_PRELOAD_PROFILE_TARGETS+=("$value"); done < <(parse_csv_values "$CDN_PRELOAD_PROFILE_RAW")
 
 if [[ ${#CDN_DOMAIN_TARGETS[@]} -eq 0 ]]; then
-  echo "Error: CDN_DOMAIN must contain at least one domain" >&2
-  exit 1
+  if [[ ${#CDN_PRELOAD_PROFILE_TARGETS[@]} -gt 0 ]]; then
+    echo "Error: CDN_DOMAIN must contain at least one domain when using a CDN profile" >&2
+    exit 1
+  fi
+  # 未配置账号时按一个批次处理上传清单中的显式 URL，无需指定默认分发域名。
+  CDN_DOMAIN_TARGETS=("")
 fi
 
 if [[ ${#CDN_PRELOAD_PROFILE_TARGETS[@]} -ne 0 && ${#CDN_PRELOAD_PROFILE_TARGETS[@]} -ne 1 && ${#CDN_PRELOAD_PROFILE_TARGETS[@]} -ne ${#CDN_DOMAIN_TARGETS[@]} ]]; then

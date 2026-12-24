@@ -480,7 +480,7 @@ describe("Coding Plan API key resolver", () => {
       expect(issuance.url).toMatch(/\/api_keys\/key\/access_tokens$/);
       expect(issuance.method).toBe("POST");
       expect(JSON.parse(new TextDecoder().decode(issuance.body))).toMatchObject({
-        clientType: "aibuddy",
+        clientType: "zcode",
       });
       const create = httpClient.requests.find(
         (request) => request.method === "POST" && request.url.endsWith("/api_keys"),

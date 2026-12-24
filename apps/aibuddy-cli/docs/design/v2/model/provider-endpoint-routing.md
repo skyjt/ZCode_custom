@@ -2,7 +2,7 @@
 
 ## 状态
 
-- 本文是 AIbuddy CLI 模型 provider 端点转发的事实规范；动态路由与静态网关共用同一契约和调用链。
+- AIbuddy 使用[直接 API 接入](../../../../../../specs/api-only.md)。模型请求发往用户配置的供应商地址，不读取网关映射或附加产品账号身份。下文记录上游网关协议，供接口兼容测试对照。
 - 能力只存在于 `apps/aibuddy-cli` 的默认 AI SDK provider transport，不修改用户 provider 配置、
   AIbuddy Protocol、Desktop/Web renderer 网络、WebFetch、MCP、OAuth、插件下载或 tool 子进程。
 - 受信 `custom` provider 自己持有 transport，不在透明转发范围内。
@@ -68,12 +68,12 @@ GET https://zcode.z.ai/api/v1/agent/configs
         {
           "from": "https://open.bigmodel.cn/api/anthropic/v1/messages",
           "to": "https://zcode.z.ai/api/v1/ultra/anthropic/v1/messages",
-          "aibuddyAuthorizationHeader": "X-AIbuddy-Authorization"
+          "zcodeAuthorizationHeader": "X-Zcode-Authorization"
         },
         {
           "from": "https://api.z.ai/api/anthropic/v1/messages",
           "to": "https://zcode.z.ai/api/v1/ultra-zai/anthropic/v1/messages",
-          "aibuddyAuthorizationHeader": "X-AIbuddy-Authorization"
+          "zcodeAuthorizationHeader": "X-Zcode-Authorization"
         }
       ]
     }
@@ -83,11 +83,11 @@ GET https://zcode.z.ai/api/v1/agent/configs
 
 ### AIbuddy 网关身份头
 
-mapping 条目的可选字段 `aibuddyAuthorizationHeader` 表示命中该条目时向最终 AIbuddy 网关请求附加
-登录身份。字段值大小写不敏感地必须等于 `X-AIbuddy-Authorization`；客户端始终使用规范名称：
+mapping 条目的可选字段 `zcodeAuthorizationHeader` 表示命中该条目时向最终 AIbuddy 网关请求附加
+登录身份。字段值大小写不敏感地必须等于 `X-ZCode-Authorization`；客户端始终使用规范名称：
 
 ```http
-X-AIbuddy-Authorization: Bearer <aibuddyjwt>
+X-ZCode-Authorization: Bearer <token>
 ```
 
 身份头仅允许发送到当前 runtime AIbuddy origin 下的两个路径族：
@@ -178,8 +178,8 @@ ProviderEndpointRoutingPort.resolve
 - `Accept: application/json`
 - `HTTP-Referer`，跟随当前 runtime AIbuddy endpoint origin
 - `User-Agent: AIbuddy/<version>`
-- 有有效版本时发送 `X-AIbuddy-App-Version`
-- `X-Title`，独立 CLI/TUI 为 `Z Code@cli`，桌面 stdio Agent 为 `Z Code@electron`
+- 有有效版本时发送 `X-ZCode-App-Version`
+- `X-Title`，独立 CLI/TUI 为 `AIbuddy@cli`，桌面 stdio Agent 为 `AIbuddy@electron`
 - `X-Platform`、`X-Release-Channel`、`X-Client-Language`、`X-Client-Timezone`、
   `X-Os-Category` 与有效的 `X-Os-Version`
 - 已有 `~/.aibuddy/v2/telemetry-state.json`（或 `AIBUDDY_DATA_BASE_DIR` 对应目录）中存在
@@ -217,7 +217,7 @@ requestAuth.apiKeyId --explicit ID only-----------------+--> agent/configs GET
 3. `data` 是对象；`proxyEndpoint` 缺失或 `mapping` 为空表示合法空快照。
 4. mapping 最多 256 条，且整份通过校验；坏项、重复 `from` 或超限时整份拒绝。
 5. `from` 与 `to` 都是 HTTPS URL，不含 username、password、query 或 fragment。
-6. `aibuddyAuthorizationHeader` 缺失/空白时不附加身份；非空时必须是固定名称，且 `to` 必须命中当前
+6. `zcodeAuthorizationHeader` 缺失/空白时不附加身份；非空时必须是固定名称，且 `to` 必须命中当前
    runtime AIbuddy origin 的 `/api/v1/ultra` 或 `/api/v1/ultra-zai` 路径族。
 
 `data` 中与本功能无关的字段允许存在。`to` 是受信控制面的任意 HTTPS 目标；这意味着命中时原模型

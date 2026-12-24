@@ -751,7 +751,7 @@ async function handleRequest(
     )
   ) {
     const body = await readJsonBody<{ clientType?: string }>(request);
-    if (body.clientType !== "aibuddy" || !request.headers.authorization?.startsWith("Bearer ")) {
+    if (body.clientType !== "zcode" || !request.headers.authorization?.startsWith("Bearer ")) {
       sendJson(response, { code: 400, msg: "invalid_token_request" });
       return;
     }

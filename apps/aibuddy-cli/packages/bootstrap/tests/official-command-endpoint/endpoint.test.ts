@@ -182,9 +182,9 @@ describe("official command endpoint", () => {
         "Content-Type": "application/gzip",
         Cookie: "c=d",
         "X-Bigmodel-Authorization": "Bearer forged",
-        "X-AIbuddy-App-Version": "0.0.1",
-        "X-AIbuddy-Plan": "max",
-        "X-AIbuddy-Session-Id": "forged",
+        "X-ZCode-App-Version": "0.0.1",
+        "X-Zcode-Plan": "max",
+        "X-Zcode-Session-Id": "forged",
       },
       method: "PUT",
     });

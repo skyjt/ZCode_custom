@@ -124,22 +124,38 @@ describe("desktop tsup chunk isolation", () => {
     });
   });
 
+  it("未配置 AIbuddy 分发域名时不注入远端运行时下载源", () => {
+    expect(resolveBuildRemoteCdnReleaseRoots({})).toEqual([]);
+    expect(
+      resolveBuildRemoteCdnReleaseRoots({ CDN_DOMAIN: " , ", OSS_PATH_PREFIX: "custom" }),
+    ).toEqual([]);
+  });
+
   it("remote runtime CDN 根应可由 CI 的 CDN_DOMAIN/OSS_PATH_PREFIX 多值注入", () => {
     expect(
       resolveBuildRemoteCdnReleaseRoots({
-        CDN_DOMAIN: "cdn-zcode.z.ai,cdn.aibuddy-ai.com",
+        CDN_DOMAIN: "primary.example.com,secondary.example.com",
         OSS_PATH_PREFIX: "aibuddy/electron/releases",
       }),
     ).toEqual([
-      "https://cdn-zcode.z.ai/zcode/electron/releases",
-      "https://cdn.zcode-ai.com/zcode/electron/releases",
+      "https://primary.example.com/aibuddy/electron/releases",
+      "https://secondary.example.com/aibuddy/electron/releases",
+    ]);
+    expect(
+      resolveBuildRemoteCdnReleaseRoots({
+        CDN_DOMAIN: "primary.example.com,secondary.example.com",
+        OSS_PATH_PREFIX: "intranet/releases,other/custom-path/",
+      }),
+    ).toEqual([
+      "https://primary.example.com/intranet/releases",
+      "https://secondary.example.com/other/custom-path",
     ]);
   });
 
   it("remote runtime CDN 根的路径前缀数量不匹配时应失败", () => {
     expect(() =>
       resolveBuildRemoteCdnReleaseRoots({
-        CDN_DOMAIN: "cdn-zcode.z.ai,cdn.aibuddy-ai.com",
+        CDN_DOMAIN: "primary.example.com,secondary.example.com",
         OSS_PATH_PREFIX: "new-prefix,old-prefix,extra-prefix",
       }),
     ).toThrow("OSS_PATH_PREFIX must contain one value or match CDN_DOMAIN count");

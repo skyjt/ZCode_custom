@@ -2237,7 +2237,7 @@ async function startCodingPlanTeamMockIfNeeded(specs: string[] = []) {
     ) {
       // 项目鉴权已改为短期 Token；缺少签发响应会让模型目录在工具请求之前被判不可用。
       const body = await readRequestJson<{ clientType?: string }>(request);
-      if (body.clientType !== "aibuddy" || !request.headers.authorization?.startsWith("Bearer ")) {
+      if (body.clientType !== "zcode" || !request.headers.authorization?.startsWith("Bearer ")) {
         writeJson(response, { code: 400, msg: "invalid_token_request" }, 400);
         return;
       }

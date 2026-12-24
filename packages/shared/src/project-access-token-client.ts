@@ -224,7 +224,8 @@ export class ProjectAccessTokenClient {
                 {
                   method: "POST",
                   headers,
-                  body: JSON.stringify({ clientType: "aibuddy", clientVersion: AIBUDDY_VERSION }),
+                  // 服务端按固定 clientType 识别协议，应用改名不能改变该字段。
+                  body: JSON.stringify({ clientType: "zcode", clientVersion: AIBUDDY_VERSION }),
                 },
               );
               break;

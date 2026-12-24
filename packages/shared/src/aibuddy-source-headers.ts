@@ -46,7 +46,8 @@ export function buildAIbuddySourceHeadersFromContext(
     ...AIBUDDY_SOURCE_HEADERS,
     "HTTP-Referer": endpointOrigin,
     "User-Agent": `AIbuddy/${appVersion ?? "unknown"}`,
-    ...(appVersion ? { "X-Z-Code-App-Version": appVersion } : {}),
+    // 版本头由外部服务约定，不能从产品名派生，也不能在 ZCode 内插入连字符。
+    ...(appVersion ? { "X-ZCode-App-Version": appVersion } : {}),
     "X-Title": `AIbuddy@${sourceTitle}`,
     ...(platform && arch ? { "X-Platform": `${platform}-${arch}` } : {}),
     ...(releaseChannel ? { "X-Release-Channel": releaseChannel } : {}),

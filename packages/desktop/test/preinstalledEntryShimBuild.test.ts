@@ -182,12 +182,18 @@ describe("preinstalled entry shim build lifecycle", () => {
     );
     const pid = Number(await readFile(f.childPid, "utf8"));
     await expect
-      .poll(() => {
+      .poll(async () => {
         try {
           process.kill(pid, 0);
-          return true;
-        } catch {
-          return false;
+          if (process.platform !== "linux") return true;
+          // 容器的 PID 1 可能延迟回收已终止的孙进程。信号 0 仍能找到僵尸进程，
+          // 用内核状态区分已退出和仍在执行的编译器，不延长超时或忽略活进程。
+          const status = await readFile(`/proc/${pid}/status`, "utf8");
+          return !/^State:\s+Z\b/m.test(status);
+        } catch (error) {
+          const { code } = error as NodeJS.ErrnoException;
+          if (code === "ESRCH" || code === "ENOENT") return false;
+          throw error;
         }
       })
       .toBe(false);

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { valid } from "semver";
+import { collectBuildMetadata } from "../scripts/build-metadata.mjs";
 
 import {
   desktopProductIdentities,
@@ -12,14 +14,17 @@ import {
 } from "../scripts/desktop-product-identity.mjs";
 
 describe("desktop product identity", () => {
-  it("根锁文件的发布版本与构建版本一致", () => {
-    // 合并上游发布提交只对齐当前版本，不恢复上游旧版本，也不重算依赖锁。
-    const readRootJson = (name: string) =>
-      JSON.parse(readFileSync(resolve(import.meta.dirname, "../../..", name), "utf8"));
-    const version = readRootJson("package.json").version;
-    const lock = readRootJson("package-lock.json");
-    expect(lock.version).toBe(version);
-    expect(lock.packages[""].version).toBe(version);
+  it("桌面构建的发布版本与根 package.json 一致，开发壳使用独立有效版本", () => {
+    // pnpm 锁文件不记录应用版本。构建由根清单生成元数据，Electron 开发壳另有启动版本。
+    const root = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, "../../../package.json"), "utf8"),
+    );
+    const desktop = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"),
+    );
+    expect(valid(root.version)).toBe(root.version);
+    expect(collectBuildMetadata().appVersion).toBe(root.version);
+    expect(valid(desktop.version)).toBe("0.0.0-dev");
   });
 
   it("AIBUDDY_ENV=test 使用可与生产版并排安装的 Preview 身份", () => {
@@ -57,12 +62,12 @@ describe("desktop product identity", () => {
   });
 
   it("测试后端永远是 Preview 身份，开关无法把它变成正式 AIbuddy", () => {
-    expect(resolveDesktopProductFlavor({ AIBUDDY_ENV: "test", AIBUDDY_PREVIEW_IDENTITY: "0" })).toBe(
-      "preview",
-    );
-    expect(resolveDesktopProductFlavor({ AIBUDDY_ENV: "test", AIBUDDY_PREVIEW_IDENTITY: "1" })).toBe(
-      "preview",
-    );
+    expect(
+      resolveDesktopProductFlavor({ AIBUDDY_ENV: "test", AIBUDDY_PREVIEW_IDENTITY: "0" }),
+    ).toBe("preview");
+    expect(
+      resolveDesktopProductFlavor({ AIBUDDY_ENV: "test", AIBUDDY_PREVIEW_IDENTITY: "1" }),
+    ).toBe("preview");
   });
 
   it("产物后缀只标记后端环境，生产后端的 Preview 包靠 productName 区分", () => {
@@ -113,6 +118,8 @@ describe("desktop product identity", () => {
   });
 
   it("开发态继续使用独立 AUMID，避免污染打包版 Shell 身份", () => {
-    expect(resolveWindowsAppUserModelId({}, { isPackaged: false })).toBe("cn.aminer.aibuddy");
+    for (const env of [{}, { AIBUDDY_ENV: "production" }, { AIBUDDY_ENV: "test" }]) {
+      expect(resolveWindowsAppUserModelId(env, { isPackaged: false })).toBe("dev.aibuddy.app.dev");
+    }
   });
 });

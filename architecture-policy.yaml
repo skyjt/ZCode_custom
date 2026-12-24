@@ -2121,6 +2121,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/web-share/src/main.tsx]
     reason: 4.2 独立分享入口沿用 AIbuddy 免登录约束，只读取允许匿名查看的内容。
+  - id: aibuddy-api-only-billing-discount
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/CodingPlanBillingDiscount.tsx]
+    reason: 4.2 新增的折扣组件保留界面调用契约，停用账号查询和活动缓存，避免 API 用户启动时请求套餐信息。
   - id: aibuddy-direct-provider-routing
     rule: unmanaged-new-file
     paths: [apps/aibuddy-cli/packages/adapters/src/model/official-coding-plan-gateway.ts]

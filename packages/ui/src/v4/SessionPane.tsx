@@ -1295,11 +1295,14 @@ export function SessionPane({
   // 稳定回调读取的最新值经 ref 透传，避免回调依赖高频变化的 snapshot/文本。
   const snapshotRef = useRef<ConversationSnapshot | null>(snapshot);
   const sessionIdRef = useRef(sessionId);
+  // 加速卡仅属于产品账号；API 模型不订阅登录事件、不恢复旧卡，发送时直达用户选择的模型。
+  const hasProductAccount = useAIbuddyStoreWithDefault((state) => Boolean(state.user), false);
   const [highspeedOwner, setHighspeedOwner] = useState<{ key: string | null; generation: number }>({
     key: null,
     generation: 0,
   });
   useEffect(() => {
+    if (!hasProductAccount) return;
     let generation = 0;
     let disposed = false;
     const refresh = (changed = false) => {
@@ -1321,13 +1324,13 @@ export function SessionPane({
       disposed = true;
       subscription.dispose();
     };
-  }, [highspeedCardService, oauthService]);
+  }, [hasProductAccount, highspeedCardService, oauthService]);
   const [activeHighspeedCard, setActiveHighspeedCard] = useState<HighspeedCardSnapshot | null>(
     null,
   );
   const invalidateActiveHighspeedCard = useCallback(
     (cardId: string, failureKey: string) => {
-      if (!claimHighspeedCardInvalidation(failureKey)) return;
+      if (!hasProductAccount || !claimHighspeedCardInvalidation(failureKey)) return;
       void highspeedCardService
         .invalidateCard(cardId)
         .then(() => {
@@ -1344,7 +1347,7 @@ export function SessionPane({
           });
         });
     },
-    [highspeedCardService, sessionId],
+    [hasProductAccount, highspeedCardService, sessionId],
   );
   // 激活动效的一次性请求：只由发送路径 draw 新命中登记，composer 锁定入场方式后消费。
   const [highspeedActivationCardId, setHighspeedActivationCardId] = useState<string | null>(null);
@@ -1406,7 +1409,7 @@ export function SessionPane({
   }
   useEffect(() => {
     let disposed = false;
-    if (!sessionId) {
+    if (!hasProductAccount || !sessionId) {
       setActiveHighspeedCard(null);
       return () => undefined;
     }
@@ -1434,7 +1437,7 @@ export function SessionPane({
     return () => {
       disposed = true;
     };
-  }, [highspeedCardService, sessionId]);
+  }, [hasProductAccount, highspeedCardService, sessionId]);
   useEffect(() => {
     if (!activeHighspeedCard) return;
     const cardId = activeHighspeedCard.cardId;
@@ -1504,7 +1507,7 @@ export function SessionPane({
     };
   }, [refreshHighspeedAutoShareClock, sessionId]);
   useEffect(() => {
-    if (!sessionId || snapshot?.sessionId !== sessionId) return;
+    if (!hasProductAccount || !sessionId || snapshot?.sessionId !== sessionId) return;
     const terminalStates = new Set(["completedSuccess", "completedInterrupted", "failed"]);
     const partition = getConversationRowsPartition(snapshot.rows.window);
     // 只有带 highspeed 元数据与 sourceCommandId 的行会被 hydration 采用；历史段索引按引用缓存。
@@ -1700,6 +1703,7 @@ export function SessionPane({
       }
     }
   }, [
+    hasProductAccount,
     highspeedAutoShareClock,
     highspeedCardService,
     highspeedOwner,
@@ -3954,6 +3958,7 @@ export function SessionPane({
         taskId: string,
         submissionSelection?: ModelSelection,
       ): Promise<HighspeedPrepareTurnResult | null> => {
+        if (!hasProductAccount) return null;
         // 规则 15：prepare 的选择与本次提交同源——用户刚切换的模型必须在首次发送就驱动
         // admission。曾按会话投影旧组合抽卡，抽中后把用户切到非 Coding Plan 模型的提交
         // 覆盖成卡模型，表现为"选了别的模型还是抽中加速"。
@@ -4064,6 +4069,7 @@ export function SessionPane({
       },
     [
       draftConfigRef,
+      hasProductAccount,
       highspeedCardService,
       readGroupedDraftId,
       resolveInitialDraftConfig,

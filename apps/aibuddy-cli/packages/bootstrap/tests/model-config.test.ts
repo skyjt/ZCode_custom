@@ -35,8 +35,8 @@ describe("createRuntimeAiSdkModelExecutionConfig", () => {
     expect(config).toMatchObject({
       defaultHeaders: {
         "User-Agent": "AIbuddy/3.9.0",
-        "X-AIbuddy-App-Version": "3.9.0",
-        "X-Title": "Z Code@electron",
+        "X-ZCode-App-Version": "3.9.0",
+        "X-Title": "AIbuddy@electron",
       },
       endpointRoutingPort,
       network: {
@@ -63,8 +63,8 @@ describe("buildCliAIbuddySourceHeaders", () => {
       ),
     ).toMatchObject({
       "User-Agent": "AIbuddy/3.9.0",
-      "X-Title": "Z Code@cli",
-      "X-AIbuddy-App-Version": "3.9.0",
+      "X-Title": "AIbuddy@cli",
+      "X-ZCode-App-Version": "3.9.0",
     });
   });
 

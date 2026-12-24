@@ -59,12 +59,12 @@ export function buildCliAIbuddySourceHeaders(
   return {
     "HTTP-Referer": resolveRuntimeAIbuddyEndpointOrigin(env),
     "User-Agent": `AIbuddy/${appVersion ?? "unknown"}`,
-    ...(appVersion ? { "X-AIbuddy-App-Version": appVersion } : {}),
+    ...(appVersion ? { "X-ZCode-App-Version": appVersion } : {}),
     "X-Title": `AIbuddy@${sourceTitle}`,
     "X-Release-Channel": resolveRuntimeAIbuddyEnv(env),
     "X-Client-Language": locale ?? "unknown",
     "X-Client-Timezone": timezone ?? "unknown",
-    "X-AIbuddy-Agent": "glm",
+    "X-ZCode-Agent": "glm",
     ...createRuntimePlatformHeaders(),
   };
 }

@@ -46,8 +46,8 @@ describe("createProviderEndpointRoutingSourceHeaders", () => {
       "X-Os-Version": readOsRelease(),
       "X-Platform": `${process.platform}-${readOsArch()}`,
       "X-Release-Channel": "test",
-      "X-Title": "Z Code@electron",
-      "X-AIbuddy-App-Version": "1.2.3",
+      "X-Title": "AIbuddy@electron",
+      "X-ZCode-App-Version": "1.2.3",
     });
     expect(headers).not.toHaveProperty("Authorization");
   });
@@ -70,7 +70,7 @@ describe("createProviderEndpointRoutingSourceHeaders", () => {
       "HTTP-Referer": "https://zcode.z.ai",
       "User-Agent": "AIbuddy/2.0.0",
       "X-Release-Channel": "production",
-      "X-Title": "Z Code@cli",
+      "X-Title": "AIbuddy@cli",
     });
     expect(headers).not.toHaveProperty("X-Device-Mid");
   });

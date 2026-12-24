@@ -423,3 +423,35 @@ test("public Host configuration requests ignore product tokens from legacy calle
   assert.equal(tokenReads, 0);
   assert.deepEqual(calls, Array(3).fill("/api/v1/client/configs"));
 });
+
+test("anonymous API requests preserve the upstream version header and AIbuddy identity", async () => {
+  const { buildAIbuddySourceHeadersFromContext } = await import("@aibuddy/shared");
+  const { createMarketingTouchService } =
+    await import("../src/marketing-touch/marketingTouchService.js");
+  const appVersion = "4.2.0";
+  const sourceHeaders = buildAIbuddySourceHeadersFromContext({ appVersion });
+  assert.equal(sourceHeaders["X-ZCode-App-Version"], appVersion);
+  assert.equal(sourceHeaders["User-Agent"], `AIbuddy/${appVersion}`);
+  assert.equal(sourceHeaders["X-Title"], "AIbuddy@electron");
+  assert.equal(new Headers(sourceHeaders).has("Authorization"), false);
+
+  const service = createMarketingTouchService({
+    appVersion,
+    baseUrl: "https://fixture.invalid",
+    getToken: async () => null,
+    getDeviceMid: () => "142db938-07af-495e-9759-20f97511ac41",
+    apiClient: {
+      async request(_input, init) {
+        const headers = new Headers(init?.headers);
+        assert.equal(headers.get("X-ZCode-App-Version"), appVersion);
+        assert.equal(headers.has("Authorization"), false);
+        return Response.json({
+          code: 0,
+          data: { server_time: 1, language: "zh-CN", deliveries: [] },
+        });
+      },
+    },
+  });
+  const response = await service.query({ locale: "zh-CN" });
+  assert.deepEqual(response.deliveries, []);
+});
