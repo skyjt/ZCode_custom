@@ -10,17 +10,19 @@ import { seedSessionPaneRetentionFixture } from "../packages/desktop/test/e2e/he
 
 assert(process.argv[2], "需要指定打包后的桌面可执行文件");
 const executablePath = resolve(process.argv[2]);
+const empty = process.argv.includes("--empty");
 const home = await mkdtemp(join(tmpdir(), "aibuddy-session-performance-"));
 const prefix = "sess_probe_retention_";
 let app;
 try {
-  await seedSessionPaneRetentionFixture({
-    e2eHomeDir: home,
-    cliEntryPoint: resolve(
-      import.meta.dirname,
-      "../apps/aibuddy-cli/packages/cli/dist/aibuddy.cjs",
-    ),
-  });
+  if (!empty)
+    await seedSessionPaneRetentionFixture({
+      e2eHomeDir: home,
+      cliEntryPoint: resolve(
+        import.meta.dirname,
+        "../apps/aibuddy-cli/packages/cli/dist/aibuddy.cjs",
+      ),
+    });
   const env = {
     ...process.env,
     HOME: home,
@@ -40,6 +42,43 @@ try {
     args: process.platform === "linux" ? ["--no-sandbox", "--disable-gpu"] : [],
   });
   const page = await app.firstWindow();
+  if (empty) await testFreshWindow(page);
+  else await testSessions(page);
+} finally {
+  await app?.close();
+  await rm(home, { recursive: true, force: true });
+}
+
+async function testFreshWindow(page) {
+  await page.locator('[contenteditable="true"]:visible').first().waitFor({ timeout: 60000 });
+  console.log(JSON.stringify({ phase: "first", pid: app.process().pid }));
+  // 只记录主进程 PID 和服务名，不主动执行 GC。先完整测量，再触发 IPC。
+  const services = () =>
+    app.evaluate(({ app }) =>
+      app.getAppMetrics().flatMap(({ name }) => (name?.startsWith("aibuddy-") ? [name] : [])),
+    );
+  for (const ms of [12000, 33000, 22000]) {
+    await pause(ms);
+    const names = await services();
+    console.log(JSON.stringify({ services: names }));
+    assert(!names.includes("aibuddy-extension-host"));
+    if (process.platform === "linux") assert(!names.includes("aibuddy-preinstalled-tools"));
+  }
+  const [first, second] = await page.evaluate(() =>
+    Promise.all([
+      window.aibuddy.getPreinstalledToolsState(),
+      window.aibuddy.getPreinstalledToolsState(),
+    ]),
+  );
+  assert.deepEqual(first, second);
+  assert.equal(
+    (await services()).filter((name) => name === "aibuddy-preinstalled-tools").length,
+    1,
+  );
+  console.log("PASS: fresh window and concurrent requests for preinstalled tools");
+}
+
+async function testSessions(page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const pane = page.getByTestId("v4-session-pane-workspace-main");
@@ -177,7 +216,4 @@ try {
   );
   await sample("reopen");
   console.log("PASS: eight histories opened, original message and unsent draft recovered");
-} finally {
-  await app?.close();
-  await rm(home, { recursive: true, force: true });
 }
