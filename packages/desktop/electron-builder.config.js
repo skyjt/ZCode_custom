@@ -4,6 +4,7 @@ import { chmod, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { stageUosRuntime } from "./scripts/stage-uos-runtime.mjs";
 import { stageSpellcheckDictionaries } from "./scripts/stage-spellcheck-dictionaries.mjs";
 import { HELPER_APP_NAME } from "@aibuddy/aibuddy-cua/broker/helperConstants";
 import { runCommand, runCommandAndReadStdout } from "../../scripts/spawn-command.mjs";
@@ -772,6 +773,9 @@ export default {
     }
   },
   afterPack: async (context) => {
+    if (context.electronPlatformName === "linux" && targetPlatform.key === "linux-x64") {
+      await stageUosRuntime(join(context.appOutDir, "resources/uos-desktop"));
+    }
     const actualWindowsTarget =
       context.electronPlatformName === "win32"
         ? resolveElectronBuilderWindowsTarget({
@@ -877,6 +881,7 @@ export default {
               "desktop_access.py",
               "vision_tools.py",
               "vision_access.py",
+              "cua_driver.py",
               "x11_input.py",
             ],
           },
@@ -888,9 +893,6 @@ export default {
             from: resolve(workspaceRoot, "packages/ui/src/settings/uosVisionMcp.json"),
             to: "uos-desktop/vision.json",
           },
-          ...(targetPlatform.key === "linux-x64"
-            ? [{ from: "bundled-tools/linux-x64/uos-gtk", to: "uos-desktop/gtk37" }]
-            : []),
         ]
       : []),
     ...(targetPlatform.os === "win32"
@@ -1125,6 +1127,7 @@ export default {
       "libnss3",
       "libxss1",
       "libxtst6",
+      ...(targetPlatform.key === "linux-x64" ? ["libxi6", "python3 (>= 3.7)"] : []),
       "xdg-utils",
       "libatspi2.0-0",
       "libuuid1",

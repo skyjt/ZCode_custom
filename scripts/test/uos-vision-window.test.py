@@ -1,5 +1,7 @@
 """End-to-end visual checks only in a fresh, private Xvfb and DBus session."""
 import base64
+import shutil
+import tarfile
 import os
 from pathlib import Path
 import subprocess
@@ -55,17 +57,37 @@ def fixture():
 
 
 def check():
-    sys.path.insert(0, str(BASE))
+    # 与成包一致的本机 x64 驱动副本，禁止从 PATH 或用户目录寻找可执行文件。
+    runtime = Path.cwd() / 'package'
+    runtime.mkdir()
+    for script in BASE.glob('*.py'):
+        shutil.copy(script, runtime)
+    archive = BASE.parent / 'uos-runtime' / 'cua-driver-0.85.0-linux-x64.tar.gz'
+    with tarfile.open(archive) as tf:
+        member = tf.getmember('cua/cua-driver')
+        assert member.isfile()
+        path = runtime / member.name
+        path.parent.mkdir()
+        with tf.extractfile(member) as binary, path.open('wb') as output:
+            shutil.copyfileobj(binary, output)
+        path.chmod(0o755)
+    sys.path.insert(0, str(runtime))
     import vision_access as driver
+
+    prompts = []
 
     def run(name, frame=None, allow=True, change=False, **kwargs):
         def consent():
             for window in Gtk.Window.list_toplevels():
                 if isinstance(window, Gtk.Dialog) and window.get_title() == 'AIbuddy · 通用电脑操作':
+                    prompts.append(name)
+                    if kwargs.get('_offer_task'):
+                        assert window.get_widget_for_response(Gtk.ResponseType.YES).get_label() == '允许本次任务'
                     if change:
                         Path('change').touch()
                         wait('changed')
-                    window.response(Gtk.ResponseType.ACCEPT if allow else Gtk.ResponseType.CANCEL)
+                    window.response(Gtk.ResponseType.YES if allow == 'task' else
+                                    Gtk.ResponseType.ACCEPT if allow else Gtk.ResponseType.CANCEL)
                     return False
             return True
         handle = GLib.timeout_add(95, consent)
@@ -104,7 +126,18 @@ def check():
     assert out['ok'], out
     wait('input')
     assert Path('input').read_text() == "内网测试 OK"
-    shot = run('screenshot')
+    shot = run('screenshot', allow='task', _offer_task=True, _project="隔离项目")
+    assert shot.get('_approved_task')
+    prompts.clear()
+    Path('clicked').unlink()
+    # 首次检查后撤销的完全访问不能继续发送鼠标或按键。该临时 HOME 没有授权记录。
+    out = run('click', shot['_frame'], _authorized=True, _full_access=[os.getcwd(), os.getcwd()], **point)
+    assert out.get('error') == 'access_revoked' and not Path('clicked').exists(), out
+    out = run('click', shot['_frame'], _authorized=True, **point)
+    assert out['ok'], out
+    wait('clicked')
+    shot = run('screenshot', _authorized=True)
+    assert shot['ok'] and not prompts, prompts
     Path('clicked').unlink()
     out = run('click', shot['_frame'], change=True, **point)
     assert out.get('error') == "target_changed", out

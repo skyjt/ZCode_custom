@@ -17,11 +17,12 @@ def main():
              and not any(os.getenv(k) for k in ("WAYLAND_DISPLAY", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY")))
     base = Path("/opt/AIbuddy/resources/uos-desktop")
     print("系统", platform.machine(), *platform.libc_ver(), "Python", platform.python_version())
-    resources = ("server.py", "vision_tools.py", "vision_access.py", "x11_input.py", "vision.json")
+    resources = ("server.py", "vision_tools.py", "vision_access.py", "cua_driver.py", "x11_input.py", "vision.json")
     ready = [
         report("Linux x64", sys.platform == "linux" and platform.machine() == "x86_64"),
         report("系统 Python 3.7 或以上", sys.version_info >= (3, 7) and sys.executable == "/usr/bin/python3"),
         report("通用电脑操作资源", all((base / name).is_file() for name in resources)),
+        report("随包 Cua Driver", os.access(str(base / "cua/cua-driver"), os.X_OK)),
         report("普通用户本地 X11", local),
     ]
     if not all(ready):

@@ -26,7 +26,7 @@ def fit(pixels, max_width, max_height):
                                GdkPixbuf.InterpType.BILINEAR)
 
 
-def capture(action=None):
+def capture(action=None, need_preview=True):
     root = Gdk.get_default_root_window()
     width, height = root.get_width(), root.get_height()
     if root.get_scale_factor() != 1 or width * height > 16777216 or min(width, height) < 100:
@@ -48,7 +48,7 @@ def capture(action=None):
             area = pixels.new_subpixbuf(left, top, min(width, x+20)-left, min(height, y+20)-top)
             patches.append(area.copy().get_pixels())
         frame["patches"] = patches
-    return fit(pixels, 1440, 1080), frame
+    return (fit(pixels, 1440, 1080) if need_preview else None), frame
 
 
 def encode(pixels):
@@ -138,7 +138,7 @@ def describe(action):
     return detail + "    " + " → ".join("(%s, %s)" % p for p in points(action))
 
 
-def approve(pixels, frame, action, deadline):
+def approve(pixels, frame, action, deadline, project=None):
     share = not action
     dialog = Gtk.Dialog(title="AIbuddy · 通用电脑操作", modal=True)
     dialog.set_keep_above(True)
@@ -148,6 +148,9 @@ def approve(pixels, frame, action, deadline):
     if share:
         dialog.add_button("3 秒后重拍", Gtk.ResponseType.APPLY)
     dialog.add_button("仅发送这张图" if share else "仅执行这一次", Gtk.ResponseType.ACCEPT)
+    if share and project:
+        grant = dialog.add_button("允许本次任务", Gtk.ResponseType.YES)
+        grant.get_style_context().add_class("suggested-action")
     dialog.set_default_response(Gtk.ResponseType.CANCEL)
     body = dialog.get_content_area()
     body.set_spacing(10)
@@ -159,8 +162,14 @@ def approve(pixels, frame, action, deadline):
         widget.set_line_wrap_mode(2)
         body.add(widget)
 
-    label("将这张完整桌面截图发送给当前模型？请检查其他窗口、通知和敏感信息。" if share
-          else describe(action))
+    if share and project:
+        # 项目名来自本机路径，不能让其中的换行或方向控制字符伪造授权说明。
+        name = "".join(ch for ch in project if ch.isprintable())[:36]
+        label("允许「" + name + "」的本次任务操作电脑？")
+        label("允许后，当前模型可反复接收完整桌面截图，操作鼠标、键盘和剪贴板，不再逐次询问。请先隐藏敏感信息。")
+    else:
+        label("将这张完整桌面截图发送给当前模型？请检查其他窗口、通知和敏感信息。" if share
+              else describe(action))
     body.add(Gtk.Image.new_from_pixbuf(preview(pixels, frame, action)))
     if action.get("text"):
         box = Gtk.ScrolledWindow()
@@ -171,7 +180,10 @@ def approve(pixels, frame, action, deadline):
         text.get_buffer().set_text(action["text"])
         box.add(text)
         body.add(box)
-    label("本机单次授权，30 秒内未确认将拒绝。" if share else "操作会立即生效。请检查目标，30 秒内未确认将拒绝。")
+    if share and project:
+        label("在 AIbuddy 停止任务可撤销。任务结束自动失效。30 秒未确认将拒绝。")
+    else:
+        label("本机单次授权，30 秒内未确认将拒绝。" if share else "操作会立即生效。请检查目标，30 秒内未确认将拒绝。")
     dialog.show_all()
     timer = GLib.timeout_add(max(1, int(1000 * (deadline-time.monotonic()))),
                              lambda: dialog.response(Gtk.ResponseType.CANCEL))
@@ -185,17 +197,20 @@ def approve(pixels, frame, action, deadline):
         Gdk.Display.get_default().sync()
 
 
-def observe(device):
+def observe(device, request):
+    project = request.get("_project") if request.get("_offer_task") else None
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         focus = device.focus()
         pixels, frame = capture()
         pixels, image = encode(pixels)
         frame.update(focus=focus, image_width=pixels.get_width(), image_height=pixels.get_height())
-        response = approve(pixels, frame, {}, deadline)
-        if response == Gtk.ResponseType.ACCEPT:
+        response = (Gtk.ResponseType.ACCEPT if request.get("_authorized")
+                    else approve(pixels, frame, {}, deadline, project))
+        approved_task = bool(project) and response == Gtk.ResponseType.YES
+        if approved_task or response == Gtk.ResponseType.ACCEPT:
             return dict(ok=True, width=pixels.get_width(), height=pixels.get_height(),
-                        _frame=frame, _image=image)
+                        _frame=frame, _image=image, _approved_task=approved_task)
         if response != Gtk.ResponseType.APPLY or time.monotonic()+3 > deadline:
             break
         time.sleep(3)
@@ -210,20 +225,39 @@ def act(device, request):
     stale = dict(ok=False, error="target_changed")
     if keyboard and (frame["focus"] <= 1 or device.focus() != frame["focus"]):
         return stale
-    pixels, current = capture(action)
+    authorized = request.get("_authorized") is True
+    pixels, current = capture(action, need_preview=not authorized)
     if not compatible(frame, current, action):
         return stale
-    response = approve(pixels, current, action, time.monotonic()+30)
-    if response != Gtk.ResponseType.ACCEPT:
-        return dict(ok=False, error="denied")
-    # 让窗口管理器撤下授权窗口并恢复焦点，仍需复核，绝不强行抢回焦点。
-    time.sleep(.18)
-    _, checked = capture(action)
-    if (time.monotonic() >= request["_expires"] or not compatible(current, checked, action)
-            or targets != [device.at(x,y) for x,y in points(action)]):
-        return stale
-    device.perform(action, expected_focus=frame["focus"] if keyboard else None,
-                   expected_top=targets[0] if targets else None)
+    if not authorized:
+        response = approve(pixels, current, action, time.monotonic()+30)
+        if response != Gtk.ResponseType.ACCEPT:
+            return dict(ok=False, error="denied")
+        # 仅弹窗模式等待窗口管理器恢复焦点，任务授权下无需这段等待。
+        time.sleep(.18)
+
+    def recheck():
+        # 授权弹窗关闭或驱动启动期间目标可能变化。要在最后一次发出输入前重新取样。
+        _, checked = capture(action, need_preview=False)
+        if time.monotonic() >= request["_expires"] or not compatible(current, checked, action):
+            raise RuntimeError("target_changed")
+        if request.get("_full_access"):
+            from vision_tools import full_access_allowed
+            if not full_access_allowed(*request["_full_access"]):
+                raise RuntimeError("access_revoked")
+
+    if keyboard:
+        recheck()
+        device.perform(action, expected_focus=frame["focus"])
+    elif os.uname().machine == "x86_64":
+        from cua_driver import perform_pointer
+        perform_pointer(device, action, targets, recheck=recheck)
+    else:
+        # 旧架构没有 x64 可执行文件，保留原生 X11 输入路径，不对失败动作做回退重放。
+        recheck()
+        if targets != [device.at(x,y) for x,y in points(action)]:
+            return stale
+        device.perform(action, expected_top=targets[0])
     return dict(ok=True, status="input_sent", verify="Use a new screenshot to check the result. Never repeat blindly.")
 
 
@@ -261,7 +295,7 @@ def execute(request):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             load_gtk()
             if request["action"] == "screenshot":
-                return observe(device)
+                return observe(device, request)
             return act(device, request)
     except BlockingIOError:
         return dict(ok=False, error="busy")

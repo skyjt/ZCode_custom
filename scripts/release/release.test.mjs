@@ -59,3 +59,21 @@ test("desktop packaging retains strict dependency collection without the shadcn 
   const config = await readFile("packages/desktop/electron-builder.config.js", "utf8");
   assert.match(config, /allowMissingDependencies:\s*false/);
 });
+
+test("offline Linux x64 resources include the pinned Cua executable and license", async () => {
+  const { stageUosRuntime } = await import("../../packages/desktop/scripts/stage-uos-runtime.mjs");
+  const dir = await mkdtemp(join(tmpdir(), "aibuddy-uos-runtime-"));
+  try {
+    await stageUosRuntime(dir);
+    const driver = await readFile(join(dir, "cua/cua-driver"));
+    assert.equal(
+      createHash("sha256").update(driver).digest("hex"),
+      "3381515b3ce5bfb59025c0247da70ed8d40dcc0cdfb8477d2763eeae08bf07b1",
+    );
+    assert.match(await readFile(join(dir, "cua/LICENSE.md"), "utf8"), /Cua AI/);
+    assert.match(await readFile(join(dir, "cua/THIRD_PARTY_NOTICES.md"), "utf8"), /MIT License/);
+    assert.ok((await readFile(join(dir, "gtk37/girepository-1.0/Gtk-3.0.typelib"))).length);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

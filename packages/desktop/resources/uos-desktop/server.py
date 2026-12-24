@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 
+TASK_IDLE_SECONDS = 15 * 60
 VISION = sys.argv[1:] == ["--vision"]
 BASE = os.path.dirname(os.path.abspath(__file__))
 if VISION:
@@ -58,14 +59,28 @@ def context_key(params):
             or ctx.get("client_mode") != "desktop-continuous"
             or ctx.get("delivery_kind") != "desktop-continuous"):
         return None
-    return sid, ctx.get("workspace_identity"), ctx.get("workspace_path")
+    identity = ctx.get("workspace_identity")
+    if identity is not None and not isinstance(identity, str):
+        return None
+    turn = ctx.get("turn_id")
+    if not isinstance(turn, str) or not turn.strip():
+        turn = None
+    path = ctx["workspace_path"]
+    scope = None
+    if VISION and turn and ctx.get("uos_full_access_eligible") is True:
+        candidate = (path, (identity or "").strip() or path)
+        if vision_tools.full_access_allowed(*candidate):
+            scope = candidate
+    return sid, identity, path, turn if VISION else None, scope
 
 
 class Server:
     def __init__(self):
-        self.worker = self.approval = None
+        self.worker = self.approval = self.grant = None
 
-    def stop(self):
+    def stop(self, keep_grant=False):
+        if not keep_grant:
+            self.grant = None
         child = self.worker
         if child is not None:
             if child.poll() is None:
@@ -92,9 +107,21 @@ class Server:
                 or (not VISION and not all(isinstance(v, str) for v in args.values()))):
             return refuse(rid, "invalid_request")
         if VISION:
+            # 授权只认当前连接内由运行时提供的任务。切换后再回到旧上下文也不能恢复。
+            if ((self.approval and self.approval[0] != context)
+                    or (self.grant and (self.grant[0] != context or self.grant[1] <= time.monotonic()))):
+                self.stop()
             args, error = vision_tools.admit(name, args, context, self.approval)
             if error:
                 return refuse(rid, error)
+            # 不把完全访问复制成任务授权。设置关闭时，旧图和旧权限在下一次调用前一起失效。
+            _, _, _, turn, scope = context
+            self.offer_task = name == "screenshot" and bool(turn) and not (scope or self.grant)
+            args.update(_authorized=bool(scope or self.grant), _offer_task=self.offer_task)
+            if scope:
+                args["_full_access"] = scope
+            if self.offer_task:
+                args["_project"] = os.path.basename(os.getcwd()) or "/"
         elif name != "inspect":
             if not all(re.fullmatch("[0-9a-f]{32}", args[k]) for k in TARGET):
                 return refuse(rid, "invalid_request")
@@ -103,7 +130,7 @@ class Server:
                     or target[2] != args["window_id"]
                     or target[3].get(args["element_id"]) != ("button" if name == "click" else "entry")):
                 return refuse(rid, "inspect_first")
-        # 一次检查只供同一会话的下一次操作引用，真正授权由临时 GTK 窗口逐次询问。
+        # 一次检查只供同一会话的下一次操作引用，任务授权与单次截图票据分别管理。
         self.approval = None
         self.request_id, self.context, self.action = rid, context, name
         self.deadline = time.monotonic() + 50
@@ -134,12 +161,20 @@ class Server:
             data = json.loads(self.output)
         except ValueError:
             data = {"ok": False, "error": "unavailable"}
-        self.stop()
+        if (self.action == "screenshot" and self.context[-1]
+                and not vision_tools.full_access_allowed(*self.context[-1])):
+            self.stop()
+            return refuse(self.request_id, "access_revoked")
+        approved = data.pop("_approved_task", False) is True
+        self.stop(keep_grant=VISION and (data.get("ok") or data.get("error") in
+                                       ("target_changed", "input_busy", "busy")))
         if self.action == "screenshot" and data.get("ok"):
             self.approval = vision_tools.remember(self.context, data)
         elif self.action == "inspect" and data.get("ok"):
             self.approval = (self.context, time.monotonic() + 120, data["window_id"],
                              {item["element_id"]: item["role"] for item in data["elements"]})
+        if VISION and data.get("ok") and (self.grant or (self.offer_task and approved)):
+            self.grant = (self.context, time.monotonic() + TASK_IDLE_SECONDS)
         tool_result(self.request_id, data)
 
     def handle(self, request):
@@ -155,7 +190,7 @@ class Server:
         if method == "initialize":
             result(rid, {"protocolVersion": params.get("protocolVersion", "2025-06-18"),
                          "capabilities": {"tools": {}},
-                         "serverInfo": {"name": "uos-vision" if VISION else "uos-desktop", "version": "0.2.0"}})
+                         "serverInfo": {"name": "uos-vision" if VISION else "uos-desktop", "version": "0.3.0" if VISION else "0.2.0"}})
         elif method == "ping":
             result(rid, {})
         elif method == "tools/list":
@@ -177,13 +212,18 @@ class Server:
             if self.worker:
                 sources.append(self.worker.stdout)
                 timeout = max(0, self.deadline - time.monotonic())
-            elif self.approval:
-                # 超时后立即释放窗口或低分辨率检查信息，不等到下一次工具调用。
-                timeout = max(0, self.approval[1] - time.monotonic())
+            else:
+                # 图像票据过期不结束任务。按较早的截止时间睡眠，不轮询桌面。
+                deadlines = [v[1] for v in (self.approval, self.grant) if v]
+                if deadlines:
+                    timeout = max(0, min(deadlines) - time.monotonic())
             ready, _, _ = select.select(sources, [], [], timeout)
             if not ready:
                 if not self.worker:
-                    self.approval = None
+                    if self.approval and self.approval[1] <= time.monotonic():
+                        self.approval = None
+                    if self.grant and self.grant[1] <= time.monotonic():
+                        self.stop()
                     continue
                 self.stop()
                 refuse(self.request_id, "timeout")

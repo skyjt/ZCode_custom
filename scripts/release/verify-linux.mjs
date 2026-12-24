@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, open, readdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { access, constants, mkdir, open, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -45,6 +46,27 @@ async function verifyDeb(deb, arch, output) {
     join(app, "resources/app.asar"),
     join(output, "asar"),
   ]);
+  if (arch === "x64") {
+    const uos = join(app, "resources/uos-desktop");
+    const driver = join(uos, "cua/cua-driver");
+    await access(driver, constants.X_OK);
+    assert.equal(
+      createHash("sha256")
+        .update(await readFile(driver))
+        .digest("hex"),
+      "3381515b3ce5bfb59025c0247da70ed8d40dcc0cdfb8477d2763eeae08bf07b1",
+      "Expected the Debian 10 build of Cua Driver 0.85.0",
+    );
+    for (const file of [
+      "cua_driver.py",
+      "cua/LICENSE.md",
+      "cua/THIRD_PARTY_NOTICES.md",
+      "gtk37/gi/_gi.cpython-37m-x86_64-linux-gnu.so",
+      "gtk37/girepository-1.0/Gtk-3.0.typelib",
+    ]) {
+      await access(join(uos, file), constants.R_OK);
+    }
+  }
   const binaries = [];
   for await (const path of walk(output)) {
     const handle = await open(path, "r");
