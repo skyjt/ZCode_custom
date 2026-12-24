@@ -4,6 +4,7 @@ import { chmod, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { stageSpellcheckDictionaries } from "./scripts/stage-spellcheck-dictionaries.mjs";
 import { HELPER_APP_NAME } from "@aibuddy/aibuddy-cua/broker/helperConstants";
 import { runCommand, runCommandAndReadStdout } from "../../scripts/spawn-command.mjs";
 import {
@@ -763,6 +764,9 @@ export default {
     const extractedLicenseRoot =
       context.electronPlatformName === "darwin" ? resources : context.appOutDir;
     await stageElectronNotices(extractedLicenseRoot, resources, framework.version);
+    if (context.electronPlatformName !== "darwin") {
+      await stageSpellcheckDictionaries(resources, desktopElectronVersion);
+    }
   },
   afterPack: async (context) => {
     const actualWindowsTarget =

@@ -60,6 +60,9 @@ import {
   webContents,
 } from "electron";
 import { randomUUID } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
+import { copyFile, mkdir, readdir } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import type { UtilityProcess as ElectronUtilityProcess } from "electron";
 import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -370,6 +373,39 @@ const localMediaPreviewPathRegistry = createLocalMediaPreviewPathRegistry();
 // 仅本地开发运行默认开启远程调试端口，并允许 e2e 通过环境变量交给 Chromedriver 接管。
 if (!app.isPackaged && process.env.AIBUDDY_DISABLE_FIXED_REMOTE_DEBUGGING_PORT !== "1") {
   app.commandLine.appendSwitch("remote-debugging-port", "9229");
+}
+
+// Electron 默认给每个分区从 Chromium CDN 拉取拼写词典，中文系统也会请求 en-US。
+// 必须早于首个 session，在缓存不存在或损坏时也不能回退到公网。
+const dictionaryRoot = join(process.resourcesPath, "dictionaries");
+if (process.platform !== "darwin") {
+  const dictionaryUrl = pathToFileURL(dictionaryRoot).href + "/";
+  app.on("session-created", (created) =>
+    created.setSpellCheckerDictionaryDownloadURL(dictionaryUrl),
+  );
+}
+
+async function prepareLocalDictionaries() {
+  if (!app.isPackaged || process.platform === "darwin") return;
+  try {
+    const cache = join(app.getPath("sessionData"), "Dictionaries");
+    const languages = new Set(
+      ["en-US", app.getLocale(), ...app.getPreferredSystemLanguages()].map(
+        (language) => language.toLowerCase().split("-")[0],
+      ),
+    );
+    await mkdir(cache, { recursive: true });
+    for (const file of await readdir(dictionaryRoot)) {
+      if (!file.endsWith(".bdic") || !languages.has(file.split("-")[0])) continue;
+      try {
+        await copyFile(join(dictionaryRoot, file), join(cache, file), fsConstants.COPYFILE_EXCL);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
+  } catch (error) {
+    logger.warn("[spellcheck] 本地词典准备失败", error);
+  }
 }
 
 app.setName(runtimeApplicationName);
@@ -2609,6 +2645,7 @@ app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
 
 app.whenReady().then(async () => {
   markMainLaunchAppReady();
+  await prepareLocalDictionaries();
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);
   installLocalMediaPreviewProtocol(session.defaultSession.protocol, {
     isPathAuthorized: localMediaPreviewPathRegistry.isAuthorized,
