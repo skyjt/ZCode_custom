@@ -470,9 +470,9 @@ import {
 const logger = createServiceLogger("aibuddy-agent-service");
 const cuaOperationLogger = createServiceLogger("cua-operation-turn");
 const PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME = "plugin-workspace";
-// 插件管理独占一个无聊天会话的 CLI。清单读完仍让它常驻会额外占用约 127 MiB。
-// 沿用管理器的在途请求、数据库启动和实例身份检查，不能把该超时传给聊天进程。
-const PLUGIN_MANAGEMENT_IDLE_TIMEOUT_MS = 30_000;
+// 启动清单查询后，专用插件管理 CLI 曾与聊天进程重叠驻留 30 秒，多占约 125 MiB。
+// 保留连续操作的复用窗口。管理器在业务结清后计时，存储准备和在途安装期间不回收。
+const PLUGIN_MANAGEMENT_IDLE_TIMEOUT_MS = 10_000;
 // 状态探测完成后释放闲置的 MCP 子进程，只作用于控制面。
 const MCP_STATUS_LANE_IDLE_TIMEOUT_MS = 5 * 60_000;
 // 自定义插件市场首次接入可能需要 clone/copy 仓库，30s 默认协议超时会杀掉健康 agent。
