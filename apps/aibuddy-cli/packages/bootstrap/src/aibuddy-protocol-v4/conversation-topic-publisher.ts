@@ -36,7 +36,6 @@ import {
   clampWorkflowRunsForLegacy,
   coalesceConversationDeltas,
   filterConversationDeltasForProfile,
-  utf8JsonByteLength,
 } from "@aibuddy/shared/aibuddy-protocol-v4";
 import { encodeConversationDeltasForLegacy } from "./conversation-workflow-run-deltas.js";
 import {
@@ -58,6 +57,8 @@ import {
   hydrateConversationCandidate,
   measureConversationSnapshotBytes,
   measureInputAdmissionBytes,
+  nodeJsonByteLength,
+  withCachedSnapshotTextSizes,
   ProjectionPayloadTooLargeError,
   PROJECTION_TERMINAL_RESERVE_BYTES,
 } from "./materialization/index.js";
@@ -199,7 +200,7 @@ export function appendConversationSubscriberBuffer(
   );
   const deltas = coalesceConversationDeltas([...current, ...incoming]);
   if (deltas.length > maxOps) return { kind: "overflow" };
-  const encodedBytes = utf8JsonByteLength({ kind: "deltas", deltas });
+  const encodedBytes = nodeJsonByteLength({ kind: "deltas", deltas });
   if (encodedBytes > byteLimit) return { kind: "overflow" };
   return { kind: "buffered", deltas, encodedBytes };
 }
@@ -380,12 +381,9 @@ export class ConversationTopicPublisher {
     );
   }
 
-  private measureWireSnapshotBytes(snapshot: ConversationSnapshot): number {
-    return measureConversationSnapshotBytes(snapshot, {
-      topic: this.topic,
-      logEpoch: this.logEpoch,
-    });
-  }
+  private readonly measureWireSnapshotBytes = withCachedSnapshotTextSizes((snapshot) =>
+    measureConversationSnapshotBytes(snapshot, { topic: this.topic, logEpoch: this.logEpoch }),
+  );
 
   /**
    * rows/range（游标制）：取 rowId < beforeRowId 的最后 limit 行

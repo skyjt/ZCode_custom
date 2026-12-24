@@ -4,6 +4,7 @@
 
 - publisher 保留唯一投影引用、订阅 registry、保留日志、帧 reservation 和背压水位。
 - wire snapshot、rows/range 与 plans 读取同一份投影快照；行过滤、尾窗及游标语义保持原合同。
+- publisher 可用 `withCachedSnapshotTextSizes` 包装精确计量函数，每个实例最多复用前一尾窗的弱键正文计量。计量副本只交给同步字节函数，实际订阅与分页始终返回原文。
 - admission 测量构造临时候选 QueueItem，只返回字节数，不接纳输入。
 - hydration 只能修改调用方明确传入的未发布候选。返回字节数表示可提交；返回 null 表示必须丢弃候选并沿原严格重放路径重建。
 - 16 MiB 上限、terminal reserve、批量 actions 预留和真实 UTF-8 测量保持不变。

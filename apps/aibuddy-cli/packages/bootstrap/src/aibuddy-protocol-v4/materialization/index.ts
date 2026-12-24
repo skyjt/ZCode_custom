@@ -16,7 +16,8 @@ import type {
 import {
   DELIVERY_PROFILES,
   PROTOCOL_V4_LIMITS,
-  filterConversationRowsForProfile,
+  borrowConversationRowsForProfile,
+  lowerBoundConversationRow,
   utf8JsonByteLength,
 } from "@aibuddy/shared/aibuddy-protocol-v4";
 import type { ProductProjection } from "../product-projection.js";
@@ -27,6 +28,7 @@ import type {
   ConversationInputAdmission,
   ConversationWireIdentity,
 } from "./contract.js";
+export { withCachedSnapshotTextSizes } from "./snapshot-text-sizes.js";
 export class ProjectionPayloadTooLargeError extends Error {
   readonly reasonCode = "proto.payloadTooLarge";
 
@@ -49,13 +51,15 @@ const TERMINAL_PLAN_STATUSES: ReadonlySet<ToolCallRow["status"]> = new Set([
 ]);
 
 /**
- * cold replay 会高频测量临时 delta；TextEncoder 会为每次测量再分配完整 Uint8Array。
+ * 订阅缓冲和 cold replay 会高频测量临时 delta；TextEncoder 会为每次测量再分配完整 Uint8Array。
  * CLI 已固定运行在 Node，这里对同一 JSON 文本直接计算精确 UTF-8 字节数，不做近似估算。
  */
-export function coldHydrationJsonByteLength(value: unknown): number {
+export function nodeJsonByteLength(value: unknown): number {
   const json = JSON.stringify(value);
   return json === undefined ? 0 : Buffer.byteLength(json, "utf8");
 }
+
+export { nodeJsonByteLength as coldHydrationJsonByteLength };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -91,21 +95,16 @@ export function conversationWireSnapshot(
   snapshot: ConversationSnapshot,
   profile: DeliveryProfile = DELIVERY_PROFILES.continuous,
 ): ConversationSnapshot {
-  const visibleRows = filterConversationRowsForProfile(snapshot.rows.window, profile);
-  const visibleSnapshot: ConversationSnapshot = {
+  const visibleRows = borrowConversationRowsForProfile(snapshot.rows.window, profile);
+  // 旧实现每次精确测量先展开整段历史，再截尾。只复制要发布的行，短窗口也不得与投影共用数组。
+  return {
     ...snapshot,
     rows: {
       ...snapshot.rows,
-      window: visibleRows,
+      window: visibleRows.slice(-PROTOCOL_V4_LIMITS.snapshotTailWindowRows),
       totalCount: visibleRows.length,
       firstRowId: visibleRows[0]?.rowId ?? null,
     },
-  };
-  const limit = PROTOCOL_V4_LIMITS.snapshotTailWindowRows;
-  if (visibleRows.length <= limit) return visibleSnapshot;
-  return {
-    ...visibleSnapshot,
-    rows: { ...visibleSnapshot.rows, window: visibleRows.slice(-limit) },
   };
 }
 
@@ -216,21 +215,22 @@ export function conversationRowsRange(
   deliveryProfile: DeliveryProfileName = "replayable",
 ): V4ConversationRowsRangeResult {
   const limit = Math.max(1, Math.min(params.limit, PROTOCOL_V4_LIMITS.rowsRangeMaxLimit));
-  const visibleRows = filterConversationRowsForProfile(
+  const visibleRows = borrowConversationRowsForProfile(
     snapshot.rows.window,
     DELIVERY_PROFILES[deliveryProfile],
   );
-  const eligible =
+  // 活跃分支的 rowId 单调递增，但 rewind 后可能有空洞。定位排他游标后只复制当前页。
+  const end =
     params.beforeRowId === undefined
-      ? visibleRows
-      : visibleRows.filter((row) => row.rowId < (params.beforeRowId as number));
-  const rows = eligible.slice(-limit);
+      ? visibleRows.length
+      : lowerBoundConversationRow(visibleRows, params.beforeRowId);
+  const rows = visibleRows.slice(Math.max(0, end - Math.trunc(limit)), end);
   return {
     rows,
     atSeq: snapshot.seq,
     atRevision: snapshot.revision,
     atLogEpoch: snapshot.logEpoch,
-    hasMore: eligible.length > rows.length,
+    hasMore: end > rows.length,
   };
 }
 
@@ -342,7 +342,7 @@ export function hydrateConversationCandidate({
       });
       if (wireDeltas.length > 0) {
         encodedGrowthSinceMeasurement +=
-          coldHydrationJsonByteLength({ kind: "deltas", deltas: wireDeltas }) +
+          nodeJsonByteLength({ kind: "deltas", deltas: wireDeltas }) +
           HYDRATION_EVENT_WIRE_OVERHEAD_BYTES;
       }
     }

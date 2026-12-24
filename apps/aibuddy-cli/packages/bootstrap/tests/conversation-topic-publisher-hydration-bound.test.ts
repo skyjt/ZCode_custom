@@ -11,6 +11,7 @@ import {
 } from "@aibuddy/contracts";
 import { PROTOCOL_V4_LIMITS, utf8JsonByteLength } from "@aibuddy/shared/aibuddy-protocol-v4";
 import {
+  appendConversationSubscriberBuffer,
   coldHydrationJsonByteLength,
   ConversationTopicPublisher,
   PROJECTION_TERMINAL_RESERVE_BYTES,
@@ -109,7 +110,7 @@ describe("cold hydration wire payload upper bound", () => {
     ["ASCII", { kind: "deltas", deltas: [{ text: "plain text" }] }],
     ["中文", { text: "冷启动恢复" }],
     ["emoji", { text: "ready 🚀" }],
-    ["JSON 转义", { text: "quote: \\\" slash: \\\\ newline:\n tab:\t" }],
+    ["JSON 转义", { text: 'quote: \\" slash: \\\\ newline:\n tab:\t' }],
     ["未配对 surrogate", { text: "\ud800" }],
   ])("cold-only byte length 对 %s 保持 shared 精确结果", (_name, value) => {
     expect(coldHydrationJsonByteLength(value)).toBe(utf8JsonByteLength(value));
@@ -372,4 +373,44 @@ describe("cold hydration wire payload upper bound", () => {
         .map((row) => row.text),
     ).toEqual(["第一问"]);
   });
+});
+
+it("长正文不在后续每条事件的计量帧内重复编码，两种订阅保持原文", () => {
+  const publisher = new ConversationTopicPublisher("session-1", "epoch-1");
+  const input = 'const foo = "雪❄";\n'.repeat(3000);
+  publisher.ingest(sessionEvent(1, SessionEventType.TurnStarted, { input, turnNumber: 1 }, "turn"));
+  wireByteProbe.inputs.length = 0;
+  publisher.ingest(checkpoint(2));
+  const bytes = publisher.getWireSnapshotLogicalBytes();
+  expect(snapshotMeasurementCount()).toBeGreaterThan(0);
+  expect(JSON.stringify(wireByteProbe.inputs)).not.toContain("雪❄");
+  for (const deliveryProfile of ["continuous", "replayable"] as const) {
+    const { frame } = publisher.subscribe({ connectionId: deliveryProfile, deliveryProfile });
+    expect(frame?.payload.kind).toBe("snapshot");
+    expect(JSON.stringify(frame)).toContain("雪❄");
+    expect(bytes).toBe(
+      utf8JsonByteLength({
+        ...frame,
+        subscriptionId: `sub-epoch-1-${Number.MAX_SAFE_INTEGER}`,
+        sentAt: Number.MAX_SAFE_INTEGER,
+      }),
+    );
+  }
+});
+
+it("订阅缓冲直接计量含转义的正文，按精确 UTF-8 边界决定溢出", () => {
+  const deltas = [
+    { op: "row.delta", path: "text", rowId: 1, append: '雪🦀"\n'.repeat(500) } as const,
+  ];
+  const bytes = utf8JsonByteLength({ kind: "deltas", deltas });
+  const encode = vi.spyOn(TextEncoder.prototype, "encode");
+  try {
+    const exact = appendConversationSubscriberBuffer([], deltas, { maxBytes: bytes });
+    const over = appendConversationSubscriberBuffer([], deltas, { maxBytes: bytes - 1 });
+    expect(encode).not.toHaveBeenCalled();
+    expect(exact).toEqual({ kind: "buffered", deltas, encodedBytes: bytes });
+    expect(over).toEqual({ kind: "overflow" });
+  } finally {
+    encode.mockRestore();
+  }
 });

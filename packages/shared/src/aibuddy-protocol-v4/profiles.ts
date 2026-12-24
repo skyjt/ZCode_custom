@@ -12,11 +12,19 @@ import type { ConversationRow } from "./rows.js";
 
 export function filterConversationRowsForProfile(
   rows: readonly ConversationRow[],
-  _profile: DeliveryProfile,
+  profile: DeliveryProfile,
 ): ConversationRow[] {
+  return [...borrowConversationRowsForProfile(rows, profile)];
+}
+
+/** 同步只读视图。快照和分页须先复制需要发布的区间，不能把借用数组带过异步边界。 */
+export function borrowConversationRowsForProfile(
+  rows: readonly ConversationRow[],
+  _profile: DeliveryProfile,
+): readonly ConversationRow[] {
   // HookInvocationRow 已收敛为 desktop/mobile 共用的 client-safe summary；当前没有
   // profile-specific 完整行，仍保留纯函数边界供未来受控 row 使用。
-  return [...rows];
+  return rows;
 }
 
 /**
