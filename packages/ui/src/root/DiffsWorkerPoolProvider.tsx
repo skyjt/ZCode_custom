@@ -4,7 +4,10 @@ import {
   useWorkerPool,
   type WorkerInitializationRenderOptions,
 } from "@pierre/diffs/react";
-import { createDiffsWorkerHighlighterOptions } from "@/lib/diffsHighlighterEngine.js";
+import {
+  createDiffsWorkerHighlighterOptions,
+  resolveDiffsWorkerBudget,
+} from "@/lib/diffsHighlighterEngine.js";
 import { logger } from "@/logger.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/store/index.js";
 import { useAIbuddyStore } from "@/store/StoreProvider.js";
@@ -14,19 +17,6 @@ function createDiffsWorker(): Worker {
     type: "module",
     name: "aibuddy-diffs-worker",
   });
-}
-
-function resolveWorkerPoolSize(): number {
-  if (typeof navigator === "undefined") {
-    return 2;
-  }
-
-  const hardwareConcurrency = navigator.hardwareConcurrency;
-  if (!Number.isFinite(hardwareConcurrency) || hardwareConcurrency <= 0) {
-    return 2;
-  }
-
-  return Math.max(1, Math.min(4, Math.floor(hardwareConcurrency / 2)));
 }
 
 function WorkerRenderOptionsSync({
@@ -73,7 +63,15 @@ export function DiffsWorkerPoolProvider({ children }: { children: ReactNode }) {
     [codePreviewSettings.darkTheme, codePreviewSettings.lightTheme],
   );
 
-  const poolSize = useMemo(() => resolveWorkerPoolSize(), []);
+  const poolOptions = useMemo(
+    () => ({
+      workerFactory: createDiffsWorker,
+      ...resolveDiffsWorkerBudget(
+        typeof navigator === "undefined" ? undefined : navigator.hardwareConcurrency,
+      ),
+    }),
+    [],
+  );
   const canUseWorkerPool = typeof window !== "undefined" && typeof Worker !== "undefined";
 
   if (!canUseWorkerPool) {
@@ -81,13 +79,7 @@ export function DiffsWorkerPoolProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <WorkerPoolContextProvider
-      poolOptions={{
-        workerFactory: createDiffsWorker,
-        poolSize,
-      }}
-      highlighterOptions={highlighterOptions}
-    >
+    <WorkerPoolContextProvider poolOptions={poolOptions} highlighterOptions={highlighterOptions}>
       <WorkerRenderOptionsSync highlighterOptions={highlighterOptions} />
       {children}
     </WorkerPoolContextProvider>
