@@ -1,9 +1,13 @@
 import { cloneMessageForFork } from "../src/runtime/helpers/steering.js";
-import { createMessageId, createSessionId } from "@aibuddy/contracts";
+import {
+  createMessageId,
+  createSessionId,
+  RuntimeInputPresentationSchema,
+} from "@aibuddy/contracts";
 import { findLatestMemoryRecallQuery } from "../src/memory/recall/index.js";
 import { buildPostCompactRuntimeEntries } from "../src/runtime/helpers/compact.js";
 import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RuntimeMessageEntry } from "../src/agent/message-history.js";
 import { MessageHistoryImpl, systemReminderAttachmentEntry } from "../src/agent/message-history.js";
 import { hydrateMessageHistoryFromSession } from "../src/agent/session-history-hydrator.js";
@@ -46,6 +50,27 @@ function expected(presentation: string, content = body) {
 const presentations = Object.keys(fixture.expected);
 
 describe("source-aware provider input presentation", () => {
+  it.each([false, true])(
+    "validates only present input markers across ordinary tool history with MCS=%s",
+    (mcs) => {
+      const entries = [...base, marked("unknown"), marked("task_notification")];
+      const parse = vi.spyOn(RuntimeInputPresentationSchema, "safeParse");
+      try {
+        const projection = buildProviderRequestMessages({ entries, useMidConversationSystem: mcs });
+        const values = parse.mock.calls.map(([value]) => value);
+        expect(values.filter((value) => value === undefined)).toHaveLength(0);
+        expect(values).toContain("unknown");
+        expect(values).toContain("task_notification");
+        expect(projection.messages.slice(0, base.length)).toEqual(
+          base.map((entry) => ("message" in entry ? entry.message : undefined)),
+        );
+        expect(projection.diagnostics.latestRealUserMessageIndex).toBe(0);
+      } finally {
+        parse.mockRestore();
+      }
+    },
+  );
+
   for (const presentation of presentations) {
     it.each([true, false])(
       `renders ${presentation} exactly with MCS=%s and preserves canonical history`,

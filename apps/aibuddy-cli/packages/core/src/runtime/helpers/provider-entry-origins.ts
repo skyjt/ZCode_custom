@@ -67,12 +67,19 @@ function isCanonicalRealUser(entry: RuntimeMessageEntry): boolean {
   );
 }
 
+function readInputPresentation(entry: RuntimeMessageEntry) {
+  // 一次请求会多次遍历工具历史。普通消息没有可选标记，逐条校验 undefined 只会反复构造
+  // 枚举校验错误。仅跳过缺失值，旧历史中的未知标记仍由原解析器统一判定。
+  const value = entry.metadata?.inputPresentation;
+  return value === undefined ? undefined : parseRuntimeInputPresentation(value);
+}
+
 export function isPresentedInput(entry: RuntimeMessageEntry): boolean {
-  return parseRuntimeInputPresentation(entry.metadata?.inputPresentation) !== undefined;
+  return readInputPresentation(entry) !== undefined;
 }
 
 export function inputRoleOf(entry: RuntimeMessageEntry): InputPresentationRole | undefined {
-  const presentation = parseRuntimeInputPresentation(entry.metadata?.inputPresentation);
+  const presentation = readInputPresentation(entry);
   return presentation && inputPresentationRole(presentation);
 }
 
@@ -116,7 +123,7 @@ export function projectIncomingMessageEntries(
 ): RuntimeMessageEntry[] {
   return entries.map((entry, index) => {
     if (isRuntimeAttachmentEntry(entry) || entry.message.role !== "user") return entry;
-    const presentation = parseRuntimeInputPresentation(entry.metadata?.inputPresentation);
+    const presentation = readInputPresentation(entry);
     if (!presentation) return entry;
     const content = entry.message.content;
     const media =
