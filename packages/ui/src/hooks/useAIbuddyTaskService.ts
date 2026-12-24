@@ -13,10 +13,6 @@ const snapshotInflightRequestsByService = new WeakMap<
   IAIbuddyTaskService,
   Map<string, GetTaskSnapshotResult>
 >();
-const snapshotCacheByService = new WeakMap<
-  IAIbuddyTaskService,
-  Map<string, { etag: string; snapshot: AIbuddyTaskSnapshot }>
->();
 const SNAPSHOT_CACHE_STORAGE_KEY = "aibuddy-task-snapshot-cache:v1";
 const SNAPSHOT_CACHE_MAX_ENTRY_BYTES = 256 * 1024;
 const SNAPSHOT_CACHE_MAX_TOTAL_BYTES = 2 * 1024 * 1024;
@@ -30,11 +26,10 @@ type PersistedSnapshotCacheEntry = {
 };
 let persistedSnapshotCacheLoaded = false;
 const persistedSnapshotCache = new Map<string, PersistedSnapshotCacheEntry>();
-// 内存诊断计数器：WeakMap 无法枚举，记住最近一个
-// service 的内存缓存（renderer 内实际只有一个 task service 实例）。
-let latestSnapshotCache: Map<string, { etag: string; snapshot: AIbuddyTaskSnapshot }> | undefined;
+// 原来的 service 级 Map 额外持有所有完整快照，绕过了容量限制。复用有预算的
+// 内存表，localStorage 只作其持久副本。命中也必须向当前 Host 核对 ETag。
 uiMemoryDiagnosticsRegistry.register("taskSnapshotCache", () => ({
-  entries: latestSnapshotCache?.size ?? 0,
+  entries: persistedSnapshotCache.size,
   persisted: persistedSnapshotCache.size,
 }));
 
@@ -76,23 +71,6 @@ function getOrCreateSnapshotInflightMap(
   return created;
 }
 
-function getOrCreateSnapshotCacheMap(
-  service: IAIbuddyTaskService,
-): Map<string, { etag: string; snapshot: AIbuddyTaskSnapshot }> {
-  if (!service || typeof service !== "object") {
-    return new Map();
-  }
-  const existing = snapshotCacheByService.get(service);
-  if (existing) {
-    latestSnapshotCache = existing;
-    return existing;
-  }
-  const created = new Map<string, { etag: string; snapshot: AIbuddyTaskSnapshot }>();
-  snapshotCacheByService.set(service, created);
-  latestSnapshotCache = created;
-  return created;
-}
-
 function getBrowserStorage(): Storage | null {
   if (typeof window === "undefined") {
     return null;
@@ -126,12 +104,15 @@ function ensurePersistedSnapshotCacheLoaded() {
         typeof entry?.etag !== "string" ||
         !entry.snapshot ||
         typeof entry.updatedAt !== "number" ||
-        typeof entry.sizeBytes !== "number"
+        !Number.isFinite(entry.sizeBytes) ||
+        entry.sizeBytes < 0 ||
+        entry.sizeBytes > SNAPSHOT_CACHE_MAX_ENTRY_BYTES
       ) {
         continue;
       }
       persistedSnapshotCache.set(entry.key, entry);
     }
+    prunePersistedSnapshotCache();
   } catch {
     // ignore storage parse errors
   }
@@ -194,8 +175,7 @@ function writePersistedSnapshotEntry(
   if (sizeBytes > SNAPSHOT_CACHE_MAX_ENTRY_BYTES) {
     // 大消息 task 的快照若直接写 localStorage，会很快触发配额上限并拖慢主线程。
     // 这里只持久化小体积快照，超限时删除旧缓存，避免“为了加速加载反而造成存储压力”。
-    persistedSnapshotCache.delete(key);
-    flushPersistedSnapshotCache();
+    deletePersistedSnapshotEntry(key);
     return;
   }
 
@@ -212,13 +192,11 @@ function writePersistedSnapshotEntry(
 
 function deletePersistedSnapshotEntry(key: string): void {
   ensurePersistedSnapshotCacheLoaded();
-  persistedSnapshotCache.delete(key);
-  flushPersistedSnapshotCache();
+  if (persistedSnapshotCache.delete(key)) flushPersistedSnapshotCache();
 }
 
-function createAIbuddyTaskServiceProxy(service: IAIbuddyTaskService): IAIbuddyTaskService {
+export function createAIbuddyTaskServiceProxy(service: IAIbuddyTaskService): IAIbuddyTaskService {
   const inflight = getOrCreateSnapshotInflightMap(service);
-  const snapshotCache = getOrCreateSnapshotCacheMap(service);
 
   return new Proxy(service, {
     get(target, prop, receiver) {
@@ -232,11 +210,7 @@ function createAIbuddyTaskServiceProxy(service: IAIbuddyTaskService): IAIbuddyTa
         if (existing) {
           return existing;
         }
-        const cachedSnapshotEntry =
-          snapshotCache.get(requestKey) ?? readPersistedSnapshotEntry(requestKey);
-        if (cachedSnapshotEntry && !snapshotCache.has(requestKey)) {
-          snapshotCache.set(requestKey, cachedSnapshotEntry);
-        }
+        const cachedSnapshotEntry = readPersistedSnapshotEntry(requestKey);
 
         // 远控首屏恢复时，多个 hook 会并发请求同一 task snapshot，
         // 导致 host 连续执行多次 getTaskSnapshot，并把超大快照重复回传到 relay。
@@ -248,45 +222,19 @@ function createAIbuddyTaskServiceProxy(service: IAIbuddyTaskService): IAIbuddyTa
             ...(params as GetTaskSnapshotWithEtagParams),
             ...(cachedSnapshotEntry?.etag ? { ifNoneMatch: cachedSnapshotEntry.etag } : {}),
           });
-          if (firstResult.notModified) {
-            if (cachedSnapshotEntry?.snapshot) {
-              return cachedSnapshotEntry.snapshot;
-            }
-            // 仅持久化了 etag 但没有可用快照正文时，不能把 notModified 直接透传给上层，
-            // 否则首屏会拿到空数据。这里回退一次“无 if-none-match”硬拉取，确保数据完整性优先。
-            const fallbackResult = await target.getTaskSnapshotWithEtag(
-              params as GetTaskSnapshotWithEtagParams,
-            );
-            if (fallbackResult.snapshot && fallbackResult.etag) {
-              const nextEntry = {
-                etag: fallbackResult.etag,
-                snapshot: fallbackResult.snapshot,
-              };
-              snapshotCache.set(requestKey, nextEntry);
-              writePersistedSnapshotEntry(
-                requestKey,
-                fallbackResult.etag,
-                fallbackResult.snapshot,
-              );
-            }
-            return fallbackResult.snapshot;
+          if (firstResult.notModified && cachedSnapshotEntry?.snapshot) {
+            return cachedSnapshotEntry.snapshot;
           }
-          if (firstResult.snapshot && firstResult.etag) {
-            const nextEntry = {
-              etag: firstResult.etag,
-              snapshot: firstResult.snapshot,
-            };
-            snapshotCache.set(requestKey, nextEntry);
-            writePersistedSnapshotEntry(
-              requestKey,
-              firstResult.etag,
-              firstResult.snapshot,
-            );
-          } else if (!firstResult.snapshot) {
-            snapshotCache.delete(requestKey);
+          // 没有正文却收到 notModified，仍按原约定重拉一次完整快照。
+          const result = firstResult.notModified
+            ? await target.getTaskSnapshotWithEtag(params as GetTaskSnapshotWithEtagParams)
+            : firstResult;
+          if (result.snapshot && result.etag) {
+            writePersistedSnapshotEntry(requestKey, result.etag, result.snapshot);
+          } else {
             deletePersistedSnapshotEntry(requestKey);
           }
-          return firstResult.snapshot;
+          return result.snapshot;
         })().finally(() => {
           if (inflight.get(requestKey) === request) {
             inflight.delete(requestKey);

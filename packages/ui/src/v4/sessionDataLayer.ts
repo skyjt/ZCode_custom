@@ -24,11 +24,11 @@ export interface SessionLease {
 
 export interface SessionDataLayerOptions {
   transport: ConversationTransport;
-  /** 引用归零后延迟退订窗口（ms），默认 30s。 */
+  /** 引用归零后延迟退订窗口（ms），默认 10s。 */
   keepWarmMs?: number;
 }
 
-export const SESSION_DATA_LAYER_KEEP_WARM_MS = 30_000;
+export const SESSION_DATA_LAYER_KEEP_WARM_MS = 10_000;
 export const E2E_SESSION_DATA_LAYER_KEEP_WARM_MS = 1_000;
 
 export function resolveSessionDataLayerKeepWarmMs(
@@ -43,6 +43,17 @@ interface SessionEntry {
   store: ConversationProjectionStore;
   refCount: number;
   keepWarmTimer: ReturnType<typeof setTimeout> | null;
+}
+
+// 只按超时回收时，快速切换多个项目会同时保留几十份正文和订阅。
+// 同一窗口的所有连接共用这两个空闲名额，键用对象身份，不能把不同连接的同名会话混在一起。
+const MAX_IDLE_PROJECTIONS = 2;
+const idleProjections = new Map<SessionEntry, () => void>();
+
+function cancelExpiry(entry: SessionEntry): void {
+  if (entry.keepWarmTimer !== null) clearTimeout(entry.keepWarmTimer);
+  entry.keepWarmTimer = null;
+  idleProjections.delete(entry);
 }
 
 function monotonicNow(): number {
@@ -84,10 +95,7 @@ export class SessionDataLayer {
     if (entry) {
       openKind = entry.keepWarmTimer !== null ? "keep_warm" : "warm";
       entry.refCount++;
-      if (entry.keepWarmTimer !== null) {
-        clearTimeout(entry.keepWarmTimer);
-        entry.keepWarmTimer = null;
-      }
+      cancelExpiry(entry);
     } else {
       const store = new ConversationProjectionStore(topic, this.transport, this.rowPool);
       entry = { store, refCount: 1, keepWarmTimer: null };
@@ -116,7 +124,7 @@ export class SessionDataLayer {
       release: () => {
         if (released) return;
         released = true;
-        this.releaseEntry(topic);
+        this.releaseEntry(topic, entry);
       },
     };
   }
@@ -131,9 +139,9 @@ export class SessionDataLayer {
     return this.transport.queryCommands(params);
   }
 
-  private releaseEntry(topic: string): void {
-    const entry = this.entries.get(topic);
-    if (!entry) return;
+  private releaseEntry(topic: string, entry: SessionEntry): void {
+    // 永久删除后若又打开同名会话，旧视图迟到的 release 不得减少新租约的引用计数。
+    if (this.entries.get(topic) !== entry) return;
     entry.refCount--;
     if (entry.refCount > 0 || this.disposed) {
       logger.lifecycle.info("v4 session data lease released", {
@@ -146,7 +154,9 @@ export class SessionDataLayer {
       return;
     }
     // 关 pane ≠ 停 session：这里只是退订视图，session 在 CLI 里照跑。
-    entry.keepWarmTimer = setTimeout(() => {
+    const expire = () => {
+      if (idleProjections.get(entry) !== expire) return;
+      cancelExpiry(entry);
       this.entries.delete(topic);
       logger.lifecycle.info("v4 session data keep-warm expired", {
         event: "v4.session_data.keep_warm_expired",
@@ -156,7 +166,12 @@ export class SessionDataLayer {
         topic,
       });
       void entry.store.close();
-    }, this.keepWarmMs);
+    };
+    entry.keepWarmTimer = setTimeout(expire, this.keepWarmMs);
+    idleProjections.set(entry, expire);
+    if (idleProjections.size > MAX_IDLE_PROJECTIONS) {
+      idleProjections.values().next().value?.();
+    }
     logger.lifecycle.info("v4 session data lease released", {
       event: "v4.session_data.release",
       keepWarmMs: this.keepWarmMs,
@@ -171,9 +186,10 @@ export class SessionDataLayer {
   forget(sessionId: string): void {
     const topic = conversationTopic(sessionId);
     const entry = this.entries.get(topic);
-    if (entry?.keepWarmTimer) clearTimeout(entry.keepWarmTimer);
+    if (!entry) return;
+    cancelExpiry(entry);
     this.entries.delete(topic);
-    if (entry) void entry.store.close({ forget: true });
+    void entry.store.close();
   }
 
   /** 连接销毁时清场（window/workspace 卸载）。 */
@@ -188,9 +204,7 @@ export class SessionDataLayer {
     this.disposed = true;
     this.offFrame();
     for (const entry of this.entries.values()) {
-      if (entry.keepWarmTimer !== null) {
-        clearTimeout(entry.keepWarmTimer);
-      }
+      cancelExpiry(entry);
       void entry.store.close();
     }
     this.entries.clear();

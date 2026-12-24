@@ -15,7 +15,16 @@ import { ToolSummaryRow, type ToolSummaryAction } from "@/ToolCallBlocks/ToolSum
 import { uiMemoryDiagnosticsRegistry } from "@/lib/memoryDiagnostics.js";
 
 const toolLayoutOpenState = new Map<string, boolean>();
-// 内存诊断计数器：该表按 toolId 只增不减，先落日志。
+// 虚拟列表重挂时恢复最近操作的工具卡片，旧任务的工具 ID 不应在窗口中永久积累。
+const MAX_TOOL_OPEN_STATES = 512;
+function rememberToolOpenState(key: string, open: boolean): void {
+  toolLayoutOpenState.delete(key);
+  toolLayoutOpenState.set(key, open);
+  if (toolLayoutOpenState.size > MAX_TOOL_OPEN_STATES) {
+    const oldest = toolLayoutOpenState.keys().next().value;
+    if (oldest !== undefined) toolLayoutOpenState.delete(oldest);
+  }
+}
 uiMemoryDiagnosticsRegistry.register("toolLayout", () => ({ openState: toolLayoutOpenState.size }));
 const TOOL_CONTENT_COLLAPSE_UNMOUNT_DELAY_MS = 300;
 const TOOL_CONTENT_SHELL_CLASSNAME = "text-popover-foreground outline-none";
@@ -160,7 +169,7 @@ function ToolLayoutComponent({
       return;
     }
 
-    toolLayoutOpenState.set(resolvedPersistOpenKey, true);
+    rememberToolOpenState(resolvedPersistOpenKey, true);
     setShouldRenderContent(true);
     setIsOpen(true);
     hasAutoOpenedRef.current = true;
@@ -174,7 +183,7 @@ function ToolLayoutComponent({
     // 聊天流里会迅速变得很长，也和“运行中自动展开、完成后回到摘要”这套交互不一致。
     // 这里只在 running -> completed 的边沿自动收起一次，不影响用户后续手动再次展开查看细节。
     if (autoCollapseOnComplete && !isRunning && wasRunning) {
-      toolLayoutOpenState.set(resolvedPersistOpenKey, false);
+      rememberToolOpenState(resolvedPersistOpenKey, false);
       setIsOpen(false);
     }
   }, [autoCollapseOnComplete, isRunning, resolvedPersistOpenKey]);
@@ -309,7 +318,7 @@ function ToolLayoutComponent({
         if (hasSummaryAction || forceOpen) {
           return;
         }
-        toolLayoutOpenState.set(resolvedPersistOpenKey, open);
+        rememberToolOpenState(resolvedPersistOpenKey, open);
         if (open) {
           setShouldRenderContent(true);
         }

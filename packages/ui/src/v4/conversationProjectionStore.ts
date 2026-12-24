@@ -572,6 +572,7 @@ export class ConversationProjectionStore {
   }
 
   private setState(patch: Partial<ConversationStoreState>): void {
+    if (this.closed) return;
     const next = { ...this.state, ...patch };
     const edit = next.editPresentation;
     const editFailed =
@@ -700,7 +701,11 @@ export class ConversationProjectionStore {
           subscriptionId: result.ack.subscriptionId,
           topic: this.topic,
         });
-        void this.transport.unsubscribe(result.ack.subscriptionId);
+        // 快速切走并断网时，原订阅可能已失效。捕获退订失败，不能阻塞 finally
+        // 中的在途计数归零，否则会拖住新 runtime 的连接。
+        void this.transport.unsubscribe(result.ack.subscriptionId).catch((error: unknown) => {
+          logger.warn(`[v4-store] 迟到订阅退订失败（忽略）: ${String(error)}`);
+        });
         return;
       }
       // 线上 fault.subscription.notOwned 卡死的根因：connect() 只在发起时
@@ -1731,7 +1736,7 @@ export class ConversationProjectionStore {
   }
 
   /** 退订并终结本 store（仅 SessionDataLayer 调用）。 */
-  async close(options?: { forget?: boolean }): Promise<void> {
+  async close(): Promise<void> {
     if (this.closed) return;
     liveProjectionStores.delete(this);
     const closeStartedAt = monotonicNow();
@@ -1757,11 +1762,13 @@ export class ConversationProjectionStore {
     this.subscriptionHasAppliedBase = false;
     this.generation++;
     const { subscriptionId } = this.state;
-    this.setState({
-      ...(options?.forget ? INITIAL_STATE : {}),
-      status: "closed",
-      subscriptionId: null,
-    });
+    // 旧租约、断线中挂起的退订和事件回调仍可能引用 store。关闭后不会再复用这份
+    // 投影，先同步释放历史正文，再通知现有视图，不能等网络响应或依赖整个 store 被 GC。
+    this.liveDeltaListeners.clear();
+    this.turnNavigatorHydrationTerminal = null;
+    this.state = { ...INITIAL_STATE, status: "closed" };
+    for (const listener of this.listeners) listener();
+    this.listeners.clear();
     if (subscriptionId) {
       try {
         await this.transport.unsubscribe(subscriptionId);
