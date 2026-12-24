@@ -1,7 +1,7 @@
 // node --import tsx scripts/session-performance-smoke.mjs <已打包的 Electron 可执行文件>
 // 使用全新的合成数据库。仅测试进程通过 CDP 采样，产品没有强制 GC 或常驻采样循环。
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -96,6 +96,41 @@ try {
   await sample("idle12s");
   await pause(20000);
   await sample("idle32s");
+  if (process.argv.includes("--wait-for-idle")) {
+    // 最后一次退订可能延后 10 秒，回收阈值 120 秒，CLI 巡检间隔 60 秒。
+    await pause(168000);
+    await sample("idle200s");
+    const logDir = join(home, ".aibuddy/cli/log");
+    const released = new Map();
+    const sitesConnections = [];
+    for (const name of await readdir(logDir)) {
+      if (!name.endsWith(".jsonl")) continue;
+      const lines = await readFile(join(logDir, name), "utf8");
+      for (const line of lines.split("\n")) {
+        if (!line.includes("resident_deactivated") && !line.includes("mcp.pool.connection.created"))
+          continue;
+        const event = JSON.parse(line);
+        if (
+          event.event === "mcp.pool.connection.created" &&
+          event.context.mcpServerName === "plugin:zcode-site:sites"
+        ) {
+          sitesConnections.push(event.context.mcpIsolation);
+        }
+        if (
+          event.event === "aibuddy_protocol.session.resident_deactivated" &&
+          event.sessionId?.startsWith(prefix)
+        ) {
+          released.set(event.sessionId, event.context.reason);
+        }
+      }
+    }
+    console.log(JSON.stringify({ released: Object.fromEntries(released), sitesConnections }));
+    assert.deepEqual(sitesConnections, ["workspace"]);
+    assert.deepEqual(
+      [...released.keys()].sort(),
+      Array.from({ length: 7 }, (_, i) => prefix + i),
+    );
+  }
   console.log(JSON.stringify({ reopenMs: await select(0) }));
   await page.waitForFunction(() =>
     document
