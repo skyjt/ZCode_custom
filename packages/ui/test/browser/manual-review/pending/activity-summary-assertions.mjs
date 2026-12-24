@@ -238,3 +238,25 @@ export function registerBatchCountCases({ getBrowser, getOrigin, artifacts }) {
       });
     }
 }
+
+export function registerPendingGoalCase({ getBrowser, getOrigin }) {
+  test("paused unverified goal has a distinct recheck action", async () => {
+    const page = await getBrowser().newPage();
+    try {
+      await page.goto(getOrigin() + "fixture?theme=light&locale=zh-CN&real=1&unverified=1", {
+        timeout: 120_000,
+      });
+      const goal = page.locator('[data-status-capsule="goal"]');
+      await goal.waitFor({ timeout: 120_000 });
+      assert.match(await goal.innerText(), /待核验/);
+      await goal.click();
+      const resume = page.locator('[data-goal-action="resume"]');
+      assert.match(await resume.innerText(), /重新核验/);
+      await resume.click();
+      await page.locator('[data-goal-action="pause"]').waitFor();
+      assert.doesNotMatch(await goal.innerText(), /待核验/);
+    } finally {
+      await page.close();
+    }
+  });
+}

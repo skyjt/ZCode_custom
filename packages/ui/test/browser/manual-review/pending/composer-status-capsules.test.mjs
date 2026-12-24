@@ -4,7 +4,10 @@ import {
   registerAgentTurnReviewCases,
   registerChangesGitCases,
 } from "./agent-turn-review-cases.mjs";
-import { registerAvatarBoundaryCases } from "./activity-summary-assertions.mjs";
+import {
+  registerAvatarBoundaryCases,
+  registerPendingGoalCase,
+} from "./activity-summary-assertions.mjs";
 // ST01–ST12：胶囊布局、真实状态详情与控制回调的可重复浏览器场景。
 import { registerActivityHistoryCases, workflowQueryFixture } from "./activity-history-cases.mjs";
 import assert from "node:assert/strict";
@@ -234,25 +237,7 @@ for (const mobile of [false, true])
         }
       });
 
-test("paused unverified goal has a distinct recheck action", async () => {
-  const page = await browser.newPage();
-  try {
-    await page.goto(origin + "fixture?theme=light&locale=zh-CN&real=1&unverified=1", {
-      timeout: 120_000,
-    });
-    const goal = page.locator('[data-status-capsule="goal"]');
-    await goal.waitFor({ timeout: 120_000 });
-    assert.match(await goal.innerText(), /待核验/);
-    await goal.click();
-    const resume = page.locator('[data-goal-action="resume"]');
-    assert.match(await resume.innerText(), /重新核验/);
-    await resume.click();
-    await page.locator('[data-goal-action="pause"]').waitFor();
-    assert.doesNotMatch(await goal.innerText(), /待核验/);
-  } finally {
-    await page.close();
-  }
-});
+registerPendingGoalCase({ getBrowser: () => browser, getOrigin: () => origin });
 
 test("real Goal, Todo and activity controls preserve their owners", async () => {
   const page = await browser.newPage();
