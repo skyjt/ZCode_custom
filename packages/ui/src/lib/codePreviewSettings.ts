@@ -22,3 +22,11 @@ export const DEFAULT_CODE_PREVIEW_SETTINGS: CodePreviewSettings = {
   wrapLongLines: false,
   fontSizePx: 12,
 };
+
+// 每个 Worker 都会加载一套 WASM 引擎和语法，除此之外池还会为文件、差异各缓存
+// 一批完整的高亮 AST。长对话持续追加不同代码时，这两项占用不会随着行卸载而释放。
+export function resolveDiffsWorkerBudget(logicalCores?: number) {
+  const poolSize =
+    logicalCores !== undefined && Number.isFinite(logicalCores) && logicalCores >= 8 ? 2 : 1;
+  return { poolSize, totalASTLRUCacheSize: poolSize * 16 };
+}

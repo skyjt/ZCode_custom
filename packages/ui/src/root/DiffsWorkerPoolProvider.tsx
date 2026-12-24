@@ -4,10 +4,8 @@ import {
   useWorkerPool,
   type WorkerInitializationRenderOptions,
 } from "@pierre/diffs/react";
-import {
-  createDiffsWorkerHighlighterOptions,
-  resolveDiffsWorkerBudget,
-} from "@/lib/diffsHighlighterEngine.js";
+import { resolveDiffsWorkerBudget } from "@/lib/codePreviewSettings.js";
+import { createDiffsWorkerHighlighterOptions } from "@/lib/diffsHighlighterEngine.js";
 import { logger } from "@/logger.js";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/store/index.js";
 import { useAIbuddyStore } from "@/store/StoreProvider.js";
