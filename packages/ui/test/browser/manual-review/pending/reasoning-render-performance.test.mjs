@@ -138,6 +138,15 @@ for (const mobile of [false, true])
         // 热身后对同一批不可变历史行进行尾部更新，不以开发构建冷加载时间冒充交互开销。
         await page.evaluate(() => window.__reasoningPerf.step());
         await frames(page);
+        // 只统计未变的首组。重复订阅会立即读取整组文件宽度，DOM 仍存在也会发生。
+        await page.evaluate(() => {
+          const observe = ResizeObserver.prototype.observe;
+          window.__groupMeasurements = 0;
+          ResizeObserver.prototype.observe = function (element, ...args) {
+            if (element === window.__groupIdentity) window.__groupMeasurements++;
+            return observe.call(this, element, ...args);
+          };
+        });
         if (process.env.AIBUDDY_REASONING_CPU_PROFILE) {
           await client.send("Profiler.enable");
           await client.send("Profiler.start");
@@ -179,6 +188,22 @@ for (const mobile of [false, true])
           ),
           true,
         );
+        evidence.firstGroupMeasurements = await page.evaluate(() => window.__groupMeasurements);
+        if (!evidence.baseline) assert.equal(evidence.firstGroupMeasurements, 0);
+        // 使用真实滚轮解除跟随，更新尾部不能把读者拉回最后一条思考。
+        const timeline = page.getByTestId("v4-timeline");
+        await timeline.hover();
+        await page.mouse.wheel(0, -420);
+        await page.waitForFunction(() => {
+          const node = document.querySelector("[data-v4-timeline-scroll]");
+          return node.scrollHeight - node.clientHeight - node.scrollTop > 100;
+        });
+        await frames(page);
+        const detachedTop = await timeline.evaluate((node) => node.scrollTop);
+        await page.evaluate(() => window.__reasoningPerf.step());
+        await frames(page);
+        assert.equal(await page.getByTestId("tick").innerText(), "122");
+        assert.equal(await timeline.evaluate((node) => node.scrollTop), detachedTop);
         await trigger.scrollIntoViewIfNeeded();
         for (let pass = 0; pass < 6; pass++) {
           const previous = await metrics();

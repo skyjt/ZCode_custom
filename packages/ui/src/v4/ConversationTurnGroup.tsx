@@ -11,6 +11,7 @@ import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import {
   Fragment,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -272,6 +273,87 @@ function ConversationAssistantWorkItems({
   return <ConversationAssistantWorkContent items={items} {...props} />;
 }
 
+interface AssistantSummaryProps {
+  items: readonly ConversationAssistantWorkRenderItem[];
+  renderItem: (item: ConversationAssistantWorkRenderItem) => React.ReactNode;
+  context: ConversationRowRenderContext;
+}
+
+// 由已有 CollapsibleContent 决定挂载和退场，折叠时无需为每个工具预先创建 JSX。
+function AssistantSummaryDetails({
+  items,
+  renderItem,
+}: Pick<AssistantSummaryProps, "items" | "renderItem">) {
+  return items.map(renderItem);
+}
+
+const AssistantSummary = memo(
+  function AssistantSummary({ items, renderItem, context }: AssistantSummaryProps) {
+    const { intl } = useAIbuddyIntl();
+    const summaryBoundary = useContext(SummaryGroupBoundaryContext);
+    const last = items.at(-1)!;
+    const active = getActiveAssistantSummaryItem(items);
+    const current = active ?? last;
+    const iconItem = getAssistantSummaryIconItem(items);
+    // 文案与组头共用结构闭合条件，不能以子工具是否运行判断完成。
+    const completed = !(
+      summaryBoundary.taskRunning && summaryBoundary.tailRowId === last.row.rowId
+    );
+    const statistics = formatAssistantSummaryStatistics(
+      items,
+      intl,
+      context.workspacePath,
+      completed,
+    );
+    const changes = getAssistantSummaryChangeFiles(items, context.workspacePath);
+    return (
+      <ConsecutiveSummaryGroup
+        statistics={statistics}
+        collapsedStatistics={
+          changes ? (
+            <CollapsedChangeSummary
+              files={changes.files}
+              label={
+                changes.files.length === 1 && changes.unresolved === 0
+                  ? intl.formatMessage({
+                      id: completed
+                        ? "chat.summaryGroup.change.completed.label"
+                        : "chat.summaryGroup.change.label",
+                    })
+                  : statistics
+              }
+              basePath={context.workspacePath}
+              onOpenFile={
+                context.onOpenCodeViewer
+                  ? (file) => context.onOpenCodeViewer?.(buildEditCodeViewerSource(file))
+                  : undefined
+              }
+            />
+          ) : undefined
+        }
+        lastRowId={last.row.rowId}
+        hasActiveItem={active !== undefined}
+        contentKey={current.key}
+        refreshVersion={current.row}
+        statisticsIcon={iconItem ? renderItem(iconItem) : undefined}
+        summary={renderItem(current)}
+      >
+        <AssistantSummaryDetails items={items} renderItem={renderItem} />
+      </ConsecutiveSummaryGroup>
+    );
+  },
+  // 流式尾行变化会重建整轮的分组数组。未变组若再次构造文件列表，会触发每个文件的
+  // Tooltip 渲染和整组同步测宽。只复用同序、同对象的普通行，同 rowId 的新事实仍须更新。
+  (previous, next) =>
+    previous.context === next.context &&
+    previous.renderItem === next.renderItem &&
+    previous.items.length === next.items.length &&
+    previous.items.every((item, index) => {
+      const candidate = next.items[index]!;
+      return item.kind === "row" && candidate.kind === "row" && item.row === candidate.row;
+    }),
+);
+
 function ConversationAssistantWorkContent({
   items,
   context,
@@ -284,8 +366,6 @@ function ConversationAssistantWorkContent({
   assistantCodeCommentProjectionEnabled?: boolean;
   historyContainer?: { chunkKey: string; open: boolean };
 }) {
-  const { intl } = useAIbuddyIntl();
-  const summaryBoundary = useContext(SummaryGroupBoundaryContext);
   const groups = useMemo(() => groupConsecutiveAssistantSummaries(items), [items]);
   const groupKeys = useContinuousGroupKeys(groups, (group) => ({
     kind: "summary",
@@ -294,8 +374,8 @@ function ConversationAssistantWorkContent({
   }));
   // 身份对账会在 render 中安排同轮重渲染；展示派生必须复用，否则每个流式更新
   // 都会两次遍历历史组、构造统计与子项。key 和展开状态仍由原身份对账/分组持有。
-  const content = useMemo(() => {
-    const renderItem = (item: ConversationAssistantWorkRenderItem) =>
+  const renderItem = useCallback(
+    (item: ConversationAssistantWorkRenderItem) =>
       item.kind === "row" ? (
         <ConversationTurnRow
           key={item.key}
@@ -306,74 +386,28 @@ function ConversationAssistantWorkContent({
         />
       ) : (
         <ConversationAgentToolCallRow key={item.key} item={item} context={context} />
-      );
-    return (
+      ),
+    [context, assistantCodeCommentProjectionEnabled],
+  );
+  const content = useMemo(
+    () => (
       <div className="flex flex-col gap-1" data-conversation-work-items>
-        {groups.map((group, index) => {
-          if (group.items.length < 2) return renderItem(group.items[0]!);
-          const last = group.items.at(-1)!;
-          const active = getActiveAssistantSummaryItem(group.items);
-          const current = active ?? last;
-          const iconItem = getAssistantSummaryIconItem(group.items);
-          // 文案与组头共用结构闭合条件，不能以子工具是否运行判断完成。
-          const completed = !(
-            summaryBoundary.taskRunning && summaryBoundary.tailRowId === last.row.rowId
-          );
-          const statistics = formatAssistantSummaryStatistics(
-            group.items,
-            intl,
-            context.workspacePath,
-            completed,
-          );
-          const changes = getAssistantSummaryChangeFiles(group.items, context.workspacePath);
-          return (
-            <ConsecutiveSummaryGroup
+        {groups.map((group, index) =>
+          group.items.length < 2 ? (
+            renderItem(group.items[0]!)
+          ) : (
+            <AssistantSummary
               key={groupKeys[index]}
-              statistics={statistics}
-              collapsedStatistics={
-                changes ? (
-                  <CollapsedChangeSummary
-                    files={changes.files}
-                    label={
-                      changes.files.length === 1 && changes.unresolved === 0
-                        ? intl.formatMessage({
-                            id: completed
-                              ? "chat.summaryGroup.change.completed.label"
-                              : "chat.summaryGroup.change.label",
-                          })
-                        : statistics
-                    }
-                    basePath={context.workspacePath}
-                    onOpenFile={
-                      context.onOpenCodeViewer
-                        ? (file) => context.onOpenCodeViewer?.(buildEditCodeViewerSource(file))
-                        : undefined
-                    }
-                  />
-                ) : undefined
-              }
-              lastRowId={last.row.rowId}
-              hasActiveItem={active !== undefined}
-              contentKey={current.key}
-              refreshVersion={current.row}
-              statisticsIcon={iconItem ? renderItem(iconItem) : undefined}
-              summary={renderItem(current)}
-            >
-              {group.items.map(renderItem)}
-            </ConsecutiveSummaryGroup>
-          );
-        })}
+              items={group.items}
+              context={context}
+              renderItem={renderItem}
+            />
+          ),
+        )}
       </div>
-    );
-  }, [
-    groups,
-    groupKeys,
-    context,
-    assistantCodeCommentProjectionEnabled,
-    intl,
-    summaryBoundary.taskRunning,
-    summaryBoundary.tailRowId,
-  ]);
+    ),
+    [groups, groupKeys, context, renderItem],
+  );
 
   // 没有可见工作项时不挂载 history 外壳，避免留下 pt-5 和空 gap。
   if (items.length === 0) return null;
