@@ -28,6 +28,7 @@
   "packages/desktop/test/desktopAppWorkspaceReadiness.test.ts",
   "packages/desktop/test/desktopE2EContainerScript.test.ts",
   "packages/desktop/test/desktopProductIdentity.test.ts",
+  "packages/desktop/test/uosFullAccess.test.ts",
   "packages/desktop/test/devDesktopRemoteProdScript.test.ts",
   "packages/desktop/test/devElectronAppBundle.test.ts",
   "packages/desktop/test/devStartupReadyState.test.ts",

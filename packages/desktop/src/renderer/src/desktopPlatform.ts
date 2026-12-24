@@ -234,7 +234,8 @@ export function createDesktopPlatform(options: {
       window.aibuddy.getApplicationIcon?.(bundleId) ?? Promise.resolve(null),
     openInEditor: (editorId, path, editorOptions) =>
       window.aibuddy.openInEditor(editorId, path, editorOptions),
-    executeDesktopCommand: (command) => window.aibuddy.executeDesktopCommand(command),
+    executeDesktopCommand: (command, request) =>
+      window.aibuddy.executeDesktopCommand(command, request),
     setApplicationLocale: (locale) => window.aibuddy.setApplicationLocale(locale),
     setReplyLanguage: (language) => window.aibuddy.setReplyLanguage(language),
     getSystemLocale: () =>

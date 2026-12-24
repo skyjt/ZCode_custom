@@ -1,5 +1,5 @@
 import type {
-  DesktopCommandId,
+  IPlatformService,
   DesktopZoomState,
   DesktopWindowChromeState,
   DesktopTitleBarTheme,
@@ -418,7 +418,7 @@ declare global {
         options?: OpenInEditorOptions,
       ): Promise<{ success: boolean; error?: string }>;
       /** 执行桌面窗口级命令 */
-      executeDesktopCommand(command: DesktopCommandId): Promise<void>;
+      executeDesktopCommand: IPlatformService["executeDesktopCommand"];
       /** 同步应用菜单语言 */
       setApplicationLocale(locale: Locale): Promise<void>;
       /** 保存 Agent 回复语言（空串清除） */

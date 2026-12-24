@@ -257,6 +257,7 @@ export type {
   CaptureBrowserGuestPageResult,
   DesktopCloseToTrayCapability,
   DesktopCommandId,
+  UosFullAccessRequest,
   CuaOsSupport,
   DesktopWindowChromeState,
   DesktopTitleBarTheme,

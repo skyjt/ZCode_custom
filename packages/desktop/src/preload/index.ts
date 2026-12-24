@@ -66,6 +66,7 @@ import type {
   DesktopZoomState,
   DesktopWindowChromeState,
   DesktopCommandId,
+  UosFullAccessRequest,
   DesktopTitleBarTheme,
   EmbeddedBrowserOpenUrlRequest,
   EmbeddedBrowserPermissionPromptEvent,
@@ -1077,8 +1078,11 @@ contextBridge.exposeInMainWorld("aibuddy", {
       options,
     }),
   /** 执行桌面窗口级命令 */
-  executeDesktopCommand: (command: DesktopCommandId) =>
-    ipcRenderer.invoke(PlatformChannels.ExecuteDesktopCommand, command),
+  executeDesktopCommand: (command: DesktopCommandId, request?: UosFullAccessRequest) =>
+    ipcRenderer.invoke(
+      PlatformChannels.ExecuteDesktopCommand,
+      request === undefined ? command : { command, request },
+    ),
   /** 同步应用菜单语言 */
   setApplicationLocale: (locale: Locale) =>
     ipcRenderer.invoke(PlatformChannels.SetApplicationLocale, locale),

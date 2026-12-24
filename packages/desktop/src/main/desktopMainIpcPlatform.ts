@@ -511,6 +511,7 @@ export function registerPlatformIpcHandlers(options: {
   );
 
   registerDesktopCommandIpcHandler({
+    windowWorkspaceMap: options.windowWorkspaceMap,
     executeDesktopCommand: options.executeDesktopCommand,
     logger: options.logger,
   });
