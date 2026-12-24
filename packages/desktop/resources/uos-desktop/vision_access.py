@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from x11_input import XInput
 
 LIMIT = 145 * 1024
-COLS, ROWS = 80, 50
+COLS, ROWS = 192, 112
 NAMES = {"click": "单击", "double_click": "双击", "right_click": "右键单击",
          "move": "移动鼠标", "drag": "拖动", "scroll": "滚动", "key": "按键", "type": "输入文字"}
 DIRECTIONS = {"up": "向上", "down": "向下", "left": "向左", "right": "向右"}
@@ -26,7 +26,7 @@ def fit(pixels, max_width, max_height):
                                GdkPixbuf.InterpType.BILINEAR)
 
 
-def capture():
+def capture(action=None):
     root = Gdk.get_default_root_window()
     width, height = root.get_width(), root.get_height()
     if root.get_scale_factor() != 1 or width * height > 16777216 or min(width, height) < 100:
@@ -39,6 +39,15 @@ def capture():
     rgb, channels = sample.get_pixels(), sample.get_n_channels()
     values = bytes((rgb[i] + 2 * rgb[i+1] + rgb[i+2]) // 4 for i in range(0, len(rgb), channels))
     frame = dict(width=width, height=height, sample=base64.b64encode(values).decode("ascii"))
+    if action:
+        # 4K 下小按钮会被全屏摘要平均掉。在授权前后比较指针周边的原始颜色，
+        # 仅在本进程保留局部像素，避免缩略图掩盖变化或等亮度的按钮变色。
+        patches = []
+        for x, y in points(action):
+            left, top = max(0, x-20), max(0, y-20)
+            area = pixels.new_subpixbuf(left, top, min(width, x+20)-left, min(height, y+20)-top)
+            patches.append(area.copy().get_pixels())
+        frame["patches"] = patches
     return fit(pixels, 1440, 1080), frame
 
 
@@ -79,6 +88,10 @@ def points(action):
 def compatible(before, after, action):
     if any(before[key] != after[key] for key in ("width", "height")):
         return False
+    if "patches" in before:
+        for first, last in zip(before["patches"], after["patches"]):
+            if sum(abs(a-b) > 32 for a, b in zip(first, last)) > len(first) * .04:
+                return False
     old, new = (base64.b64decode(s["sample"]) for s in (before, after))
     diff = [abs(a-b) for a, b in zip(old, new)]
     if sum(diff) > 18 * COLS * ROWS:
@@ -197,7 +210,7 @@ def act(device, request):
     stale = dict(ok=False, error="target_changed")
     if keyboard and (frame["focus"] <= 1 or device.focus() != frame["focus"]):
         return stale
-    pixels, current = capture()
+    pixels, current = capture(action)
     if not compatible(frame, current, action):
         return stale
     response = approve(pixels, current, action, time.monotonic()+30)
@@ -205,7 +218,7 @@ def act(device, request):
         return dict(ok=False, error="denied")
     # 让窗口管理器撤下授权窗口并恢复焦点，仍需复核，绝不强行抢回焦点。
     time.sleep(.18)
-    _, checked = capture()
+    _, checked = capture(action)
     if (time.monotonic() >= request["_expires"] or not compatible(current, checked, action)
             or targets != [device.at(x,y) for x,y in points(action)]):
         return stale

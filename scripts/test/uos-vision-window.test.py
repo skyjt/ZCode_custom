@@ -1,6 +1,5 @@
 """End-to-end visual checks only in a fresh, private Xvfb and DBus session."""
 import base64
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -25,7 +24,7 @@ def fixture():
     window = Gtk.Window(title="隔离桌面")
     window.set_decorated(False)
     window.move(0, 0)
-    window.set_default_size(1920, 1080)
+    window.set_default_size(WIDTH, HEIGHT)
     box = Gtk.Fixed()
     target = Gtk.EventBox()
     target.set_size_request(42, 36)
@@ -33,7 +32,7 @@ def fixture():
     css.load_from_data(b'* { background-color: #09ed44; }')
     target.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     target.connect('button-press-event', lambda *_: Path('clicked').touch())
-    box.put(target, 1540, 421)
+    box.put(target, WIDTH-215, HEIGHT-120)
     field = Gtk.Entry()
     field.set_size_request(340, 48)
     field.connect('changed', lambda w: Path('input').write_text(w.get_text()))
@@ -86,7 +85,7 @@ def check():
     loader.close()
     pixels = loader.get_pixbuf()
     w, h = pixels.get_width(), pixels.get_height()
-    assert (w,h) == (snap['width'],snap['height']) and w < 1920
+    assert (w,h) == (snap['width'],snap['height']) and w == min(WIDTH, 1440)
     rgb = pixels.get_pixels()
     # 仅由收到的缩略图找绿色目标，不把夹具物理坐标交给执行器。
     targets = [(x,y) for y in range(0,h,3) for x in range(0,w,3)
@@ -106,15 +105,19 @@ def check():
     wait('input')
     assert Path('input').read_text() == "内网测试 OK"
     shot = run('screenshot')
+    Path('clicked').unlink()
     out = run('click', shot['_frame'], change=True, **point)
     assert out.get('error') == "target_changed", out
-    print('PASS Chinese input and changed target refused')
+    assert not Path('clicked').exists()
+    assert run('click', shot['_frame'], **point).get("error") == "target_changed"
+    print('PASS Chinese input and changed target refused', WIDTH, HEIGHT)
 
 
 if __name__ == '__main__':
     if len(sys.argv) == 1:
-        with tempfile.TemporaryDirectory() as home:
-            subprocess.run(['dbus-run-session','--','xvfb-run','-a','-s','-screen 0 1920x1080x24 -nolisten tcp',
+        for resolution in ('1366x768', '1920x1080', '2560x1440', '3840x2160'):
+            with tempfile.TemporaryDirectory() as home:
+                subprocess.run(['dbus-run-session','--','xvfb-run','-a','-s','-screen 0 '+resolution+'x24 -nolisten tcp',
                             PYTHON,'-I','-B',str(SCRIPT),'test'], cwd=home, check=True, timeout=90,
                            env=dict(HOME=home, XDG_RUNTIME_DIR=home, PATH=os.environ['PATH'], LANG='C.UTF-8',
                                     GDK_BACKEND='x11', NO_AT_BRIDGE='1', XDG_SESSION_TYPE='x11'))
@@ -125,6 +128,8 @@ if __name__ == '__main__':
         import gi
         gi.require_version("Gtk","3.0")
         from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+        root = Gdk.get_default_root_window()
+        WIDTH, HEIGHT = root.get_width(), root.get_height()
         if sys.argv[1] == 'fixture':
             fixture()
         else:
