@@ -87,3 +87,20 @@ Linux 可用 `python3 scripts/monitor-aibuddy-linux.py` 独立采样，默认每
 - `node --import tsx --test packages/desktop/test/taskRealtimeBusResources.test.ts packages/services/test/hostSessionResources.test.ts` 覆盖 Host 的事件释放和主进程镜像。
 - 构建 CLI 和桌面安装包后运行 `node --import tsx scripts/session-performance-smoke.mjs <桌面可执行文件>`。Linux 无桌面时在命令前加 `xvfb-run -a`。脚本生成八个带工具记录的历史任务，切换并检查显示内容。每次采样记录 GC 前后的界面 JS 堆、节点数、事件监听数及主线程累计任务时间。等待后重开原会话并检查未发送草稿。堆大小只覆盖渲染器，不代表整机内存。追加 `--wait-for-idle` 时，保留第八个会话在前台，空闲满 200 秒后读取本轮合成目录的 CLI 事件。要求前七个会话均已自动释放且当前会话未释放，同时检查同一工作区只创建一个 Sites MCP 连接，然后验证冷开正文和草稿。
 - [CLI 回收策略](../docs/session-idle-deactivation.md)、[Host 订阅释放](host-session-resources.md) 和[长对话回放](long-conversation-performance.md) 各自说明了运行保护及测试边界。
+
+## 4.2.0 低配置验证（2026-12-24）
+
+使用 Linux x64、隔离的临时目录和合成历史。桌面使用已打包的 Electron，在 Xvfb 下以软件渲染运行。所有数字仅描述本轮测试。未连接内网模型，未使用用户数据，尚未在信创实机上做全天测试。
+
+| 测试                                                                         |   优化前 |  优化后 |
+| ---------------------------------------------------------------------------- | -------: | ------: |
+| 12 个各有 40 条消息的会话全部退订，模拟空闲 121 秒再执行回收检查，常驻实例数 |       12 |       0 |
+| 逐一重开这 12 个会话，历史快照返回时间中位数                                 |    12 ms |   17 ms |
+| 同一轮重开，运行环境就绪时间中位数                                           |    12 ms |  462 ms |
+| 连续高亮 400 份不同的 TypeScript 代码，预热后 JS 堆增长                      | 26.1 MiB | 2.9 MiB |
+| 限两个逻辑核时长对话每批 40 次更新的脚本耗时中位数                           |  4697 ms |  444 ms |
+| 同一轮未变化的首个工具组重新注册测宽次数                                     |      476 |       0 |
+
+会话测试使用 SQLite、真实 Agent 和模拟模型，关闭 MCP，分别运行新旧常驻阈值。冷开时先显示历史，后台恢复运行环境，480 条消息均可重新读取。该测试只验证回收决策。自动巡检的实际等待时间另用桌面程序验证。
+
+高亮测试在 Node 中预热后对 30 行相同代码逐次追加不同版本号，预热和每 100 次完成后主动 GC。缓存条目从原来的 401 条降为 41 条。长对话测试的基线为 `84ba5285`，详见[回放步骤与两组数据](long-conversation-performance.md)。并行编译会影响耗时，单次测量不能换算成整机提速比例。
