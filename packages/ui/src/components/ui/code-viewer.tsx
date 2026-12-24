@@ -200,13 +200,18 @@ function toCssString(value: string) {
   return JSON.stringify(value);
 }
 
-function hashCodeViewerContent(code: string): string {
-  let hash = 5381;
-  for (let index = 0; index < code.length; index += 1) {
-    hash = (hash * 33) ^ code.charCodeAt(index);
-  }
+// Worker 的 LRU 按条数而非体积限流。长文件与持续变化的流式纯文本只参与当次绘制。
+const MAX_CACHED_CODE_LENGTH = 32 * 1024;
+const MAX_CACHED_CODE_LINES = 1000;
+let nextViewerInstance = 0;
 
-  return (hash >>> 0).toString(36);
+function canCacheHighlightedCode(code: string): boolean {
+  if (code.length > MAX_CACHED_CODE_LENGTH) return false;
+  let lines = 1;
+  for (let i = 0; i < code.length; i++) {
+    if (code.charCodeAt(i) === 10 && ++lines > MAX_CACHED_CODE_LINES) return false;
+  }
+  return true;
 }
 
 function readCodeCommentShortcutPlatformInfo(): KeyboardShortcutPlatformInfo {
@@ -301,20 +306,21 @@ function createCodeViewerFile(params: {
   enableSyntaxHighlighting: boolean;
   language: string;
   theme?: BundledTheme;
-}): FileContents {
+}): { file: FileContents; renderKey: number } {
   const lang = params.enableSyntaxHighlighting
     ? (params.language as SupportedLanguages)
     : ("text" as SupportedLanguages);
   const name = params.language ? `preview.${params.language}` : "preview.txt";
-  const themeCacheKey = params.theme ?? "auto";
-
+  // Worker 直接按 cacheKey 返回着色内容，不再比较原文。等长的代码可能具有相同
+  // 32 位摘要；用完整元组消除串色和串内容，且不把代码作为 React key 传给界面。
+  const cacheKey =
+    params.enableSyntaxHighlighting && canCacheHighlightedCode(params.code)
+      ? JSON.stringify([params.theme, name, lang, params.code])
+      : undefined;
   return {
-    name,
-    contents: params.code,
-    lang,
-    // @pierre/diffs 会按 file.cacheKey 复用 token；旧 key 没带主题，导致同一 task 内
-    // 切换 app light/dark 时继续命中旧高亮，只有切换 task 触发重建后才恢复。
-    cacheKey: `${themeCacheKey}:${name}:${lang}:${params.code.length}:${hashCodeViewerContent(params.code)}`,
+    file: { name, contents: params.code, lang, cacheKey },
+    // 不缓存时也需重建 File，避免 worker 返回之前沿用上一文件或主题的着色结果。
+    renderKey: nextViewerInstance++,
   };
 }
 
@@ -532,7 +538,7 @@ export function CodeViewer({
     () => ({ ...DEFAULT_CODE_COMMENT_LABELS, ...labelOverrides }),
     [labelOverrides],
   );
-  const file = useMemo(
+  const { file, renderKey } = useMemo(
     () =>
       createCodeViewerFile({
         code,
@@ -777,7 +783,7 @@ export function CodeViewer({
       window.cancelAnimationFrame(animationFrame);
     };
   }, [
-    file.cacheKey,
+    file,
     fileLinkSpanEndLine,
     firstLineNumber,
     focusedEndLine,
@@ -884,7 +890,7 @@ export function CodeViewer({
         />
       ) : null}
       <File
-        key={file.cacheKey}
+        key={renderKey}
         file={file}
         options={options}
         lineAnnotations={lineAnnotations}

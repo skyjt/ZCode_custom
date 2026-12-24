@@ -17,7 +17,7 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import { flushSync } from "react-dom";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { ArrowDownIcon } from "lucide-react";
 import { TID_V4_TIMELINE, TID_V4_TIMELINE_BOTTOM } from "@aibuddy/shared/test-ids";
 import type {
@@ -115,6 +115,43 @@ const EMPTY_PENDING_GUIDES: readonly QueueItem[] = [];
 // Bug 根因：虚拟单元是一整轮长正文，前后各 8 轮会在搜索跳转时同步挂载大量屏外 Markdown。
 // 保留两轮滚动缓冲，避免把小行列表的 overscan 放大为数十屏布局工作。
 const ROW_OVERSCAN = 2;
+
+// 来回翻阅时，卸载刚离开的代码块会在反向滚动时重复解析 Markdown 和构建 Shadow DOM。
+// 只暂留已经挂载的相邻轮次，不主动加载新正文。总轮数和额外屏数同时限流，长轮不占满缓冲。
+const SCROLL_HISTORY_LIMIT = 8;
+const SCROLL_EXTRA_SCREENS = 6;
+const SCROLL_MAX_SCREENS_PER_TURN = 2;
+
+function retainAdjacentHistory(
+  windowRows: VirtualItem[],
+  committed: ReadonlyMap<number, VirtualItem>,
+  measurements: readonly VirtualItem[],
+  viewportHeight: number,
+): VirtualItem[] {
+  if (!windowRows.length || windowRows.length >= SCROLL_HISTORY_LIMIT) return windowRows;
+  const result = windowRows.slice();
+  let budget = viewportHeight * SCROLL_EXTRA_SCREENS;
+  for (const direction of [-1, 1]) {
+    while (result.length < SCROLL_HISTORY_LIMIT) {
+      const edge = direction < 0 ? result[0] : result[result.length - 1];
+      if (!edge) break;
+      const item = measurements[edge.index + direction];
+      if (
+        !item ||
+        committed.get(item.index)?.key !== item.key ||
+        item.size > SCROLL_MAX_SCREENS_PER_TURN * viewportHeight ||
+        item.size > budget
+      ) {
+        break;
+      }
+      budget -= item.size;
+      if (direction < 0) result.unshift(item);
+      else result.push(item);
+    }
+  }
+  return result;
+}
+
 const RUNNING_WORK_DURATION_TICK_MS = 1000;
 const USER_SCROLL_INTENT_TTL_MS = 1200;
 const LAYOUT_SCROLL_GUARD_MS = 250;
@@ -893,14 +930,27 @@ function ConversationTimelineImpl({
       scrollTop: virtualizer.scrollOffset ?? scrollRef.current?.scrollTop ?? 0,
     });
   };
-  const virtualRows = virtualizer.getVirtualItems();
+  const windowRows = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
   // virtualizer 的缓存可能先于 React DOM 更新；只用最近一次提交的几何判断是否需要同步屏障。
-  const committedVirtualLayoutRef = useRef(new Map<number, { start: number; size: number }>());
+  const committedVirtualLayoutRef = useRef(new Map<number, VirtualItem>());
+  const scrolling = virtualizer.isScrolling;
+  const viewportHeight = virtualizer.scrollRect?.height ?? 0;
+  // 几何一律取自本次虚拟列表；停止滚动后恢复默认窗口，释放额外的组件和观察器。
+  const virtualRows = useMemo(
+    () =>
+      scrolling
+        ? retainAdjacentHistory(
+            windowRows,
+            committedVirtualLayoutRef.current,
+            virtualizer.measurementsCache,
+            viewportHeight,
+          )
+        : windowRows,
+    [scrolling, viewportHeight, virtualizer, windowRows],
+  );
   useLayoutEffect(() => {
-    committedVirtualLayoutRef.current = new Map(
-      virtualRows.map((row) => [row.index, { start: row.start, size: row.size }]),
-    );
+    committedVirtualLayoutRef.current = new Map(virtualRows.map((row) => [row.index, row]));
   }, [virtualRows]);
   const turnNavigatorVirtualItems: ConversationTurnNavigatorVirtualItem[] = useMemo(() => {
     const historyItems = virtualRows.map((row) => ({
