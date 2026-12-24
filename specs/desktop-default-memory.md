@@ -1,6 +1,6 @@
 # 桌面默认堆增长参数
 
-桌面主进程在 Electron ready 前为 Chromium 的 js-flags 设置默认值 `--heap-growing-percent=25`，正常入口、开发入口及已有低内存入口共用同一个策略。保持 Windows、macOS、Linux 一致，不修改用户配置、快捷方式、CLI、浏览器 Web 或 GPU 策略。该参数控制 V8 堆增长幅度，不是内存上限。
+桌面主进程在 Electron ready 前为 Chromium 的 js-flags 设置默认值 `--heap-growing-percent=25`，普通启动和开发启动共用同一个策略，不再分发低内存快捷方式。Windows、macOS、Linux 沿用同一套初始化逻辑，不修改用户已有配置或快捷方式。浏览器 Web 和 GPU 策略保持原样。该参数只调整 V8 堆增长幅度，堆上限保持原值。
 
 ```text
 调用方启动参数 → Electron 主进程早期初始化 → Chromium 命令行 → 首个及后续渲染进程
