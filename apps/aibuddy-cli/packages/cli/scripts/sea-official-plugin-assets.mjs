@@ -238,8 +238,8 @@ export const officialSeaPlugins = [
       "skills/site-deploy/SKILL.md",
     ],
     rootPath: join("packages", "aibuddy-site-plugin"),
-    // package/manifest 已升到 0.5.1；SEA 仍用旧版本会使打包校验失败并沿用旧缓存身份。
-    version: "0.5.1",
+    // package/manifest 已升到 0.5.2；SEA 仍用旧版本会使打包校验失败并沿用旧缓存身份。
+    version: "0.5.2",
   },
   {
     // design：纯内容型（技能 + 设计资源 + SessionStart hook），requiresRuntime:false。

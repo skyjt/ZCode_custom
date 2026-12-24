@@ -548,8 +548,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
       "dist/server.mjs",
       "dist/ui/panel.html",
     ],
-    // 与 package/manifest 和 SEA 的 0.5.1 对齐，避免继续使用旧版本缓存身份。
-    version: "0.5.1",
+    // 旧清单会为每个历史会话启动单独的 Sites 进程。无状态服务按工作区复用，升级清单缓存。
+    version: "0.5.2",
   },
 ];
 

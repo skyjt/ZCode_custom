@@ -228,7 +228,7 @@
     "apps/aibuddy-cli/packages/adapters/package.json": "20c551162c175c7f5306f75f85ec56ed2415428498ab97c4b4e5fcde99e105de",
     "apps/aibuddy-cli/packages/aibuddy-cua-plugin/package.json": "fadda9c56c6a0eae0ed75526b42886c080debf65e41851d38b2dac81384ebe10",
     "apps/aibuddy-cli/packages/aibuddy-guide-plugin/package.json": "02184b21f7b997124cafb126989b3345758a46c54a3d89319fce64bab24f4f9e",
-    "apps/aibuddy-cli/packages/aibuddy-site-plugin/package.json": "32100dee3749f9f76f7eb47da2267c718d0f9cf977522c800d61a1a5fadc665c",
+    "apps/aibuddy-cli/packages/aibuddy-site-plugin/package.json": "e50e3f9d0f1937d6519e1bf81387a5cf333375861d68f864a4ed54bb1b414c99",
     "apps/aibuddy-cli/packages/android-emulator-plugin/package.json": "ff0edeabce0054be636cc6ec270bb482a1f95202a9c5e39963d948dadc9de973",
     "apps/aibuddy-cli/packages/bootstrap/package.json": "9b0cc0df58865adbf1e949c8f5905f8bd9b23141d519f5858bcdfdad55ee533f",
     "apps/aibuddy-cli/packages/browser-use-plugin/package.json": "963e3a5cd795e24962a4066f2750016201118391c1585951eff4bfe2c1c4d3bf",

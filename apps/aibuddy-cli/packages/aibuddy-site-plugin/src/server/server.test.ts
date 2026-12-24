@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,6 +95,30 @@ describe("Sites MCP server", () => {
       "GET",
       `/api/v1/sites/${SITE}/deployments?cursor=c`,
     ]);
+  });
+
+  it("shares only the stateless server and keeps auth on each message", async () => {
+    const manifest = JSON.parse(
+      await readFile(new URL("../../.aibuddy-plugin/plugin.json", import.meta.url), "utf8"),
+    );
+    expect(manifest.mcpServers.sites.isolation).toBe("workspace");
+    expect(manifest.ui.surfaces[0].availability).toBe("session");
+
+    const denied = {
+      [OFFICIAL_MCP_AUTH_META_KEY]: { ok: false, reason: "official_auth_unavailable" },
+    };
+    await Promise.all([
+      client.readResource({ uri: "aibuddy-site://sites/1/deployments", _meta: meta }),
+      client.readResource({ uri: "aibuddy-site://sites/2/deployments", _meta: denied }),
+    ]);
+    await client.readResource({ uri: "aibuddy-site://sites/3/deployments" });
+    const authByPath = new Map(api.mock.calls.map(([auth, , path]) => [path, auth]));
+    expect(authByPath.get("/api/v1/sites/1/deployments")).toMatchObject(meta);
+    expect(authByPath.get("/api/v1/sites/2/deployments")).toMatchObject(denied);
+    expect(authByPath.has("/api/v1/sites/3/deployments")).toBe(true);
+    expect(authByPath.get("/api/v1/sites/3/deployments") ?? {}).not.toHaveProperty(
+      OFFICIAL_MCP_AUTH_META_KEY,
+    );
   });
 
   it("lists commands from the plugin", async () => {

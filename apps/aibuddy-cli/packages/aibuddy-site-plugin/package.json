@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@aibuddy/aibuddy-site-plugin",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Built-in AIbuddy Sites plugin: publishes new or throwaway web projects to AIbuddy Sites for preview and sharing, with a Sites panel to manage them.",
   "license": "MIT",
