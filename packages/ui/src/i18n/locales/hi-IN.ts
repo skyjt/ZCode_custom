@@ -6417,6 +6417,15 @@ const hiIN: Record<string, string> = {
   "onboarding.finish.summary.agentsFile": "AGENTS.md",
   "onboarding.finish.summary.settings.detail":
     "इम्पोर्ट हुए: {imported}, छोड़े गए: {skipped}, विफल: {failed}।",
+  "chat.draft.local.project": "प्रोजेक्ट देखें",
+  "chat.draft.local.project.prompt": "प्रोजेक्ट की संरचना, प्रवेश बिंदु और अनुरोध की प्रक्रिया समझाएँ।",
+  "chat.draft.local.debug": "त्रुटि जाँचें",
+  "chat.draft.local.debug.prompt": "इस त्रुटि का कारण और सुधार की जाँच के चरण बताएँ।",
+  "chat.draft.local.document": "दस्तावेज़ बनाएँ",
+  "chat.draft.local.document.prompt":
+    "दी गई सामग्री के निष्कर्ष, प्रमाण और कार्यों का संक्षिप्त दस्तावेज़ बनाएँ।",
+  "chat.draft.local.table": "तालिका जाँचें",
+  "chat.draft.local.table.prompt": "खाली मान, दोहराव या गलत योग वाली पंक्तियाँ बताएँ।",
   "chat.empty.title": "बातचीत शुरू करें",
   "chat.empty.description": "{workspace} में नया टास्क शुरू करें",
   "chat.empty.description.beforeWorkspace": "नया टास्क शुरू करें:",
@@ -8872,6 +8881,12 @@ const hiIN: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "सहेजा नहीं जा सका: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use प्लगइन बंद है। Computer Use इस्तेमाल करने के लिए प्लगइन सेक्शन में इसे चालू करें।",
+  "settings.computerUse.uos.title": "UOS 20 विंडो नियंत्रण (प्रायोगिक)",
+  "settings.computerUse.uos.scope":
+    "केवल स्थानीय X11 पर। नियंत्रण के नाम पढ़ने, बटन दबाने और खाली एक-पंक्ति फ़ील्ड भरने के लिए हर बार मंज़ूरी देनी होगी।",
+  "settings.computerUse.uos.setup":
+    "/opt/AIbuddy के लिए स्थानीय प्रोजेक्ट में MCP सर्वर जोड़ें, JSON मोड में कॉन्फ़िगरेशन चिपकाएँ और सेव करें।",
+  "settings.computerUse.uos.copy": "MCP कॉन्फ़िगरेशन कॉपी करें",
   "settings.computerUse.unsupported.title": "Computer Use यहाँ उपलब्ध नहीं है",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use अभी SSH, WSL, Docker या अन्य रिमोट एनवायरनमेंट में समर्थित नहीं है। लोकल macOS या Windows वर्कस्पेस पर स्विच करें।",

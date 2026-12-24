@@ -466,7 +466,8 @@ function appendEditorPlainText(editor: LexicalEditor, text: string) {
       paragraph.append($createTextNode(text));
       paragraph.selectEnd();
     },
-    { tag: PROGRAMMATIC_UPDATE_TAG },
+    // 调用方随即读取完整草稿。等到下一个微任务才提交会读到追加前的内容。
+    { tag: PROGRAMMATIC_UPDATE_TAG, discrete: true },
   );
 }
 
@@ -1811,7 +1812,7 @@ export function LexicalChatInput({
               {
                 avoidIosInputFocusZoom,
               },
-            )} text-foreground-subtlest`}
+            )} text-foreground-subtle`}
           >
             {placeholder}
           </div>

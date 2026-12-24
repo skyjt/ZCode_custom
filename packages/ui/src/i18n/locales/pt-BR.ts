@@ -6680,6 +6680,18 @@ const ptBR: Record<string, string> = {
   "onboarding.finish.summary.agentsFile": "AGENTS.md",
   "onboarding.finish.summary.settings.detail":
     "Importados: {imported}, ignorados: {skipped}, com falha: {failed}.",
+  "chat.draft.local.project": "Explorar projeto",
+  "chat.draft.local.project.prompt":
+    "Explique a estrutura do projeto, os pontos de entrada e o fluxo de uma solicitação.",
+  "chat.draft.local.debug": "Analisar erro",
+  "chat.draft.local.debug.prompt":
+    "Identifique a causa deste erro e sugira como verificar a solução.",
+  "chat.draft.local.document": "Criar documento",
+  "chat.draft.local.document.prompt":
+    "Organize o material em conclusões, evidências e ações pendentes.",
+  "chat.draft.local.table": "Verificar tabela",
+  "chat.draft.local.table.prompt":
+    "Indique as linhas com valores ausentes, duplicados ou totais incorretos.",
   "chat.empty.title": "Iniciar uma conversa",
   "chat.empty.description": "Inicie uma nova tarefa em {workspace}",
   "chat.empty.description.beforeWorkspace": "Inicie uma nova tarefa em",
@@ -9256,6 +9268,12 @@ const ptBR: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Falha ao salvar: {error}",
   "settings.computerUse.pluginDisabledHint":
     "O plugin Computer Use não está ativado. Ative-o em Plugins para usar o Computer Use.",
+  "settings.computerUse.uos.title": "Ações em janelas do UOS 20 (experimental)",
+  "settings.computerUse.uos.scope":
+    "Apenas X11 local. Cada leitura de controles, clique ou preenchimento de campo vazio de uma linha exige autorização.",
+  "settings.computerUse.uos.setup":
+    "Para /opt/AIbuddy, adicione um servidor MCP ao projeto local, cole a configuração no modo JSON e salve.",
+  "settings.computerUse.uos.copy": "Copiar configuração MCP",
   "settings.computerUse.unsupported.title": "O Computer Use não está disponível aqui",
   "settings.computerUse.unsupported.remoteDescription":
     "O Computer Use ainda não é compatível com SSH, WSL, Docker ou outros ambientes remotos. Mude para um espaço de trabalho local de macOS ou Windows.",

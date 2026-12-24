@@ -171,11 +171,17 @@ export function ConversationDraftEmptyState({
   return (
     <div
       className={cn(
-        "relative mb-10 flex w-full max-w-2xl flex-col items-center justify-center gap-6 text-foreground sm:mb-8",
+        "relative flex w-full max-w-2xl flex-col items-center justify-center text-foreground",
+        compactForRemoteControl ? "mb-10 gap-6 sm:mb-8" : "mb-4 gap-3",
         className,
       )}
     >
-      <AIbuddyAboutLogo className="pointer-events-none size-20 sm:size-24" />
+      <AIbuddyAboutLogo
+        className={cn(
+          "pointer-events-none",
+          compactForRemoteControl ? "size-20 sm:size-24" : "size-16 sm:size-20",
+        )}
+      />
       <p
         ref={greetingContainerRef}
         data-v4-draft-greeting="true"

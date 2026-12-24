@@ -6184,6 +6184,16 @@ const ruRU: Record<string, string> = {
   "onboarding.finish.summary.settings.detail":
     "Импортировано: {imported}, пропущено: {skipped}, ошибок: {failed}.",
   // Chat
+  "chat.draft.local.project": "Обзор проекта",
+  "chat.draft.local.project.prompt": "Опиши структуру проекта, точки входа и обработку запроса.",
+  "chat.draft.local.debug": "Разбор ошибки",
+  "chat.draft.local.debug.prompt":
+    "Найди причину этой ошибки и предложи способ проверить исправление.",
+  "chat.draft.local.document": "Документ",
+  "chat.draft.local.document.prompt":
+    "Составь краткий документ с выводами, обоснованием и задачами.",
+  "chat.draft.local.table": "Проверка таблицы",
+  "chat.draft.local.table.prompt": "Укажи строки с пропусками, повторениями и неверными итогами.",
   "chat.empty.title": "Начните диалог",
   "chat.empty.description": "Новая задача в {workspace}",
   "chat.empty.description.beforeWorkspace": "Новая задача в",
@@ -8737,6 +8747,12 @@ const ruRU: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Не удалось сохранить: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Плагин Computer Use не включён. Включите его в разделе «Плагины», чтобы пользоваться Computer Use.",
+  "settings.computerUse.uos.title": "Управление окнами UOS 20 (экспериментально)",
+  "settings.computerUse.uos.scope":
+    "Только локальная X11. Чтение названий элементов, нажатие кнопок и заполнение пустых однострочных полей требуют отдельного подтверждения.",
+  "settings.computerUse.uos.setup":
+    "Для /opt/AIbuddy добавьте сервер MCP в локальный проект, вставьте настройки в режиме JSON и сохраните.",
+  "settings.computerUse.uos.copy": "Копировать настройки MCP",
   "settings.computerUse.unsupported.title": "Computer Use здесь недоступен",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use пока не поддерживается для SSH, WSL, Docker и других удалённых сред. Переключитесь на локальное рабочее пространство macOS или Windows.",

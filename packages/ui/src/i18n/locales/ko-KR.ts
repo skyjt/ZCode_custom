@@ -6050,6 +6050,14 @@ const koKR: Record<string, string> = {
   "onboarding.finish.summary.settings.detail":
     "가져옴 {imported}, 건너뜀 {skipped}, 실패 {failed}.",
   // Chat
+  "chat.draft.local.project": "프로젝트 파악",
+  "chat.draft.local.project.prompt": "프로젝트 구조, 진입점과 요청 처리 과정을 설명해 주세요.",
+  "chat.draft.local.debug": "오류 분석",
+  "chat.draft.local.debug.prompt": "다음 오류의 원인과 해결 여부를 확인하는 방법을 알려 주세요.",
+  "chat.draft.local.document": "문서 작성",
+  "chat.draft.local.document.prompt": "제공한 자료를 결론, 근거와 할 일로 정리해 주세요.",
+  "chat.draft.local.table": "표 검토",
+  "chat.draft.local.table.prompt": "표에서 누락, 중복, 합계 오류가 있는 행을 찾아 주세요.",
   "chat.empty.title": "대화 시작",
   "chat.empty.description": "{workspace}에서 새 작업 시작",
   "chat.empty.description.beforeWorkspace": "새 작업 시작:",
@@ -8569,6 +8577,12 @@ const koKR: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "저장하지 못했습니다: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use 플러그인이 사용 설정되어 있지 않습니다. Computer Use를 사용하려면 플러그인에서 사용 설정하세요.",
+  "settings.computerUse.uos.title": "UOS 20 창 제어 (실험 기능)",
+  "settings.computerUse.uos.scope":
+    "로컬 X11에서 지원 앱의 컨트롤 이름 확인, 버튼 클릭 및 빈 한 줄 입력란 작성 시 매번 승인이 필요합니다.",
+  "settings.computerUse.uos.setup":
+    "/opt/AIbuddy 설치 시 로컬 프로젝트에 MCP 서버를 추가하고 JSON 모드에 설정을 붙여넣어 저장하세요.",
+  "settings.computerUse.uos.copy": "MCP 설정 복사",
   "settings.computerUse.unsupported.title": "여기서는 Computer Use를 사용할 수 없습니다",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use는 아직 SSH, WSL, Docker 또는 기타 원격 환경을 지원하지 않습니다. 로컬 macOS 또는 Windows 워크스페이스로 전환하세요.",

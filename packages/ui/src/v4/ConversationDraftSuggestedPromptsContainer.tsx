@@ -19,7 +19,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@aibuddy/shared";
+import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID, isRemoteWorkspaceIdentity } from "@aibuddy/shared";
+import { FolderSearch, Bug, FileText, Sheet } from "lucide-react";
+import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
 import { toast } from "@/components/ui/toast.js";
 import { usePlatform } from "@/hooks/usePlatform.js";
@@ -52,6 +54,13 @@ import { useDraftSuggestedPromptItems } from "@/v4/useDraftSuggestedPromptItems.
 import { useDraftSuggestedPluginActionPopover } from "@/v4/useDraftSuggestedPluginActionPopover.js";
 import { getComposerDraftRevision } from "@/v4/composer/composerDraftRevision.js";
 import { useComposerTextInsertApplied } from "@/v4/useComposerTextInsertApplied.js";
+
+const localTemplates = [
+  ["project", FolderSearch],
+  ["debug", Bug],
+  ["document", FileText],
+  ["table", Sheet],
+] as const;
 
 type PluginMutationKind = "install" | "enable";
 
@@ -732,6 +741,50 @@ export function ConversationDraftSuggestedPromptsContainer({
       workspacePath,
     ],
   );
+
+  // 内网没有下发场景时复用原推荐位置。纯文字模板不经过插件安装、推荐埋点或自动发送。
+  if (
+    isDesktop &&
+    !isWebRemoteControl &&
+    !remoteSessionId &&
+    !(workspaceIdentity && isRemoteWorkspaceIdentity(workspaceIdentity)) &&
+    !isOfficeMode &&
+    !proactive &&
+    items.length === 0
+  ) {
+    return (
+      <div className={cn("flex flex-wrap justify-center gap-2", className)}>
+        {localTemplates.map(([key, Icon]) => {
+          const prompt = intl.formatMessage({ id: `chat.draft.local.${key}.prompt` });
+          return (
+            <Button
+              key={key}
+              type="button"
+              variant="outline"
+              size="lg"
+              className="gap-2 rounded-lg bg-surface px-3 focus-visible:ring-2 focus-visible:ring-input-border-focused"
+              data-draft-template={key}
+              title={prompt}
+              onClick={() =>
+                useAIbuddySessionStore
+                  .getState()
+                  .requestComposerTextInsert(
+                    workspacePath,
+                    prompt,
+                    workspaceIdentity,
+                    undefined,
+                    "append",
+                  )
+              }
+            >
+              <Icon className="size-4 text-foreground-subtle" aria-hidden="true" />
+              {intl.formatMessage({ id: `chat.draft.local.${key}` })}
+            </Button>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div data-v4-draft-suggested-prompts-slot="true" className={cn(!proactive && "h-8", className)}>

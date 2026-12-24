@@ -6204,6 +6204,15 @@ const jaJP: Record<string, string> = {
     "{imported} 件をインポート、{skipped} 件をスキップ、{failed} 件が失敗しました。",
 
   // Chat
+  "chat.draft.local.project": "構成を把握",
+  "chat.draft.local.project.prompt":
+    "プロジェクトの構成、エントリーポイント、リクエストの処理の流れを説明してください。",
+  "chat.draft.local.debug": "エラーの調査",
+  "chat.draft.local.debug.prompt": "次のエラーの原因と修正の確認手順を示してください。",
+  "chat.draft.local.document": "文書を作成",
+  "chat.draft.local.document.prompt": "資料を結論、根拠、今後の対応に分けてまとめてください。",
+  "chat.draft.local.table": "表を確認",
+  "chat.draft.local.table.prompt": "表の欠損、重複、合計の不一致がある行を特定してください。",
   "chat.empty.title": "会話を始める",
   "chat.empty.description": "{workspace}で新しいタスクを開始",
   "chat.empty.description.beforeWorkspace": "次の場所で新しいタスクを開始:",
@@ -8782,6 +8791,12 @@ const jaJP: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "保存に失敗しました: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use プラグインが有効になっていません。Computer Use を使用するには、プラグインで有効にしてください。",
+  "settings.computerUse.uos.title": "UOS 20 のウィンドウ操作（試験機能）",
+  "settings.computerUse.uos.scope":
+    "ローカル X11 専用。対応アプリのボタン名の取得、クリック、空の単一行欄への入力には毎回承認が必要です。",
+  "settings.computerUse.uos.setup":
+    "/opt/AIbuddy にインストールされている場合、ローカルプロジェクトに MCP サーバーを追加し、JSON モードで設定を貼り付けて保存します。",
+  "settings.computerUse.uos.copy": "MCP 設定をコピー",
   "settings.computerUse.unsupported.title": "ここでは Computer Use を利用できません",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use は、SSH、WSL、Docker などのリモート環境ではまだサポートされていません。ローカルの macOS または Windows のワークスペースに切り替えてください。",

@@ -6738,6 +6738,17 @@ const esES: Record<string, string> = {
   "onboarding.finish.summary.agentsFile": "AGENTS.md",
   "onboarding.finish.summary.settings.detail":
     "Importados: {imported}, omitidos: {skipped}, con errores: {failed}.",
+  "chat.draft.local.project": "Explorar proyecto",
+  "chat.draft.local.project.prompt":
+    "Explica la estructura, los puntos de entrada y el flujo de una solicitud.",
+  "chat.draft.local.debug": "Revisar error",
+  "chat.draft.local.debug.prompt": "Analiza este error y sugiere cómo verificar la solución.",
+  "chat.draft.local.document": "Redactar documento",
+  "chat.draft.local.document.prompt":
+    "Resume el material con conclusiones, pruebas y tareas pendientes.",
+  "chat.draft.local.table": "Revisar tabla",
+  "chat.draft.local.table.prompt":
+    "Identifica las filas con datos faltantes, duplicados o totales incorrectos.",
   "chat.empty.title": "Inicia una conversación",
   "chat.empty.description": "Inicia una nueva tarea en {workspace}",
   "chat.empty.description.beforeWorkspace": "Inicia una nueva tarea en",
@@ -9320,6 +9331,12 @@ const esES: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "No se pudo guardar: {error}",
   "settings.computerUse.pluginDisabledHint":
     "El plugin de Computer Use no está activado. Actívalo en Plugins para usar Computer Use.",
+  "settings.computerUse.uos.title": "Acciones en UOS 20 (experimental)",
+  "settings.computerUse.uos.scope":
+    "Solo X11 local. Consulta controles, pulsa botones o rellena campos vacíos de una línea. Cada acción requiere aprobación local.",
+  "settings.computerUse.uos.setup":
+    "Para /opt/AIbuddy, añade un servidor MCP al proyecto local, pega la configuración en modo JSON y guarda.",
+  "settings.computerUse.uos.copy": "Copiar configuración MCP",
   "settings.computerUse.unsupported.title": "Computer Use no está disponible aquí",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use aún no es compatible con SSH, WSL, Docker ni otros entornos remotos. Cambia a un espacio de trabajo local de macOS o Windows.",

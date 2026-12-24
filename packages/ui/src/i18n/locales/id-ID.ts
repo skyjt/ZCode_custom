@@ -6628,6 +6628,17 @@ const idID: Record<string, string> = {
   "onboarding.finish.summary.agentsFile": "AGENTS.md",
   "onboarding.finish.summary.settings.detail":
     "{imported} diimpor, {skipped} dilewati, {failed} gagal.",
+  "chat.draft.local.project": "Jelajahi proyek",
+  "chat.draft.local.project.prompt": "Jelaskan struktur proyek, titik masuk, dan alur permintaan.",
+  "chat.draft.local.debug": "Telusuri galat",
+  "chat.draft.local.debug.prompt":
+    "Cari penyebab galat berikut dan berikan langkah verifikasi perbaikan.",
+  "chat.draft.local.document": "Buat dokumen",
+  "chat.draft.local.document.prompt":
+    "Susun bahan menjadi dokumen singkat berisi kesimpulan, bukti, dan tindak lanjut.",
+  "chat.draft.local.table": "Periksa tabel",
+  "chat.draft.local.table.prompt":
+    "Tandai baris dengan nilai kosong, duplikat, atau total yang salah.",
   "chat.empty.title": "Mulai percakapan",
   "chat.empty.description": "Mulai tugas baru di {workspace}",
   "chat.empty.description.beforeWorkspace": "Mulai tugas baru di",
@@ -9196,6 +9207,12 @@ const idID: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Gagal menyimpan: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Plugin Computer Use belum aktif. Aktifkan di menu Plugin untuk menggunakan Computer Use.",
+  "settings.computerUse.uos.title": "Kontrol jendela UOS 20 (uji coba)",
+  "settings.computerUse.uos.scope":
+    "Khusus X11 lokal. Membaca nama kontrol, mengeklik tombol, dan mengisi kolom kosong satu baris memerlukan persetujuan setiap kali.",
+  "settings.computerUse.uos.setup":
+    "Untuk /opt/AIbuddy, tambahkan server MCP ke proyek lokal, tempel konfigurasi dalam mode JSON lalu simpan.",
+  "settings.computerUse.uos.copy": "Salin konfigurasi MCP",
   "settings.computerUse.unsupported.title": "Computer Use tidak tersedia di sini",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use belum mendukung SSH, WSL, Docker, atau lingkungan jarak jauh lainnya. Beralihlah ke workspace lokal di macOS atau Windows.",

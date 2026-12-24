@@ -6149,6 +6149,15 @@ const zhCN: Record<string, string> = {
     "已导入 {imported}，已跳过 {skipped}，失败 {failed}。",
 
   // 对话
+  "chat.draft.local.project": "梳理项目",
+  "chat.draft.local.project.prompt": "请梳理当前项目的目录结构和主要入口，说明一次请求的处理流程。",
+  "chat.draft.local.debug": "排查报错",
+  "chat.draft.local.debug.prompt": "请根据下面的报错和相关代码，分析原因并列出验证步骤。",
+  "chat.draft.local.document": "整理文档",
+  "chat.draft.local.document.prompt":
+    "请把提供的材料整理成一份简明文档，列出结论、依据和待办事项。",
+  "chat.draft.local.table": "核对表格",
+  "chat.draft.local.table.prompt": "请检查表格中的缺失值、重复记录和合计差异，标明所在行。",
   "chat.empty.title": "开始对话",
   "chat.empty.description": "开始在 {workspace} 项目新建任务",
   "chat.empty.description.beforeWorkspace": "开始在",
@@ -6201,7 +6210,7 @@ const zhCN: Record<string, string> = {
   "chat.empty.createWorkspace.error.createFailed": "创建工作区失败。",
   "chat.emptyResult.title": "没有可展示内容",
   "chat.emptyResult.description": "这个任务没有生成聊天内容，可能是在模型返回正文前被停止了。",
-  "chat.placeholder.newTask": "向 AIbuddy 提问，使用 @ 添加上下文，使用 / 选择命令或能力",
+  "chat.placeholder.newTask": "描述你的任务，输入 @ 添加上下文，输入 / 选择命令",
   "chat.placeholder.newTaskMobile": "向 AIbuddy 提问…",
   "chat.placeholder.followUpAsk": "提出后续修改要求",
   "chat.placeholder.followUpQueue": "继续输入以排队后续修改",
@@ -7615,12 +7624,12 @@ const zhCN: Record<string, string> = {
   "chat.error.collapseDetails": "收起详情",
   "chat.error.feedback": "反馈问题",
   "chat.error.feedbackOpened": "已打开反馈，并自动带上报错现场",
-  "chat.error.noAvailableModel": "当前没有可用模型。请配置 API 供应商、Base URL、API Key 和模型 ID。",
+  "chat.error.noAvailableModel": "请先配置模型的 API 地址、密钥和模型 ID。",
   "chat.error.remoteNoAvailableModel":
     "此远程设备尚无可用模型，请先在本机配置模型，保存后会自动同步到远程设备",
   "chat.error.sendFailed": "发送失败，请稍后重试。",
   "chat.error.modelSettings": "模型设置",
-  "chat.error.setModels": "配置",
+  "chat.error.setModels": "配置模型",
 
   // Start Plan 单桶额度提醒
   "chat.quota.startPlan.bucketDailyLow": "{model} 今日额度剩余 {percent}（{remaining} tokens）。",
@@ -8672,11 +8681,17 @@ const zhCN: Record<string, string> = {
     "需先开启电脑控制，才能在输入框显示该按钮。",
   "settings.computerUse.composerEntry.saveFailed": "保存失败：{error}",
   "settings.computerUse.pluginDisabledHint": "电脑控制插件未启用。前往插件开启后即可使用电脑控制。",
+  "settings.computerUse.uos.title": "UOS 20 窗口操作（实验功能）",
+  "settings.computerUse.uos.scope":
+    "适用于本机 X11 桌面。可读取受支持应用的控件名称、点击按钮，或在空白单行输入框中填写文字。每次操作都需要你在本机确认。",
+  "settings.computerUse.uos.setup":
+    "复制配置后，前往「MCP 服务器」新增服务。选择本地项目，切换到 JSON，粘贴并保存。请先确认应用安装在 /opt/AIbuddy。",
+  "settings.computerUse.uos.copy": "复制 MCP 配置",
   "settings.computerUse.unsupported.title": "当前环境暂不支持电脑控制",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use 暂不支持 SSH、WSL、Docker 或其他远端环境。请切换到本机 macOS 或 Windows 工作区。",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use 暂不支持 Linux 桌面环境。请切换到本机 macOS 或 Windows 工作区。",
+    "Linux 版暂未内置桌面控制。内置浏览器和办公文件工具可独立使用。可选的本地工具请在 MCP 设置中管理。",
   "settings.computerUse.unsupported.badge": "当前环境不可用",
   "settings.computerUse.unsupported.group": "不可用的内置能力",
   "scheduledPreview.keepAwakeEnabled": "已开启保持唤醒",

@@ -21,6 +21,7 @@ import { resolveTaskRestorePreloadConfigOptions } from "@/lib/taskModelRecovery.
 import type {
   AIbuddySessionStoreState,
   ComposerInitialConfig,
+  ComposerTextInsertRequest,
   ComposerInitialization,
   ConfigOptionsStatus,
   ComposerMentionPrefill,
@@ -38,7 +39,9 @@ type SetFn = (
   partial:
     | AIbuddySessionStoreState
     | Partial<AIbuddySessionStoreState>
-    | ((state: AIbuddySessionStoreState) => AIbuddySessionStoreState | Partial<AIbuddySessionStoreState>),
+    | ((
+        state: AIbuddySessionStoreState,
+      ) => AIbuddySessionStoreState | Partial<AIbuddySessionStoreState>),
 ) => void;
 
 function normalizeThoughtLevelConfigOption(option: AIbuddyConfigOption): AIbuddyConfigOption {
@@ -370,7 +373,7 @@ export function createWorkspaceSlice(set: SetFn) {
       text: string,
       workspaceIdentity?: string,
       mention?: ComposerMentionPrefill,
-      mode?: "replace" | "prepend-if-missing",
+      mode?: ComposerTextInsertRequest["mode"],
     ) => {
       let nextRequestId = 0;
       set((state) =>

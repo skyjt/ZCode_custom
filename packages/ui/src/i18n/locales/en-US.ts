@@ -6609,6 +6609,18 @@ const enUS: Record<string, string> = {
     "Imported {imported}, skipped {skipped}, failed {failed}.",
 
   // Chat
+  "chat.draft.local.project": "Explore project",
+  "chat.draft.local.project.prompt":
+    "Explain the project structure, entry points and how a request is handled.",
+  "chat.draft.local.debug": "Debug error",
+  "chat.draft.local.debug.prompt":
+    "Find the cause of the following error and suggest steps to verify the fix.",
+  "chat.draft.local.document": "Draft document",
+  "chat.draft.local.document.prompt":
+    "Organize the supplied material into a short document with findings, evidence and action items.",
+  "chat.draft.local.table": "Check table",
+  "chat.draft.local.table.prompt":
+    "Check the table for missing values, duplicates and inconsistent totals. Identify the affected rows.",
   "chat.empty.title": "Start a Conversation",
   "chat.empty.description": "Start a new task in {workspace}",
   "chat.empty.description.beforeWorkspace": "Start a new task in",
@@ -6666,8 +6678,7 @@ const enUS: Record<string, string> = {
   "chat.emptyResult.title": "No visible output",
   "chat.emptyResult.description":
     "This task finished without any chat content. It may have been stopped before the model produced a response.",
-  "chat.placeholder.newTask":
-    "Ask AIbuddy anything, @ to add context, / for commands or capabilities",
+  "chat.placeholder.newTask": "Describe a task. Type @ for context or / for commands.",
   "chat.placeholder.newTaskMobile": "Ask AIbuddy anything…",
   "chat.placeholder.followUpAsk": "Ask for follow-up changes",
   "chat.placeholder.followUpQueue": "Keep typing to queue follow-up changes",
@@ -8057,12 +8068,12 @@ const enUS: Record<string, string> = {
   "chat.error.collapseDetails": "Hide details",
   "chat.error.feedback": "Report issue",
   "chat.error.feedbackOpened": "Feedback opened with the error context attached",
-  "chat.error.noAvailableModel": "No model available. Configure an API provider, Base URL, API key and model ID.",
+  "chat.error.noAvailableModel": "Set the API base URL, key and model ID to start chatting.",
   "chat.error.remoteNoAvailableModel":
     "This remote device has no available model yet. Configure models on this computer first; they will sync to the remote device automatically after you save.",
   "chat.error.sendFailed": "Failed to send. Try again later.",
   "chat.error.modelSettings": "Model settings",
-  "chat.error.setModels": "Set",
+  "chat.error.setModels": "Set up model",
 
   "chat.quota.personal.low": "Plan quota: {percent} left.",
   "chat.quota.personal.exhausted": "Plan quota exhausted.",
@@ -9194,11 +9205,17 @@ const enUS: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Failed to save: {error}",
   "settings.computerUse.pluginDisabledHint":
     "The Computer Use plugin is not enabled. Enable it in Plugins to use Computer Use.",
+  "settings.computerUse.uos.title": "UOS 20 window actions (experimental)",
+  "settings.computerUse.uos.scope":
+    "Local X11 only. Read control names, click buttons or fill empty single-line fields in supported apps. Each action requires local approval.",
+  "settings.computerUse.uos.setup":
+    "For installs in /opt/AIbuddy, copy the configuration. Add a server under MCP Servers, choose a local project, paste in JSON mode and save.",
+  "settings.computerUse.uos.copy": "Copy MCP configuration",
   "settings.computerUse.unsupported.title": "Computer Use is unavailable here",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use is not yet supported for SSH, WSL, Docker, or other remote environments. Switch to a local macOS or Windows workspace.",
   "settings.computerUse.unsupported.linuxDescription":
-    "Computer Use is not yet supported on Linux desktops. Switch to a local macOS or Windows workspace.",
+    "Built-in desktop control is unavailable on Linux. The browser and office file tools work independently. Manage optional local tools in MCP settings.",
   "settings.computerUse.unsupported.badge": "Unavailable here",
   "settings.computerUse.unsupported.group": "Unavailable built-in capabilities",
   "scheduledPreview.keepAwakeEnabled": "Keep awake enabled",

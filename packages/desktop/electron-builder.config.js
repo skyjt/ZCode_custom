@@ -50,7 +50,10 @@ import {
   createDesktopNativePackagePrunePatterns,
   parseAsarListWithPackState,
 } from "./scripts/desktop-native-package-policy.mjs";
-import { assertDesktopAsarManifest, replaceAppAsarFromStaging } from "./scripts/app-asar-repack.mjs";
+import {
+  assertDesktopAsarManifest,
+  replaceAppAsarFromStaging,
+} from "./scripts/app-asar-repack.mjs";
 import {
   patchNsisInstallSectionFile,
   patchNsisInstallUtilFile,
@@ -864,6 +867,19 @@ export default {
     }
   },
   extraResources: [
+    ...(targetPlatform.os === "linux"
+      ? [
+          {
+            from: "resources/uos-desktop",
+            to: "uos-desktop",
+            filter: ["server.py", "desktop_access.py"],
+          },
+          {
+            from: resolve(workspaceRoot, "packages/ui/src/settings/uosDesktopMcp.json"),
+            to: "uos-desktop/mcp.json",
+          },
+        ]
+      : []),
     ...(targetPlatform.os === "win32"
       ? [
           {

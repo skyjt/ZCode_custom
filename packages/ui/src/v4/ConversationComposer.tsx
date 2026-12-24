@@ -123,7 +123,10 @@ import { useOptionalServices } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
 import { runUserAction, startUserAction } from "@/lib/userActionTelemetry.js";
 import { useAIbuddySessionStore } from "@/store/aibuddySessionStore.js";
-import type { ComposerMentionPrefill } from "@/store/aibuddySessionStoreTypes.js";
+import type {
+  ComposerMentionPrefill,
+  ComposerTextInsertRequest,
+} from "@/store/aibuddySessionStoreTypes.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import {
   isImageChatComposerAttachment,
@@ -292,12 +295,7 @@ function getComposerAttachmentTypeLabel(filename: string, mimeType: string): str
   return (mimeType.split("/").at(-1) ?? mimeType).toUpperCase();
 }
 
-export interface ExternalTextInsertRequest {
-  requestId: number;
-  text: string;
-  mention?: ComposerMentionPrefill;
-  mode?: "replace" | "prepend-if-missing";
-}
+export type ExternalTextInsertRequest = ComposerTextInsertRequest;
 
 export function restorePersistedComposerDraftIntoInput({
   draft,
@@ -341,6 +339,7 @@ export function applyExternalTextInsertRequestToComposer({
   inputApi: Pick<
     LexicalChatInputHandle,
     | "getMarkdown"
+    | "appendText"
     | "prependMentionIfMissing"
     | "setMention"
     | "setText"
@@ -356,6 +355,14 @@ export function applyExternalTextInsertRequestToComposer({
   }
   if (!inputApi) {
     return appliedRequestId;
+  }
+  if (request.mode === "append") {
+    // 快捷模板只在末尾追加。重建整段 Markdown 会丢掉用户已经插入的结构化引用。
+    inputApi.appendText(request.text);
+    updateText(inputApi.getMarkdown());
+    scheduleDraftPersist();
+    requestFocus();
+    return request.requestId;
   }
   if (request.mode === "prepend-if-missing" && request.mention) {
     if (!inputApi.prependMentionIfMissing(request.mention)) {
@@ -3036,7 +3043,7 @@ function ConversationComposerImpl({
         // 仅展示附件错误会漏掉会话级 lastError，任务失败后也应在输入框上方显示原因。
         // 这里复用旧 ChatErrorBanner 壳，只接收 SessionPane 已归一化后的当前错误。
         // 错误横幅独立于输入 surface，并先于桌面和手机共用的 contextHeader。
-        <div className="mb-6 w-full shrink-0">
+        <div className="mb-3 w-full shrink-0">
           <ChatErrorBanner
             error={visibleError}
             feedbackSessionId={sessionId}

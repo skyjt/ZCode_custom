@@ -6658,6 +6658,17 @@ const trTR: Record<string, string> = {
   "onboarding.finish.summary.agentsFile": "AGENTS.md",
   "onboarding.finish.summary.settings.detail":
     "İçe aktarılan: {imported}, atlanan: {skipped}, başarısız: {failed}.",
+  "chat.draft.local.project": "Projeyi incele",
+  "chat.draft.local.project.prompt": "Proje yapısını, giriş noktalarını ve istek akışını açıkla.",
+  "chat.draft.local.debug": "Hatayı incele",
+  "chat.draft.local.debug.prompt":
+    "Aşağıdaki hatanın nedenini bul ve düzeltmeyi doğrulama adımları öner.",
+  "chat.draft.local.document": "Belge hazırla",
+  "chat.draft.local.document.prompt":
+    "Verilen içeriği sonuçlar, kanıtlar ve yapılacaklar olarak düzenle.",
+  "chat.draft.local.table": "Tabloyu denetle",
+  "chat.draft.local.table.prompt":
+    "Eksik değer, yinelenen kayıt veya hatalı toplam içeren satırları belirt.",
   "chat.empty.title": "Sohbet başlat",
   "chat.empty.description": "{workspace} çalışma alanında yeni bir görev başlatın",
   "chat.empty.description.beforeWorkspace": "Yeni bir görev başlatın:",
@@ -9220,6 +9231,12 @@ const trTR: Record<string, string> = {
   "settings.computerUse.composerEntry.saveFailed": "Kaydedilemedi: {error}",
   "settings.computerUse.pluginDisabledHint":
     "Computer Use eklentisi etkin değil. Computer Use özelliğini kullanmak için Eklentiler bölümünden eklentiyi etkinleştirin.",
+  "settings.computerUse.uos.title": "UOS 20 pencere denetimi (deneysel)",
+  "settings.computerUse.uos.scope":
+    "Yalnızca yerel X11. Denetim adlarını okuma, düğmeye tıklama ve boş tek satırlı alanı doldurma için her defasında onay gerekir.",
+  "settings.computerUse.uos.setup":
+    "/opt/AIbuddy için yerel projeye MCP sunucusu ekleyin, yapılandırmayı JSON modunda yapıştırıp kaydedin.",
+  "settings.computerUse.uos.copy": "MCP yapılandırmasını kopyala",
   "settings.computerUse.unsupported.title": "Computer Use bu ortamda kullanılamıyor",
   "settings.computerUse.unsupported.remoteDescription":
     "Computer Use henüz SSH, WSL, Docker veya diğer uzak ortamlarda desteklenmiyor. Yerel bir macOS veya Windows çalışma alanına geçin.",

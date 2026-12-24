@@ -291,7 +291,7 @@ export function ChatErrorBanner({
         data-testid={TID_CHAT_ERROR_BANNER}
         data-error-code={error.code}
         className={cn(
-          "w-full flex flex-wrap items-center gap-2 rounded-xl bg-surface backdrop-blur-md border-[0.5px] border-border py-2 pl-3 pr-2",
+          "w-full flex flex-wrap items-center gap-2 rounded-xl bg-surface border border-border py-2 pl-3 pr-2",
         )}
       >
         {/* 配置恢复需要可操作的完整提示；手机横幅若与按钮挤在同一行，正文会只剩省略号。 */}
@@ -299,6 +299,7 @@ export function ChatErrorBanner({
           className={cn(
             "flex min-w-0 flex-1 items-center gap-2 text-ui-base text-foreground",
             requestConfigError && "basis-full",
+            modelConfigMissing && "basis-56",
           )}
         >
           {hookBlocked ? (
@@ -313,7 +314,9 @@ export function ChatErrorBanner({
           <div
             className={cn(
               "min-w-0 font-medium",
-              requestConfigError ? "whitespace-normal break-words" : "truncate",
+              requestConfigError || modelConfigMissing
+                ? "whitespace-normal break-words"
+                : "truncate",
             )}
           >
             {localizedErrorMessage}
@@ -339,8 +342,8 @@ export function ChatErrorBanner({
             ) : null}
             <Button
               type="button"
-              variant="secondary"
-              size="sm"
+              variant="default"
+              size="default"
               onClick={onOpenModelSettings}
               className={cn(actionButtonClassName, "gap-1.5")}
               aria-label={intl.formatMessage({ id: "chat.error.setModels" })}

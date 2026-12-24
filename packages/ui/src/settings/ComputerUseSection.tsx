@@ -7,6 +7,7 @@
 // Helper 权限状态走 useCuaPermissionStatus：事件驱动（进入页面 / 窗口重获焦点 / 显式 refresh）
 // 各查一次，不再定时轮询；状态存在共享缓存里，与输入框常驻入口读同一份。
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import uosDesktopMcp from "@/settings/uosDesktopMcp.json" with { type: "json" };
 import { useSettings } from "@/hooks/useSettingService.js";
 import type { CuaOsSupport, CuaPermissionKind, RemoteTarget } from "@aibuddy/shared";
 import {
@@ -14,7 +15,10 @@ import {
   isRemoteWorkspaceIdentity,
   AIBUDDY_CUA_OFFICIAL_PLUGIN_ID,
 } from "@aibuddy/shared";
-import { isCuaPermissionStatusAvailable, type CuaPermissionRestartOptions } from "@aibuddy/services";
+import {
+  isCuaPermissionStatusAvailable,
+  type CuaPermissionRestartOptions,
+} from "@aibuddy/services";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { Switch } from "@/components/ui/switch.js";
@@ -41,10 +45,7 @@ import { createCuaPermissionOnboardingOperationId } from "@/lib/cuaPermissionOnb
 import { waitForAccessibilityNotStale } from "@/settings/cuaPermissionRestartVerify.js";
 import { requiredCuaPermissionsForFreshStatus } from "@/settings/cuaPermissionPreparation.js";
 import { ExternalLink } from "lucide-react";
-import {
-  isComputerUseRemoteOrLinux,
-  resolveComputerUseAvailability,
-} from "@/settings/computerUseAvailability.js";
+import { resolveComputerUseAvailability } from "@/settings/computerUseAvailability.js";
 
 interface ComputerUseSectionProps {
   isDesktop?: boolean;
@@ -680,22 +681,42 @@ export function ComputerUseSection({
     );
   };
 
+  // Linux 仅提供显式导入的 stdio 模板，不复用原生插件开关或 macOS 权限授权。
+  if (availability.kind === "local-linux") {
+    const copyTemplate = async () => {
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(uosDesktopMcp, null, 2));
+        toast(intl.formatMessage({ id: "chat.message.copy.copied" }));
+      } catch {
+        toast(intl.formatMessage({ id: "chat.toolCall.fallback.copyFailed" }));
+      }
+    };
+    return (
+      <div className="space-y-3 rounded-xl border border-card-border bg-card p-4">
+        <h3 className="text-ui-base font-medium text-foreground">
+          {intl.formatMessage({ id: "settings.computerUse.uos.title" })}
+        </h3>
+        <p className="text-ui-base/relaxed text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.computerUse.uos.scope" })}
+        </p>
+        <p className="text-ui-base/relaxed text-foreground">
+          {intl.formatMessage({ id: "settings.computerUse.uos.setup" })}
+        </p>
+        <Button type="button" size="lg" onClick={copyTemplate} data-copy-uos-mcp="true">
+          {intl.formatMessage({ id: "settings.computerUse.uos.copy" })}
+        </Button>
+      </div>
+    );
+  }
+
   if (!supportsComputerUseSettings) {
-    // 远端 / Linux 环境若直接 return null，设置页只剩标题，会让用户误以为页面加载失败。
-    // 保留入口并明确能力边界，且不渲染任何会触发本地 CUA 写操作的控件。
     return (
       <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-ui-base text-warning">
         <p className="font-medium">
           {intl.formatMessage({ id: "settings.computerUse.unsupported.title" })}
         </p>
         <p className="mt-1 text-ui-sm text-foreground-subtle">
-          {intl.formatMessage({
-            id: isComputerUseRemoteOrLinux(availability)
-              ? availability.kind === "local-linux"
-                ? "settings.computerUse.unsupported.linuxDescription"
-                : "settings.computerUse.unsupported.remoteDescription"
-              : "settings.computerUse.unsupported.remoteDescription",
-          })}
+          {intl.formatMessage({ id: "settings.computerUse.unsupported.remoteDescription" })}
         </p>
       </div>
     );
