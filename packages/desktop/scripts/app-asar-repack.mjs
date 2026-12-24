@@ -1,3 +1,4 @@
+import { extractFile, uncache } from "@electron/asar";
 import { access, rename, rm } from "node:fs/promises";
 
 export const ASAR_UNPACK_NATIVE_GLOB = "*.{node,dll,dylib,exe}";
@@ -63,5 +64,14 @@ export async function replaceAppAsarFromStaging({
       rm(candidateAsarPath, { force: true, recursive: true }),
       rm(candidateUnpackedPath, { force: true, recursive: true }),
     ]);
+  }
+}
+
+// TypeScript 缓存若在归档期间变长，后续文件的偏移会失效。仅检查清单路径存在无法发现损坏。
+export function assertDesktopAsarManifest(appAsarPath, expectedVersion) {
+  uncache(appAsarPath);
+  const manifest = JSON.parse(extractFile(appAsarPath, "package.json").toString("utf8"));
+  if (manifest.version !== expectedVersion || manifest.main !== "out/main/index.js") {
+    throw new Error(`Invalid ASAR version or entry point in ${appAsarPath}`);
   }
 }

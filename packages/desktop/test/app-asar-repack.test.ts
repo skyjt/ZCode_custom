@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { getRawHeader } from "@electron/asar";
 import { describe, expect, it } from "vitest";
-import { ASAR_UNPACK_NATIVE_GLOB, replaceAppAsarFromStaging } from "../scripts/app-asar-repack.mjs";
+import {
+  ASAR_UNPACK_NATIVE_GLOB,
+  assertDesktopAsarManifest,
+  replaceAppAsarFromStaging,
+} from "../scripts/app-asar-repack.mjs";
 
 const require = createRequire(import.meta.url);
 const asarCliPath = resolve(
@@ -15,6 +19,28 @@ const asarCliPath = resolve(
 );
 
 describe("app asar repack", () => {
+  it("检测到 ASAR 中的清单损坏或版本不匹配时阻止成包", () => {
+    const root = mkdtempSync(resolve(tmpdir(), "aibuddy-asar-manifest-"));
+    try {
+      const src = resolve(root, "source");
+      mkdirSync(src);
+      const manifest = JSON.stringify({ main: "out/main/index.js", version: "4.2.0" });
+      for (const [name, content] of [
+        ["good", manifest],
+        ["bad", "truncated" + manifest],
+      ]) {
+        writeFileSync(resolve(src, "package.json"), content);
+        execFileSync(process.execPath, [asarCliPath, "pack", src, resolve(root, name + ".asar")]);
+      }
+      const good = resolve(root, "good.asar");
+      expect(() => assertDesktopAsarManifest(good, "4.2.0")).not.toThrow();
+      expect(() => assertDesktopAsarManifest(good, "3.16.0")).toThrow(/version/);
+      expect(() => assertDesktopAsarManifest(resolve(root, "bad.asar"), "4.2.0")).toThrow();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("TMPDIR 含隐藏目录时仍应 unpack native，并删除旧 sidecar 残留", async () => {
     const rootDir = mkdtempSync(resolve(tmpdir(), ".aibuddy-asar-repack-test-"));
     try {

@@ -49,7 +49,7 @@ import {
   createDesktopNativePackagePrunePatterns,
   parseAsarListWithPackState,
 } from "./scripts/desktop-native-package-policy.mjs";
-import { replaceAppAsarFromStaging } from "./scripts/app-asar-repack.mjs";
+import { assertDesktopAsarManifest, replaceAppAsarFromStaging } from "./scripts/app-asar-repack.mjs";
 import {
   patchNsisInstallSectionFile,
   patchNsisInstallUtilFile,
@@ -692,6 +692,9 @@ export default {
   },
   files: [
     "out/**/*",
+    // 构建信息会被并发类型检查更新，不能当作运行时资源写入 ASAR。
+    "!out/**/*.tsbuildinfo",
+    "!out/e2e/**",
     "package.json",
     // app.asar 会把桌面端运行时 node_modules 一并打进去，依赖包自带的 .map / README
     // 默认也会原样进入安装包。这里统一在主包层做一次裁剪，只移除非运行时文件，LICENSE 继续保留。
@@ -776,6 +779,7 @@ export default {
     await runTimedAsync("afterPack:stripPackagedSourcemapReferences", () =>
       stripPackagedSourcemapReferences(context),
     );
+    assertDesktopAsarManifest(resolveAppAsarPath(context), buildMetadata.appVersion);
     runTimedSync("afterPack:assertPackagedNativeResourcePolicy", () =>
       assertPackagedNativeResourcePolicy(context),
     );
