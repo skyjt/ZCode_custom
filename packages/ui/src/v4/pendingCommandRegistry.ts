@@ -13,6 +13,10 @@ import {
   type PendingCommandClientContext,
 } from "@/v4/pendingCommandWorkspace.js";
 import { pendingCommandReplayFor, type PendingCommandReplay } from "@/v4/pendingCommandReplay.js";
+import {
+  commandIdsByRows,
+  getConversationRowsPartition,
+} from "@/v4/conversationProjectionStore.js";
 import { logger } from "@/logger.js";
 import { acceptComposerRecentReceipt, type FullAccessRecentReceipt } from "@/lib/composerRecent.js";
 import {
@@ -225,14 +229,6 @@ export class PendingCommandRegistry {
     return [...this.entries.values()].find((entry) => entry.commandId === commandId);
   }
 
-  // 随每个流式帧调用：直接遍历，不为一次存在性判断复制条目数组。
-  private hasEntriesForSession(sessionId: string): boolean {
-    for (const entry of this.entries.values()) {
-      if (entry.sessionId === sessionId) return true;
-    }
-    return false;
-  }
-
   listRecoverable(sessionId: string | null): readonly PendingCommandEntry[] {
     return this.list(sessionId).filter(
       // 兼容 V4 初版已经写入 localStorage 的 unknown：它不是可操作错误，不能再进入 UI。
@@ -336,11 +332,12 @@ export class PendingCommandRegistry {
   }
 
   reconcileSnapshot(snapshot: ConversationSnapshot): void {
-    // Bug 根因：每个流式帧都会逐行扫描全部历史来收集 sourceCommandId。只有本会话还有待对账条目、
-    // 或有人在等某个命令的结算时，扫描才可能产生效果；两者都没有时直接返回，结果不变。
-    if (this.resolutionListeners.size === 0 && !this.hasEntriesForSession(snapshot.sessionId)) {
-      return;
+    if (this.resolutionListeners.size === 0 && this.entries.size === 0) return;
+    const waiting = [...this.resolutionListeners.keys()];
+    for (const entry of this.entries.values()) {
+      if (entry.sessionId === snapshot.sessionId) waiting.push(entry.commandId);
     }
+    if (waiting.length === 0) return;
     const settled = new Set<string>();
     for (const item of snapshot.queue.items) {
       if (item.sourceCommandId) {
@@ -350,16 +347,14 @@ export class PendingCommandRegistry {
         settled.add(item.sourceCommandId);
       }
     }
-    for (const row of snapshot.rows.window) {
-      if (row.kind === "userInput" && row.sourceCommandId) {
-        settled.add(row.sourceCommandId);
-      }
-      if (row.kind === "timelineMarker" && row.marker.type === "compact" && row.sourceCommandId) {
-        // compact 不产生 user row；timeline marker 是该维护命令已开始执行的权威证据。
-        settled.add(row.sourceCommandId);
-      }
-    }
-    if (settled.size === 0) return;
+    // 全局监听可能持续到未知结果得到确认。每帧只查等待中的 ID，命中时再按原有
+    // 队列、历史、尾轮顺序结算，保留监听器在回调中新增或撤销其他监听的行为。
+    const { history, tail } = getConversationRowsPartition(snapshot.rows.window);
+    const inTail = commandIdsByRows(tail).ledger;
+    const inHistory = commandIdsByRows(history).ledger;
+    if (!waiting.some((id) => settled.has(id) || inTail.has(id) || inHistory.has(id))) return;
+    for (const id of inHistory) settled.add(id);
+    for (const id of inTail) settled.add(id);
     let changed = false;
     for (const commandId of settled) {
       const entry = this.entries.get(keyOf(snapshot.sessionId, commandId));

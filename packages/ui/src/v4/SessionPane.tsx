@@ -284,6 +284,7 @@ import {
   workflowRunDirectoryRefreshKey,
 } from "@/v4/workflowRunDirectoryModel.js";
 import {
+  commandIdsByRows,
   formatConversationSubscriptionError,
   getConversationRowsPartition,
   hasOlderRows,
@@ -1247,19 +1248,16 @@ export function SessionPane({
   // 气泡必须等投影回流出 userInput row 才出现，所以 ACK accepted 不能算发送完成。
   // 取 useEffect 而非 store 订阅回调 —— effect 在 DOM commit 之后跑，此刻气泡已在屏幕上。
   useEffect(() => {
-    const rows = snapshot?.rows.window;
-    if (!rows || rows.length === 0) return;
-    // Bug 根因：原先每个流式帧都逐行扫描全部历史；没有发送在等渲染时通知必然是空操作，直接跳过。
-    if (!conversationTelemetry?.hasPendingSendRenders()) return;
+    if (!rowsPartition || !conversationTelemetry?.hasPendingSendRenders()) return;
     // 不能只取最后一条 userInput：后台结果行可能紧随其后插到尾部，
     // 只看尾部会漏掉用户自己那条，误判成 render_timeout。supervisor 侧按
     // 待渲染表 O(1) 过滤，历史回填 / 切会话重载推来的老 row 不会误触发。
-    for (const row of rows) {
-      if (row.kind === "userInput" && row.sourceCommandId) {
-        conversationTelemetry.notifyUserInputRendered(row.sourceCommandId);
+    for (const rows of [rowsPartition.history, rowsPartition.tail]) {
+      for (const commandId of commandIdsByRows(rows).userInputs) {
+        conversationTelemetry.notifyUserInputRendered(commandId);
       }
     }
-  }, [conversationTelemetry, snapshot]);
+  }, [conversationTelemetry, rowsPartition, snapshot]);
   const fileChangesRequestCache = useMemo(
     () => new Map<string, Promise<V4ConversationFileChangesResult>>(),
     [fileChanges, sessionId, snapshot?.logEpoch],
@@ -6060,15 +6058,14 @@ export function SessionPane({
     sessionModelUnavailable,
   ]);
   const composerError = composerBanner?.error ?? null;
-  const retryConfigReadRow = snapshot?.rows.window.findLast(
-    (row) => row.kind === "userInput" && row.origin === "realUser",
-  );
+  const retryConfigReadRow =
+    retryActionsEnabled && !isRunning && isRequestVerificationConfigNetworkError(composerError)
+      ? snapshot?.rows.window.findLast(
+          (row) => row.kind === "userInput" && row.origin === "realUser",
+        )
+      : undefined;
   const retryConfigReadEnabled =
-    retryActionsEnabled &&
-    !isRunning &&
-    isRequestVerificationConfigNetworkError(composerError) &&
-    retryConfigReadRow?.actions?.canEdit === true &&
-    Boolean(retryConfigReadRow.entityId);
+    retryConfigReadRow?.actions?.canEdit === true && Boolean(retryConfigReadRow.entityId);
   const handleRetryConfigRead = useCallback(() => {
     const current = snapshotRef.current;
     if (

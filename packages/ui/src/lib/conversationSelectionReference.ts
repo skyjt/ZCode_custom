@@ -4,6 +4,7 @@ import {
   CONVERSATION_SELECTION_MAX_TOTAL_LENGTH,
   type ConversationSelectionText,
 } from "@aibuddy/shared";
+import { findConversationRowIndex } from "@aibuddy/shared/aibuddy-protocol-v4";
 
 export {
   buildPromptWithConversationSelections,
@@ -344,21 +345,23 @@ export function retainSelectionCommentsWithLiveSource(
   sourceSessionId: string,
   rows: { window: readonly { rowId: number }[]; firstRowId: number | null },
 ): readonly ConversationSelectionReference[] {
-  const liveRowIds = new Set(rows.window.map((row) => row.rowId));
-  const windowStart = rows.window.reduce<number | null>(
-    (min, row) => (min === null ? row.rowId : Math.min(min, row.rowId)),
-    null,
-  );
-  // 整个活动分支被回滚时窗口为空且 firstRowId 归零；仍有 firstRowId 的空窗口无法判断，保守保留。
-  if (windowStart === null && rows.firstRowId !== null) return references;
-  const next = references.filter(
-    (reference) =>
+  // 每个流式帧都会检查引用。只为当前批注查有序窗口，避免空草稿也重建整窗行号集合。
+  if (references.length === 0) return references;
+  const next = references.filter((reference) => {
+    if (
       reference.contentType === "markdown" ||
       !reference.comment?.trim() ||
-      reference.sourceSessionId !== sourceSessionId ||
-      (windowStart !== null && reference.sourceRowId < windowStart) ||
-      liveRowIds.has(reference.sourceRowId),
-  );
+      reference.sourceSessionId !== sourceSessionId
+    )
+      return true;
+    const first = rows.window[0];
+    // 仍有 firstRowId 的空窗口无法判断，保守保留。整条分支撤回时 firstRowId 为 null。
+    if (!first) return rows.firstRowId !== null;
+    return (
+      reference.sourceRowId < first.rowId ||
+      findConversationRowIndex(rows.window, reference.sourceRowId) !== -1
+    );
+  });
   return next.length === references.length ? references : next;
 }
 

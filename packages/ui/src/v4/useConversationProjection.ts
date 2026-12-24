@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { ConversationStoreState } from "@/v4/conversationProjectionStore.js";
 import type { SessionLease } from "@/v4/sessionDataLayer.js";
 
@@ -19,9 +19,11 @@ const CLOSED_STATE: ConversationStoreState = {
 /** 订阅 per-session projection store（useSyncExternalStore，row 级 selector 在组件内再做）。 */
 export function useConversationProjection(lease: SessionLease | null): ConversationStoreState {
   const store = lease?.store ?? null;
-  return useSyncExternalStore(
-    (listener) => store?.subscribe(listener) ?? (() => {}),
-    () => store?.getState() ?? CLOSED_STATE,
-    () => CLOSED_STATE,
+  // 内联 subscribe 会让每次重渲染都退订再订阅，租约包装对象变化时也应沿用原 store。
+  const subscribe = useCallback(
+    (listener: () => void) => store?.subscribe(listener) ?? (() => {}),
+    [store],
   );
+  const read = useCallback(() => store?.getState() ?? CLOSED_STATE, [store]);
+  return useSyncExternalStore(subscribe, read, () => CLOSED_STATE);
 }

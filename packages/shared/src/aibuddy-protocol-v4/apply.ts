@@ -68,6 +68,32 @@ function appendToRow(
   }
 }
 
+/** 首个不小于 rowId 的行下标，超出尾部返回窗口长度。协议行有序，撤回和分页可产生空洞。 */
+export function lowerBoundConversationRow(
+  rows: readonly { rowId: number }[],
+  rowId: number,
+): number {
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (rows[mid]!.rowId < rowId) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+export function findConversationRowIndex(
+  rows: readonly { rowId: number }[],
+  rowId: number,
+): number {
+  // 流式输出通常命中末行。
+  const last = rows.length - 1;
+  if (rows[last]?.rowId === rowId) return last;
+  const index = lowerBoundConversationRow(rows, rowId);
+  return rows[index]?.rowId === rowId ? index : -1;
+}
+
 /** 应用单条 delta，返回新快照（入参不被修改）。 */
 export function applyConversationDelta(
   snapshot: ConversationSnapshot,
@@ -85,11 +111,7 @@ export function applyConversationDelta(
         },
       };
     case "row.upserted": {
-      // 窗口内 rowId 唯一（rows.ts：session 内单调、永不复用），从尾部查找与从头查找结果相同。
-      // upsert/delta 的目标几乎总是尾部的流式行；从头 findIndex 会让每条 delta 都扫描整段历史。
-      const index = snapshot.rows.window.findLastIndex(
-        (row) => row.rowId === delta.row.rowId,
-      );
+      const index = findConversationRowIndex(snapshot.rows.window, delta.row.rowId);
       // §4.3：未加载 rowId = no-op（被逐出的行只能经 rows/range 取回）。
       if (index === -1) return snapshot;
       const window = [...snapshot.rows.window];
@@ -119,9 +141,7 @@ export function applyConversationDelta(
       };
     }
     case "row.delta": {
-      const index = snapshot.rows.window.findLastIndex(
-        (row) => row.rowId === delta.rowId,
-      );
+      const index = findConversationRowIndex(snapshot.rows.window, delta.rowId);
       const target = snapshot.rows.window[index];
       if (index === -1 || target === undefined) return snapshot;
       const window = [...snapshot.rows.window];
@@ -159,7 +179,10 @@ export function applyConversationDeltas(
 ): ConversationSnapshot {
   let current = snapshot;
   for (const delta of deltas) {
-    current = applyConversationDelta(current, delta);
+    // 一帧内多次写行曾逐条复制整个长窗口。第一次写行才取得独占副本，
+    // 之后只在本帧尚未发布的副本上修改。state.updated 的协议键不包含 rows。
+    if (current.rows === snapshot.rows) current = applyConversationDelta(current, delta);
+    else applyToUnpublishedSnapshot(current, delta);
   }
   return current;
 }
@@ -172,17 +195,27 @@ export function applyConversationDeltaMutable(
   accumulator: MutableConversationSnapshotAccumulator,
   delta: ConversationDelta,
 ): void {
-  const snapshot = accumulator.snapshot;
+  applyToUnpublishedSnapshot(accumulator.snapshot, delta, accumulator.rowIndexById);
+}
+
+// 冷恢复沿用跨帧维护的行号索引。单帧内直接查有序窗口，避免每帧重建整窗索引。
+function applyToUnpublishedSnapshot(
+  snapshot: ConversationSnapshot,
+  delta: ConversationDelta,
+  rowIndexById?: Map<number, number>,
+): void {
   switch (delta.op) {
     case "row.appended":
-      accumulator.rowIndexById.set(delta.row.rowId, snapshot.rows.window.length);
+      rowIndexById?.set(delta.row.rowId, snapshot.rows.window.length);
       snapshot.rows.window.push(delta.row);
       snapshot.rows.totalCount += 1;
       snapshot.rows.firstRowId ??= delta.row.rowId;
       return;
     case "row.upserted": {
-      const index = accumulator.rowIndexById.get(delta.row.rowId);
-      if (index === undefined) return;
+      const index = rowIndexById
+        ? rowIndexById.get(delta.row.rowId)
+        : findConversationRowIndex(snapshot.rows.window, delta.row.rowId);
+      if (index === undefined || index < 0) return;
       snapshot.rows.window[index] = delta.row;
       return;
     }
@@ -201,13 +234,17 @@ export function applyConversationDeltaMutable(
         ? 0
         : Math.max(0, snapshot.rows.totalCount - removed);
       snapshot.rows.firstRowId = removesEntireActiveBranch ? null : snapshot.rows.firstRowId;
-      accumulator.rowIndexById.clear();
-      snapshot.rows.window.forEach((row, index) => accumulator.rowIndexById.set(row.rowId, index));
+      if (rowIndexById) {
+        rowIndexById.clear();
+        snapshot.rows.window.forEach((row, index) => rowIndexById.set(row.rowId, index));
+      }
       return;
     }
     case "row.delta": {
-      const index = accumulator.rowIndexById.get(delta.rowId);
-      if (index === undefined) return;
+      const index = rowIndexById
+        ? rowIndexById.get(delta.rowId)
+        : findConversationRowIndex(snapshot.rows.window, delta.rowId);
+      if (index === undefined || index < 0) return;
       const target = snapshot.rows.window[index];
       if (target === undefined) return;
       snapshot.rows.window[index] = appendToRow(target, delta.path, delta.append);
@@ -219,6 +256,8 @@ export function applyConversationDeltaMutable(
       return;
     case "pluginUi.resourceUpdated":
     case "pluginUi.resourceListChanged":
+    case "pluginUi.instanceClosed":
+    case "pluginUi.appToolCall":
       return;
     // 与不可变实现调同一个纯函数：workflowRuns 是状态键不是 rows 窗口，没有「原地追加」可优化，
     // 而 accumulator.snapshot 本来就是候选快照自己的对象，赋一个新容器不会碰到已发布的快照。

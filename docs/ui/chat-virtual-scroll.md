@@ -131,8 +131,8 @@ getConversationRowsPartition(rows) = { history, tail }
 - bot 话题准备消息：没有准备中的材料时结果必为空，直接跳过；有材料时仍按整窗计算，只发生在话题准备期间。材料挂在历史末项上时（尾轮为空），同一份材料复用同一个 history 数组。
 - 按行扫描的派生用 `memoizeByRows(fn)` 按行数组缓存：分别对 `partition.history` 与 `partition.tail` 调用，history 在流式帧之间引用不变，所以只在历史变化时重算。它只收拢 WeakMap 的读取、计算、写入样板；两段结果怎么合并（求或、取最新、排序后二分、建索引）由各消费方自己写。当前用户：插件引用判定、workflow 联接行、MCP 不可用提示（每个工具只取最新一条）、highspeed 到期边界（升序后二分）、highspeed 统计索引（按 sourceCommandId 取首次出现）。它只用于去重，不能阻止新增的派生直接遍历 `rows.window` 而退回 O(N)；新增每帧执行的派生时，需要在评审中检查这一点。
 - 只取决于单行内容的判定按行对象缓存，例如 `selectWorkflowJoinRows` 的工作流工具名识别：尾段每帧重算时不必对未变的工具行重复做正则归一。协议行不可变，内容变化一定产生新对象，所以缓存不需要失效逻辑。
-- SessionPane 的最新完成轮用 `findLast`，只扫描尾部。发送渲染通知在没有待渲染发送时跳过；pending command 对账在本会话没有待对账条目、也没有结算监听时跳过。两者在跳过时本来就不会产生任何效果。结算监听是全局的，可能一直存在到权威结算（结果未知的提交不会产生结算通知）；有监听时所有会话照常整窗扫描，与修改前相同。
-- store 共享 delta 行时从窗口尾部扫描一次，找齐全部 delta 目标即停止。`applyConversationDelta` 处理 `row.upserted` / `row.delta` 时同样从尾部查找。apply 对每条 delta 复制一次 window；CLI 已在 flush 时合并相邻同行 delta，流式帧通常只复制一次。window 复制是协议 snapshot 表示带来的线性成本，留到后续再处理。
+- SessionPane 的最新完成轮用 `findLast`，只扫描尾部。发送渲染通知在没有待渲染发送时跳过，pending command 对账在本会话没有条目、也没有结算监听时跳过。有监听时，按历史和尾轮分区缓存命令 ID，分别记录用户行、投影确认和账本结算的不同证据。只在命中待确认命令时按队列、历史和尾轮的顺序结算。引用检查仅对本会话内带评论的原文按行号查询。
+- 行共享和 `applyConversationDelta` 处理 `row.upserted` 或 `row.delta` 时优先检查最后一行，未命中时二分查找有序窗口。`applyConversationDeltas` 在一帧内首次改行时复制一次窗口，后续增量依次修改这份尚未发布的副本。单次窗口复制和共享池替换引用时的副本仍有线性成本。回归方法见[长会话输入和命令确认](../../specs/long-session-input.md)。
 
 ### 回归验证
 

@@ -9,6 +9,7 @@ import { getLocalTtftObserver } from "@/v4/telemetry/local-ttft/contract.js";
 // 除 optimistic overlay（pending 命令展示）外，本 store 不产生任何 conversation 事实。
 import {
   applyConversationDeltas,
+  findConversationRowIndex,
   isDeterministicContentFault,
   parseConversationTopic,
   PROTOCOL_V4_LIMITS,
@@ -114,26 +115,17 @@ function isRuntimeRecycleError(error: unknown): boolean {
   );
 }
 
-function acceptedInputProjectionId(
-  row: ConversationSnapshot["rows"]["window"][number],
-): string | undefined {
-  if (
-    (row.kind === "userInput" && row.origin === "realUser") ||
-    (row.kind === "timelineMarker" && row.marker.type === "compact") ||
-    (row.kind === "turnHeader" && (row.state === "failed" || row.state === "completedInterrupted"))
-  ) {
-    return row.sourceCommandId;
-  }
-  return undefined;
-}
-
 function hasAcceptedInputProjection(
   snapshot: ConversationSnapshot | null,
   commandId: string,
 ): boolean {
   if (!snapshot) return false;
   if (snapshot.queue.items.some((item) => item.sourceCommandId === commandId)) return true;
-  return snapshot.rows.window.some((row) => acceptedInputProjectionId(row) === commandId);
+  const { history, tail } = getConversationRowsPartition(snapshot.rows.window);
+  return (
+    commandIdsByRows(tail).accepted.has(commandId) ||
+    commandIdsByRows(history).accepted.has(commandId)
+  );
 }
 
 export type ConversationStoreStatus =
@@ -366,6 +358,46 @@ export function memoizeByRows<T>(
     return results.get(rows) as T;
   };
 }
+
+interface ProjectedCommandIds {
+  userInputs: ReadonlySet<string>;
+  accepted: ReadonlySet<string>;
+  ledger: ReadonlySet<string>;
+}
+
+// 发送和编辑等待权威投影时，overlay、计时器、账本曾在同一帧反复遍历全部历史。
+// 共用按分区缓存的 ID，既不持有消息内容，也不把各自不同的结算条件混为一谈。
+export const commandIdsByRows = memoizeByRows<ProjectedCommandIds>((rows) => {
+  const userInputs = new Set<string>();
+  const accepted = new Set<string>();
+  const ledger = new Set<string>();
+  for (const row of rows) {
+    switch (row.kind) {
+      case "userInput":
+        if (!row.sourceCommandId) break;
+        userInputs.add(row.sourceCommandId);
+        ledger.add(row.sourceCommandId);
+        if (row.origin === "realUser") accepted.add(row.sourceCommandId);
+        break;
+      case "timelineMarker":
+        // compact 不产生用户行，维护标记同时是账本和投影的证据。
+        if (row.marker.type === "compact" && row.sourceCommandId) {
+          accepted.add(row.sourceCommandId);
+          ledger.add(row.sourceCommandId);
+        }
+        break;
+      case "turnHeader":
+        if (
+          (row.state === "failed" || row.state === "completedInterrupted") &&
+          row.sourceCommandId
+        ) {
+          accepted.add(row.sourceCommandId);
+        }
+        break;
+    }
+  }
+  return { userInputs, accepted, ledger };
+});
 
 /**
  * 应用 delta 帧后调用。帧只改尾轮时沿用上一份 history 数组，成本 O(delta + 尾轮)；
@@ -1082,25 +1114,23 @@ export class ConversationProjectionStore {
     if (shareIds.size === 0 && rememberIds.size === 0) return snapshot;
     // 同一 rowId 同时被 upsert 和 delta 时以共享为准（与原先 if / else if 的优先级一致）。
     for (const rowId of shareIds) rememberIds.delete(rowId);
-    // Bug 根因：原先每帧 forEach 整个 window 才找到 delta 命中的几行，长会话里每帧要扫描全部历史。
-    // 行之间的共享互不影响（池按 topic + rowId 分键），窗口内 rowId 唯一，所以从尾部扫描一次、
-    // 找齐全部目标即停；流式命中的行几乎都在尾部。目标不在窗口时退化为整窗扫描，与原先相同。
+    // 如果有未加载或较早的目标，从尾部扫描会遍历整个历史。按有序行号直接定位，
+    // 保留只在共享引用发生变化时才拷贝窗口的行为。
     const rows = snapshot.rows.window;
     let window: ConversationRow[] | null = null;
-    let remaining = shareIds.size + rememberIds.size;
-    for (let index = rows.length - 1; index >= 0 && remaining > 0; index -= 1) {
-      const row = rows[index]!;
-      if (shareIds.has(row.rowId)) {
-        remaining -= 1;
-        const shared = this.rowPool.shareRow(this.topic, row);
-        if (shared !== row) {
-          window ??= [...rows];
-          window[index] = shared;
-        }
-      } else if (rememberIds.has(row.rowId)) {
-        remaining -= 1;
-        this.rowPool.remember(this.topic, row);
+    for (const rowId of shareIds) {
+      const index = findConversationRowIndex(rows, rowId);
+      const row = rows[index];
+      if (!row) continue;
+      const shared = this.rowPool.shareRow(this.topic, row);
+      if (shared !== row) {
+        window ??= [...rows];
+        window[index] = shared;
       }
+    }
+    for (const rowId of rememberIds) {
+      const row = rows[findConversationRowIndex(rows, rowId)];
+      if (row) this.rowPool.remember(this.topic, row);
     }
     return window === null ? snapshot : { ...snapshot, rows: { ...snapshot.rows, window } };
   }
@@ -1701,21 +1731,16 @@ export class ConversationProjectionStore {
     const acknowledged = new Set<string>(
       snapshot.pendingCommands.map((command) => command.commandId),
     );
-    const inputProjectionIds = new Set<string>();
-    for (const item of snapshot.queue.items) {
-      inputProjectionIds.add(item.sourceCommandId);
-    }
-    for (const row of snapshot.rows.window) {
-      if (row.kind === "userInput" && row.sourceCommandId) {
-        acknowledged.add(row.sourceCommandId);
-      }
-      const projectionId = acceptedInputProjectionId(row);
-      if (projectionId) inputProjectionIds.add(projectionId);
-    }
-    const remaining = this.state.optimisticCommands.filter((command) =>
-      requiresAcceptedInputProjection(command.type)
-        ? !inputProjectionIds.has(command.commandId)
-        : !acknowledged.has(command.commandId),
+    const queued = new Set(snapshot.queue.items.map((item) => item.sourceCommandId));
+    const { history, tail } = getConversationRowsPartition(snapshot.rows.window);
+    const remaining = this.state.optimisticCommands.filter(({ type, commandId }) =>
+      requiresAcceptedInputProjection(type)
+        ? !queued.has(commandId) &&
+          !commandIdsByRows(tail).accepted.has(commandId) &&
+          !commandIdsByRows(history).accepted.has(commandId)
+        : !acknowledged.has(commandId) &&
+          !commandIdsByRows(tail).userInputs.has(commandId) &&
+          !commandIdsByRows(history).userInputs.has(commandId),
     );
     if (remaining.length !== this.state.optimisticCommands.length) {
       this.setState({ optimisticCommands: remaining });
