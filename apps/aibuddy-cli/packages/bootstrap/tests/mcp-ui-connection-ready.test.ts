@@ -26,6 +26,7 @@ describe("MCP App connection readiness", () => {
             connecting.resolve();
             return gate.promise;
           },
+          reconnectMcpAppConnection: vi.fn(async () => {}),
           onMcpAppConnectionInvalidated: () => () => {},
           unsubscribeMcpResourcesForUi: async () => {},
         },
@@ -33,6 +34,7 @@ describe("MCP App connection readiness", () => {
       const sessions = new Map([[binding.sessionId, record]]);
       const sessionLifecycle = new SessionLifecycleController({
         exists: async (id) => sessions.has(id),
+        validateActivation: async () => {},
         hasRuntime: (id) => sessions.has(id),
         activate: async () => {},
         assertCanStop: () => {},
@@ -48,7 +50,8 @@ describe("MCP App connection readiness", () => {
       const settled = vi.fn();
       const opening = openMcpUiInstance(context, params);
       void opening.then(settled, settled);
-      await connecting.promise;
+      // 缺失生命周期方法时打开请求会在等待连接之前失败。直接报告该异常，避免等到测试超时。
+      await Promise.race([connecting.promise, opening]);
       expect(settled).not.toHaveBeenCalled();
       current = source;
       if (outcome === "session-closed") sessions.clear();
@@ -61,7 +64,7 @@ describe("MCP App connection readiness", () => {
         expect(mcpUiInstances.validate(lease, params, source).lease).toEqual(lease);
         mcpUiInstances.close(lease);
       } else {
-        await expect(opening).rejects.toThrow();
+        await expect(opening).rejects.toThrow("MCP App connection is unavailable");
       }
     },
   );
@@ -76,6 +79,7 @@ describe("MCP App connection readiness", () => {
         app: {
           getMcpAppConnectionSnapshot: () => source,
           waitForMcpAppConnection: vi.fn(async () => source),
+          reconnectMcpAppConnection: vi.fn(async () => {}),
           onMcpAppConnectionInvalidated: () => () => {},
           unsubscribeMcpResourcesForUi: async () => {},
         },
@@ -88,6 +92,7 @@ describe("MCP App connection readiness", () => {
       });
       const sessionLifecycle = new SessionLifecycleController({
         exists: async () => outcome !== "missing",
+        validateActivation: async () => {},
         hasRuntime: (id) => sessions.has(id),
         activate,
         assertCanStop: () => {},
@@ -114,7 +119,7 @@ describe("MCP App connection readiness", () => {
         expect(activate).not.toHaveBeenCalled();
         return;
       }
-      await activating.promise;
+      await Promise.race([activating.promise, ...openings]);
       expect(settled).not.toHaveBeenCalled();
       expect(record.app.waitForMcpAppConnection).not.toHaveBeenCalled();
       if (outcome === "failed") {
