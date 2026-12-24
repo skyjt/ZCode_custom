@@ -1,3 +1,4 @@
+import { needsPreinstalledToolsStartup } from "@desktop/preinstalled-tools/startup.js";
 import { ipcMain, utilityProcess, type BrowserWindow, type UtilityProcess } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -113,7 +114,26 @@ export function spawnPreinstalledToolsProcess(options: {
       fork(false, configuration);
     });
   };
+  // 清单读取与手动查询可能并发，复用同一判断并在 fork 前取得唯一启动权。
+  const configuration = options.configuration.then(async (value) => ({
+    value,
+    eager: await needsPreinstalledToolsStartup(value),
+  }));
+  let started = false;
+  async function start(requested: boolean) {
+    try {
+      const { value, eager } = await configuration;
+      if (started || disposing || (!requested && !eager)) return;
+      started = true;
+      fork(eager, value);
+    } catch (error) {
+      options.logger.error("[preinstalled-tools] process start failed", error);
+      resolveInitialized();
+    }
+  }
   const request = async (command?: PreinstalledToolsCommand) => {
+    // 退出可以先于清单返回，仍只等待可由 dispose 释放的 initialized。
+    void start(true);
     await initialized;
     if (disposing) throw new Error("App 正在退出");
     if (!child) throw new Error("预装工具进程不可用");
@@ -145,15 +165,7 @@ export function spawnPreinstalledToolsProcess(options: {
       throw new Error("仅主窗口可访问预装工具");
     return getState();
   });
-  void options.configuration
-    .then((configuration) => {
-      if (!disposing) fork(true, configuration);
-    })
-    .catch((error) => {
-      options.logger.error("[preinstalled-tools] process start failed", error);
-      // 同一原因：没有子进程会发 initialized，放行等待中的查询。
-      resolveInitialized();
-    });
+  void start(false);
   return {
     getState,
     dispose() {

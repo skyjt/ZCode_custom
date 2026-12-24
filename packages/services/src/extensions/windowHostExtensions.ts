@@ -324,10 +324,8 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
   let resolvedPlugins: Array<{ entry: StaticPlugin; declaration: ExtensionDeclaration | null }> =
     [];
 
-  /**
-   * 按最近一次读到的清单发布静态表与扩展声明。等待激活确认（pending）与选择不激活（declined）的插件
-   * 不进扩展声明，静态表的这一项带 activation（§17.7，P3b）。
-   */
+  // 尚未确认或已拒绝的扩展只发布带 activation 的静态项。
+  let runtimeRequested = false;
   const publishStatic = (reason: string) => {
     table = {
       rev: table.rev + 1,
@@ -345,6 +343,12 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
       undefined,
       `static table rev=${table.rev} plugins=${table.plugins.length} extensions=${declarations.plugins.length} held=${table.plugins.filter((plugin) => plugin.activation).length} items=${table.plugins.reduce((count, plugin) => count + plugin.slotItems.length, 0)} (${reason})`,
     );
+    // 空清单曾经也会拉起扩展进程并常驻。安装、授权和启动都在此汇合，
+    // 先取得有效声明再牵线，后续推空表仍然能正常停用已加载的扩展。
+    if (!runtimeRequested && declarations.plugins.length > 0 && !disposed) {
+      runtimeRequested = true;
+      deps.postToMain({ type: "extension-host/window-ready" });
+    }
     contributions.fire({ kind: "static", table });
     grantFactsChanged.fire();
   };
@@ -524,9 +528,8 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
       provideMentionItems(provideMentionItemsInputSchema.parse(input)),
     async reload() {
       logger.info(undefined, "reload extensions requested");
-      // 先请 Main 重启：不等清单读取，扩展进程卡死或已停止时也能马上生效。新代际牵线时的推送排在
-      // 这次重读之后，拿到的是重读后的声明。
-      deps.postToMain({ type: "extension-host/reload" });
+      // 已启动的扩展先请求重启，新代际牵线时再推送重读后的声明。
+      if (runtimeRequested) deps.postToMain({ type: "extension-host/reload" });
       refreshStatic("reload");
     },
     async reportWorkbench(report) {
@@ -707,7 +710,6 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
     grantsService,
     announceReady() {
       refreshStatic("startup");
-      deps.postToMain({ type: "extension-host/window-ready" });
     },
     receiveControl(message, port) {
       if (disposed) return;

@@ -61,6 +61,40 @@ try {
     );
     return Math.round(performance.now() - start);
   }
+  // 连接池可在未启动服务时登记办公目录，不能用连接池大小判断实际进程数。
+  async function checkIdleProcesses() {
+    const services = await app.evaluate(({ app }) =>
+      app.getAppMetrics().flatMap(({ name }) => (name?.startsWith("aibuddy-") ? [name] : [])),
+    );
+    console.log(JSON.stringify({ services }));
+    assert(!services.includes("aibuddy-extension-host"));
+    if (process.platform !== "linux") return;
+    assert(!services.includes("aibuddy-preinstalled-tools"));
+    const children = new Map();
+    for (const entry of await readdir("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      const stat = await readFile("/proc/" + entry + "/stat", "utf8").catch((error) => {
+        if (["ENOENT", "ESRCH", "EACCES"].includes(error.code)) return "";
+        throw error;
+      });
+      if (!stat) continue;
+      const close = stat.lastIndexOf(") ");
+      const parent = stat.slice(close + 2).split(" ")[1];
+      const name = stat.slice(stat.indexOf("(") + 1, close);
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push({ pid: entry, name });
+    }
+    const descendants = new Set([String(app.process().pid)]);
+    for (const pid of descendants) {
+      for (const child of children.get(pid) ?? []) {
+        descendants.add(child.pid);
+        // Linux comm 最多只有 15 字节。全新工作区没有用户 MCP。
+        assert(!child.name.startsWith("aibuddy-mcp-"), "unexpected worker: " + child.name);
+      }
+    }
+    assert(descendants.size > 1, "未能读取 Electron 子进程");
+    console.log(JSON.stringify({ processes: descendants.size }));
+  }
   async function sample(phase) {
     const metrics = await cdp.send("Performance.getMetrics");
     const taskMs = Math.round(metrics.metrics.find((m) => m.name === "TaskDuration").value * 1000);
@@ -96,13 +130,17 @@ try {
   await sample("idle12s");
   await pause(20000);
   await sample("idle32s");
+  await checkIdleProcesses();
   if (process.argv.includes("--wait-for-idle")) {
     // 最后一次退订可能延后 10 秒，回收阈值 120 秒，CLI 巡检间隔 60 秒。
-    await pause(168000);
+    await pause(48000);
+    await checkIdleProcesses();
+    await pause(120000);
     await sample("idle200s");
+    await checkIdleProcesses();
     const logDir = join(home, ".aibuddy/cli/log");
     const released = new Map();
-    const sitesConnections = [];
+    const onlineConnections = [];
     for (const name of await readdir(logDir)) {
       if (!name.endsWith(".jsonl")) continue;
       const lines = await readFile(join(logDir, name), "utf8");
@@ -112,9 +150,9 @@ try {
         const event = JSON.parse(line);
         if (
           event.event === "mcp.pool.connection.created" &&
-          event.context.mcpServerName === "plugin:zcode-site:sites"
+          /^plugin:(?:zcode-site|image-search):/.test(event.context.mcpServerName)
         ) {
-          sitesConnections.push(event.context.mcpIsolation);
+          onlineConnections.push(event.context.mcpServerName);
         }
         if (
           event.event === "aibuddy_protocol.session.resident_deactivated" &&
@@ -124,8 +162,8 @@ try {
         }
       }
     }
-    console.log(JSON.stringify({ released: Object.fromEntries(released), sitesConnections }));
-    assert.deepEqual(sitesConnections, ["workspace"]);
+    console.log(JSON.stringify({ released: Object.fromEntries(released), onlineConnections }));
+    assert.deepEqual(onlineConnections, []);
     assert.deepEqual(
       [...released.keys()].sort(),
       Array.from({ length: 7 }, (_, i) => prefix + i),

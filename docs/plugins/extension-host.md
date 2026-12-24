@@ -657,7 +657,7 @@ interface GenerationMetrics {
 ```
 
 - 每次启动 `gen` 加一。旧代际的消息、连接、视图实例一律作废。
-- 启动时机：首个 Window Host 报告服务就绪（L0 `extension-host/window-ready`）时拉起。没有 Window Host 就没有插件清单，提前拉起没有用处，也不进入首窗启动关键路径。
+- 启动时机：首个 Window Host 发现可激活扩展并报告就绪（L0 `extension-host/window-ready`）时拉起。只有静态项时不创建进程。没有 Window Host 就没有插件清单，提前拉起没有用处，也不进入首窗启动关键路径。
 - Main 推给 Window Host 的状态：`starting`（正在启动：读网络设置、fork，还未就绪）、`running`、`restarting`（退避中）、`stopped`（预算耗尽）。
 - **崩溃预算**：5 分钟内最多自动重启 3 次，退避 1s、2s、4s；第 4 次崩溃时停止，不再自动重启。上限从退避表的长度推出，两者只有一个来源。
 - **存活探测**：Main 每 5 秒经 parentPort 发一次探测。连续 3 次（15 秒）没有回应，判为卡死：杀掉进程，计入崩溃预算。探测由扩展进程的事件循环回应，所以一个扩展写了死循环也能发现。所有构建行为相同（P1 不支持给扩展进程挂断点调试）。

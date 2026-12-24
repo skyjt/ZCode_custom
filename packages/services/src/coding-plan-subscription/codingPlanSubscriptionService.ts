@@ -7,6 +7,7 @@ import type { ModelSelectionView } from "@aibuddy/provider";
 import { ZaiCodingPlanSubscriptionProvider } from "./zaiCodingPlanSubscriptionProvider.js";
 
 interface CodingPlanSubscriptionServiceDependencies {
+  localClientConfig?: boolean;
   apiClient: ApiClient;
   loadOAuthAccountMaterial: (family: "zai" | "bigmodel") => Promise<OAuthAccountMaterial | null>;
   credentialService: Pick<ICredentialService, "load">;

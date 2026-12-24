@@ -22,3 +22,5 @@
 - `prepareView` 可带 `input`（file.viewer 打开文件时，§16.5），按协议的 `extensionViewInputSchema` 校验后经 `openView` 交给扩展进程。
 - 视图实例属于一代扩展进程：换代或断开时全部作废。不为单个视图请求设计取消，关闭实例即取消在途请求。
 - `composer.mention`（§16.6，`mentionItems.ts`）：`provideMentionItems({ entry, query, scope, seq })` 只认静态表里该插槽的可用条目。command 条目调扩展命令（`args: { query }`），返回值按 `EXTENSION_SLOTS["composer.mention"].commandResult` 校验；tool 条目要会话作用域，调 `IAIbuddyAgentService.getPluginMentionItems`（CLI plugins/mentionItems，会话的授权链）。结果是 `{ seq, status: ok | unsupported | error }`，错误折成稳定码，不抛给 Renderer。不设计取消，seq 原样带回。日志不记 query 与候选内容。
+
+内网版的 Window Host 先发布静态清单，只有首次出现可激活扩展声明才通知 Main 牵线。此后的增删、重载和崩溃恢复沿用原声明通道。见 [桌面空闲内存](../../../../specs/desktop-idle-memory.md)。

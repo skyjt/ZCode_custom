@@ -37,11 +37,21 @@ interface CacheEntry {
 }
 
 /** 只返回已裁剪的配置；不同请求身份不共用快照或在飞请求。 */
-export function createClientConfigService(dependencies: {
+export function createClientConfigService(remote?: {
   apiClient: ApiClient;
   resolveRequestContext: () => RequestContext | Promise<RequestContext>;
   resolveAIbuddyJwtToken?: AIbuddyJwtTokenResolver;
 }): IClientConfigService {
+  // 内网 Host 不提供远程配置客户端。每次返回新快照，避免修改结果污染其他窗口。
+  if (!remote) {
+    return {
+      async getSnapshot(options = {}) {
+        clientConfigReadOptionsSchema.parse(options);
+        return parseClientConfigResponse({ code: 0, data: { configs: {} } }).snapshot;
+      },
+    };
+  }
+  const dependencies = remote;
   const entries = new Map<string, CacheEntry>();
 
   async function fetchResponse(

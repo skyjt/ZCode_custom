@@ -1,4 +1,4 @@
-import armsRum from "@arms/rum-electron";
+import armsRum from "./desktop-telemetry/index.js";
 import type { ArmsRumEnv, FinalArmsCustomEventPayload } from "@aibuddy/shared";
 
 import type { AIbuddyDataSizeScanResult } from "./aibuddyDataSizeScanner.js";
@@ -411,7 +411,7 @@ export function registerDesktopAIbuddyDataSizeTelemetry(options: {
     readState: () => readAIbuddyDataSizeTelemetryState(options.stateFile),
     report: (result) => {
       const payload = buildAIbuddyDataSizeArmsPayload({ context: options.context, result });
-      armsRum.sendCustom({
+      armsRum?.sendCustom({
         group: payload.group,
         name: payload.name,
         properties: payload.properties,

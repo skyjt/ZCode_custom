@@ -7,17 +7,15 @@ import preinstalledToolCatalog from "@desktop/preinstalled-tools/catalog.json" w
 
 declare const __AIBUDDY_PREINSTALL_TEST_BUILD__: boolean;
 
-const PREINSTALLED_TOOLS_CDN_BASE_URL = "https://cdn-zcode.z.ai/zcode/preinstalled-tools";
 const PREINSTALLED_TOOLS_CDN_BASE_URL_ENV = "AIBUDDY_PREINSTALLED_TOOLS_CDN_BASE_URL";
 
-/** 设置了覆盖变量就按书写顺序使用候选；默认仅使用已经部署资源的官方 CDN。 */
+/** 内网版不回退公网 CDN。保留显式配置的镜像及原有的校验和安装流程。 */
 function resolvePreinstalledToolsCdnBaseUrls(): string[] {
   const override = process.env[PREINSTALLED_TOOLS_CDN_BASE_URL_ENV]
     ?.split(",")
     .map((value) => value.trim())
     .filter(Boolean);
-  if (override?.length) return override;
-  return [PREINSTALLED_TOOLS_CDN_BASE_URL];
+  return override ?? [];
 }
 
 /**
@@ -34,13 +32,14 @@ export async function loadPreinstalledToolsCatalog(logger: {
       __AIBUDDY_PREINSTALL_TEST_BUILD__ && process.env.AIBUDDY_E2E_PREINSTALLED_TOOLS_CATALOG
         ? JSON.parse(await readFile(process.env.AIBUDDY_E2E_PREINSTALLED_TOOLS_CATALOG, "utf8"))
         : preinstalledToolCatalog;
+    const mirrors = resolvePreinstalledToolsCdnBaseUrls();
     const { tools, downloadBaseUrlsError } = resolvePreinstalledToolsCatalog(
       catalog,
       process.platform,
       process.arch,
-      resolvePreinstalledToolsCdnBaseUrls(),
+      mirrors,
     );
-    if (downloadBaseUrlsError)
+    if (mirrors.length > 0 && downloadBaseUrlsError)
       logger.error(
         `[preinstalled-tools] invalid ${PREINSTALLED_TOOLS_CDN_BASE_URL_ENV}; all tools have no target`,
         downloadBaseUrlsError,

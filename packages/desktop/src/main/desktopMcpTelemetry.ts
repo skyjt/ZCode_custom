@@ -1,4 +1,4 @@
-import armsRum from "@arms/rum-electron";
+import armsRum from "./desktop-telemetry/index.js";
 import type { AIbuddyMcpTelemetryEvent } from "@aibuddy/shared";
 
 interface DesktopMcpTelemetryContext {
@@ -21,7 +21,7 @@ export function reportMcpTelemetryToArms(
   if (!context || event.kind === "memory") return;
   const mapped = mapMcpTelemetryEvent(event);
   try {
-    armsRum.sendCustom({
+    armsRum?.sendCustom({
       group: mapped.group,
       name: mapped.name,
       properties: stringifyProperties({

@@ -470,9 +470,12 @@ import {
 const logger = createServiceLogger("aibuddy-agent-service");
 const cuaOperationLogger = createServiceLogger("cua-operation-turn");
 const PLUGIN_MANAGEMENT_WORKSPACE_DIR_NAME = "plugin-workspace";
-// 状态探测完成后释放闲置的 MCP 子进程；只作用于控制面，不回收会话进程。
+// 插件管理独占一个无聊天会话的 CLI。清单读完仍让它常驻会额外占用约 127 MiB。
+// 沿用管理器的在途请求、数据库启动和实例身份检查，不能把该超时传给聊天进程。
+const PLUGIN_MANAGEMENT_IDLE_TIMEOUT_MS = 30_000;
+// 状态探测完成后释放闲置的 MCP 子进程，只作用于控制面。
 const MCP_STATUS_LANE_IDLE_TIMEOUT_MS = 5 * 60_000;
-// 官方 Claude marketplace 首次接入需要 clone/copy GitHub 仓库，30s 默认协议超时会杀掉健康 agent。
+// 自定义插件市场首次接入可能需要 clone/copy 仓库，30s 默认协议超时会杀掉健康 agent。
 // 插件市场管理属于低频网络 I/O 操作，单独放宽超时，不影响普通会话消息的实时失败边界。
 const PLUGIN_MANAGEMENT_REQUEST_TIMEOUT_MS = 5 * 60_000;
 /** 资源管理器每秒刷新；子进程映射是纯内存请求，超时就当本轮无映射，不能拖慢采样节拍。 */
@@ -1445,6 +1448,7 @@ export function createAIbuddyAgentService(
   const automationService = new AutomationService(automationRepo, options?.prepareProjectExecution);
   const automationTaskIndexRepo = new TaskIndexRepo();
   const pluginProcessManager = new AIbuddyAgentProcessManager({
+    idleTimeoutMs: PLUGIN_MANAGEMENT_IDLE_TIMEOUT_MS,
     commandResolver: options?.commandResolver,
     presentationSurface: options?.presentationSurface,
     requestTimeoutMs: options?.requestTimeoutMs,

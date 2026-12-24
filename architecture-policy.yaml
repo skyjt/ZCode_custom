@@ -1763,6 +1763,21 @@ modules:
     layers:
       app: .
     owner: plugin
+  - id: desktop-telemetry
+    roots:
+      - packages/desktop/src/main/desktop-telemetry
+      - packages/desktop/src/main/databaseStartupTelemetry.ts
+      - packages/desktop/src/main/desktopMcpTelemetry.ts
+    managed: true
+    requires: [desktop, shared]
+    publicEntrypoints:
+      - packages/desktop/src/main/desktop-telemetry/index.ts
+      - packages/desktop/src/main/desktop-telemetry/contract.ts
+      - packages/desktop/src/main/databaseStartupTelemetry.ts
+      - packages/desktop/src/main/desktopMcpTelemetry.ts
+    layers:
+      adapters: .
+    owner: desktop
   # extension-host：全 App 唯一的扩展进程与 Main 侧监管器（docs/plugins/extension-host.md §12.1）。
   - id: extension-host
     roots:

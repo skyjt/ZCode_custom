@@ -532,7 +532,6 @@ import { AccountProviderApiClient } from "./model-provider/accountProviderApiCli
 import { createAccountProjectTokenClient } from "./model-provider/accountProjectTokenClient.js";
 import { AccountProviderApiKeyResolver } from "./model-provider/accountProviderApiKeyResolver.js";
 import { createProviderConfigRuntime } from "./model-provider/providerConfigRuntime.js";
-import { fetchAIbuddyBuiltinRemoteRelease } from "./model-provider/aibuddyBuiltinRemoteConfig.js";
 import {
   createProviderRuntimeFromConfigRuntime,
   type ProviderRuntime,
@@ -551,7 +550,6 @@ import {
 import { createProviderProvisioningTarget } from "./model-provider/providerProvisioningTarget.js";
 import { IProviderProvisioningTargetService } from "./model-provider/providerProvisioning.js";
 import { buildOffPeakModelSelectionView } from "./model-provider/offPeakModelSelectionView.js";
-import { resolveClientConfigPlatform } from "./runtime-tools/clientPlatform.js";
 import {
   createAccountRequestAuthService,
   type IAccountRequestAuthService,
@@ -1667,32 +1665,9 @@ export function createLocalServices(options: {
     }),
   );
   const providerConfigLog = createServiceLogger("provider-config");
-  const clientConfigPlatform = resolveClientConfigPlatform();
   const providerConfigRuntime = createProviderConfigRuntime({
     aibuddyBuiltinFilePath: options.aibuddyBuiltinProviderConfigFilePath,
-    aibuddyBuiltinEnvironment: {
-      environmentConfigRoot: resolveAppConfigDir(),
-      platform: clientConfigPlatform,
-      appVersion: AIBUDDY_VERSION,
-      resolveEndpointOrigin: resolveCurrentAIbuddyEndpointOrigin,
-      onRefreshResult: (event) => {
-        if (event.result === "updated")
-          providerConfigLog.info(undefined, "AIbuddy Built-in CDN 配置已更新", event);
-        else providerConfigLog.debug(undefined, "AIbuddy Built-in 刷新检查", event);
-      },
-      fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
-        fetchAIbuddyBuiltinRemoteRelease({
-          apiClient,
-          endpointOrigin,
-          signal,
-          appVersion: AIBUDDY_VERSION,
-          platform: clientConfigPlatform,
-          reuseUrl,
-        }),
-    },
-    onAIbuddyBuiltinRefreshError: (error) => {
-      providerConfigLog.warn(undefined, "AIbuddy Built-in Config 远端刷新失败", { error });
-    },
+    // 内网版直接读取随包模型目录，不启动 CDN 刷新器。个人与工作区配置保持独立。
     onPersonalConfigRecovery: (event) => {
       providerConfigLog.warn(
         undefined,
@@ -2296,6 +2271,7 @@ export function createLocalServices(options: {
     ? undefined
     : async () => (await settingService.get()).dynamicWorkflowMode;
   const codingPlanSubscriptionService = createCodingPlanSubscriptionService({
+    localClientConfig: true,
     apiClient,
     loadOAuthAccountMaterial,
     credentialService,
@@ -3103,18 +3079,8 @@ export function createLocalServices(options: {
       }),
     )
     .register(ICodingPlanSubscriptionService, codingPlanSubscriptionService)
-    .register(
-      IClientConfigService,
-      createClientConfigService({
-        apiClient,
-        resolveRequestContext: async () => ({
-          endpointOrigin: await resolveCurrentAIbuddyEndpointOrigin(),
-          appVersion: AIBUDDY_VERSION,
-          platform: `${process.platform}-${process.arch}`,
-        }),
-      }),
-    )
-    .register(IClientScenesService, createClientScenesService({ apiClient }))
+    .register(IClientConfigService, createClientConfigService())
+    .register(IClientScenesService, createClientScenesService())
     .register(
       IOffPeakTaskService,
       (() => {

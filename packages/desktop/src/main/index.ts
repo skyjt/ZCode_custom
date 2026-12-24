@@ -21,13 +21,10 @@ import {
   onLocalDatabaseStartupReady,
   configureDatabaseStartupQuit,
 } from "./databaseStartupRelay.js";
-import armsRum from "@arms/rum-electron";
+import armsRum from "./desktop-telemetry/index.js";
 import { createArmsUserIdentitySync } from "./armsUserIdentity.js";
 import { ensureDesktopDeviceMidSync } from "./desktopDeviceMid.js";
-import {
-  createDesktopContextPromptRollout,
-  createElectronDesktopContextPromptConfigFetcher,
-} from "./desktopContextPromptRollout.js";
+import { createDesktopContextPromptRollout } from "./desktopContextPromptRollout.js";
 import { buildBrowserViewCloseTabNotification } from "./browserView/browserCloseTabNotification.js";
 import { BrowserGuestManager } from "./browserView/browserGuestManager.js";
 import {
@@ -262,7 +259,6 @@ import {
   setBrowserUseGuestWebContentsIdsProvider,
 } from "./resourceManagerWindow.js";
 import { createWebRemoteControlSharedHostAttachments } from "./webRemoteControlSharedHostAttachments.js";
-import { createDesktopHelpConfigReader } from "./desktopHelpConfig.js";
 import { registerPlatformIpcHandlers } from "./desktopMainIpcPlatform.js";
 import { createExecutableFileOpenConfirmer } from "@desktop/main/file-open-apps/index.js";
 import { registerAppControlNavigationIpc } from "#src/app-control-navigation/main.js";
@@ -1144,21 +1140,8 @@ const webRemoteControlSharedHostAttachments = createWebRemoteControlSharedHostAt
   logger,
 });
 const deviceMid = ensureDesktopDeviceMidSync();
-// API 模式下帮助、灰度和更新请求均不读取历史产品账号。
-const readHelpConfig = createDesktopHelpConfigReader({
-  appVersion: AIBUDDY_VERSION || app.getVersion(),
-  deviceMid,
-  getClientLanguage: () => currentApplicationLocale,
-  resolveEndpointOrigin: resolveCurrentAIbuddyEndpointOrigin,
-});
-// 同一个 /api/v1/client/configs fetcher 供两个灰度 rollout 共用（请求参数与鉴权完全一致，
-// 各自独立缓存/去重，服务端按 data.configs.<key> 区分功能）。
-const electronClientConfigsFetcher = createElectronDesktopContextPromptConfigFetcher({
-  appVersion: AIBUDDY_VERSION || app.getVersion(),
-  deviceMid,
-  getClientLanguage: () => currentApplicationLocale,
-  resolveEndpointOrigin: resolveCurrentAIbuddyEndpointOrigin,
-});
+// 内网包使用本地缺省灰度值，避免每次启动先访问公共配置站再超时。
+const electronClientConfigsFetcher = async () => ({ code: 0, data: { configs: {} } });
 desktopContextPromptRollout = createDesktopContextPromptRollout({
   fetchConfig: electronClientConfigsFetcher,
   logger,
@@ -1185,7 +1168,7 @@ const rendererActionTraceBroker = createRendererActionTraceBroker({
 let disposeRendererActionTraceIpc: (() => void) | undefined;
 const armsUserIdentitySync = createArmsUserIdentitySync({
   deviceMid,
-  setUser: (user) => armsRum.setConfig("user", user),
+  setUser: (user) => armsRum?.setConfig("user", user),
 });
 const webRemoteControlAppVersion = AIBUDDY_VERSION || app.getVersion();
 const defaultAIbuddyEndpointUrls = buildAIbuddyEndpointUrls(DEFAULT_AIBUDDY_ENDPOINT_ORIGIN, {
@@ -2000,7 +1983,6 @@ async function executeDesktopCommandForApp(
   senderWindow?: BrowserWindow | null,
 ) {
   return executeDesktopCommand({
-    fetchHelpConfig: readHelpConfig,
     command,
     senderWindow,
     logger,
@@ -2896,7 +2878,6 @@ app.whenReady().then(async () => {
     () => currentApplicationLocale,
   );
   registerPlatformIpcHandlers({
-    fetchHelpConfig: readHelpConfig,
     updateDataBaseDir: updateDataBaseDirForWindow,
     logger,
     confirmExecutableFileOpen,
@@ -3118,22 +3099,24 @@ app.whenReady().then(async () => {
   // 主窗口 renderer 的 60 秒 heap 样本入口；随 App 生命周期常驻，只注册一次。
   registerRendererHeapSampleIpc();
   const defaultDataBaseDir = process.env.HOME?.trim() || homedir();
-  registerDesktopAIbuddyDataSizeTelemetry({
-    context: {
-      appVersion: AIBUDDY_VERSION,
-      armsEnv: mapAIbuddyEnvToArmsRumEnv(desktopRuntimeEnv),
-      dataRootKind:
-        resolve(getDataBaseDir()) === resolve(defaultDataBaseDir) ? "default" : "custom",
-      deviceMid,
-      platform: process.platform,
-    },
-    getSystemIdleTimeSeconds: () => powerMonitor.getSystemIdleTime(),
-    isAppBackground: () => resolveResourceUsageScene() === "background",
-    isAIbuddyBusy: () => getRunningAgentSessionCount() > 0,
-    logger,
-    rootPath: getAIbuddyDataRootDir(),
-    stateFile: join(app.getPath("userData"), "aibuddy-data-size-telemetry.json"),
-  });
+  // 仅用于上报的数据目录遍历会额外启动扫描线程，离线构建保留手动存储管理。
+  if (armsRum || process.env.AIBUDDY_E2E_RUN_ID)
+    registerDesktopAIbuddyDataSizeTelemetry({
+      context: {
+        appVersion: AIBUDDY_VERSION,
+        armsEnv: mapAIbuddyEnvToArmsRumEnv(desktopRuntimeEnv),
+        dataRootKind:
+          resolve(getDataBaseDir()) === resolve(defaultDataBaseDir) ? "default" : "custom",
+        deviceMid,
+        platform: process.platform,
+      },
+      getSystemIdleTimeSeconds: () => powerMonitor.getSystemIdleTime(),
+      isAppBackground: () => resolveResourceUsageScene() === "background",
+      isAIbuddyBusy: () => getRunningAgentSessionCount() > 0,
+      logger,
+      rootPath: getAIbuddyDataRootDir(),
+      stateFile: join(app.getPath("userData"), "aibuddy-data-size-telemetry.json"),
+    });
   registerDesktopNetworkTelemetry(logger);
 
   // 上游最低版本不适用于 AIbuddy，不能因上游发布新版本而阻止本地启动。

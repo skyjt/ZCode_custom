@@ -186,6 +186,7 @@ interface AIbuddyClientConfigEnvelope {
 }
 
 interface BigModelCodingPlanSubscriptionProviderOptions {
+  localClientConfig?: boolean;
   apiClient: ApiClient;
   loadOAuthAccountMaterial: (family: "zai" | "bigmodel") => Promise<OAuthAccountMaterial | null>;
   credentialService: Pick<ICredentialService, "load">;
@@ -217,6 +218,7 @@ interface BigModelCustomerInfoResponse {
 }
 
 export class BigModelCodingPlanSubscriptionProvider {
+  private readonly localClientConfig: boolean;
   protected readonly apiClient: ApiClient;
   private readonly loadOAuthAccountMaterial: BigModelCodingPlanSubscriptionProviderOptions["loadOAuthAccountMaterial"];
   protected readonly credentialService: Pick<ICredentialService, "load">;
@@ -227,6 +229,7 @@ export class BigModelCodingPlanSubscriptionProvider {
   private clientConfigRequest: Promise<AIbuddyClientConfigEnvelope> | null = null;
 
   constructor(options: BigModelCodingPlanSubscriptionProviderOptions) {
+    this.localClientConfig = options.localClientConfig === true;
     this.apiClient = options.apiClient;
     this.loadOAuthAccountMaterial = options.loadOAuthAccountMaterial;
     this.credentialService = options.credentialService;
@@ -839,6 +842,8 @@ export class BigModelCodingPlanSubscriptionProvider {
   }
 
   private async getClientConfigs(): Promise<AIbuddyClientConfigEnvelope> {
+    // API 内网版不依赖套餐服务。缺省灰度沿用现有解析器，本机工作流设置继续生效。
+    if (this.localClientConfig) return { code: 0, data: { configs: {} } };
     const authorization = await resolveOptionalAIbuddyAuthorization(() =>
       this.credentialService.load(AIBUDDY_JWT_TOKEN_KEY),
     );

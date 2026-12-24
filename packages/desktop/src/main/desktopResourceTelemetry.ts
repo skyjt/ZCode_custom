@@ -1,4 +1,4 @@
-import armsRum from "@arms/rum-electron";
+import armsRum from "./desktop-telemetry/index.js";
 import {
   bytesToKb,
   createMemorySampleWriteGate,
@@ -155,7 +155,7 @@ function reportResourceCustom(
   }
 
   try {
-    armsRum.sendCustom(payload);
+    armsRum?.sendCustom(payload);
   } catch (error) {
     console.warn("[resource] sendCustom failed:", name, error);
   }
@@ -422,7 +422,7 @@ export function configureDesktopResourceTelemetry(context: ResourceGlobalContext
   globalContext = context;
   desktopHardware = resolveDesktopHardware(context.platform);
 
-  armsRum.setConfig("properties", {
+  armsRum?.setConfig("properties", {
     device_mid: context.deviceMid,
     platform: normalizeOsCategory(context.platform),
     app_version: context.appVersion,

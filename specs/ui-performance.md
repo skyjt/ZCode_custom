@@ -85,10 +85,12 @@ Linux 可用 `python3 scripts/monitor-aibuddy-linux.py` 独立采样，默认每
 
 - `pnpm exec tsx --tsconfig packages/ui/tsconfig.json --test scripts/test/session-memory.test.mjs` 覆盖界面的保留上限、同名任务、断线退订、分屏、代码高亮与快照。使用模拟时钟，不需要等待两分钟。
 - `node --import tsx --test packages/desktop/test/taskRealtimeBusResources.test.ts packages/services/test/hostSessionResources.test.ts` 覆盖 Host 的事件释放和主进程镜像。
-- 构建 CLI 和桌面安装包后运行 `node --import tsx scripts/session-performance-smoke.mjs <桌面可执行文件>`。Linux 无桌面时在命令前加 `xvfb-run -a`。脚本生成八个带工具记录的历史任务，切换并检查显示内容。每次采样记录 GC 前后的界面 JS 堆、节点数、事件监听数及主线程累计任务时间。等待后重开原会话并检查未发送草稿。堆大小只覆盖渲染器，不代表整机内存。追加 `--wait-for-idle` 时，保留第八个会话在前台，空闲满 200 秒后读取本轮合成目录的 CLI 事件。要求前七个会话均已自动释放且当前会话未释放，同时检查同一工作区只创建一个 Sites MCP 连接，然后验证冷开正文和草稿。
+- 构建 CLI 和桌面安装包后运行 `node --import tsx scripts/session-performance-smoke.mjs <桌面可执行文件>`。Linux 无桌面时在命令前加 `xvfb-run -a`。脚本生成八个带工具记录的历史任务，切换并检查显示内容。每次采样记录 GC 前后的界面 JS 堆、节点数、事件监听数及主线程累计任务时间。等待后重开原会话并检查未发送草稿。堆大小只覆盖渲染器，不代表整机内存。追加 `--wait-for-idle` 时，保留第八个会话在前台，空闲满 200 秒后读取本轮合成目录的 CLI 事件。要求前七个会话均已自动释放且当前会话未释放，同时检查内网版未启动公网插件、办公服务和空扩展进程，然后验证冷开正文和草稿。
 - [CLI 回收策略](../docs/session-idle-deactivation.md)、[Host 订阅释放](host-session-resources.md) 和[长对话回放](long-conversation-performance.md) 各自说明了运行保护及测试边界。
 
-## 4.2.0 低配置验证（2026-12-24）
+## 4.2.0 会话回收基线（2026-12-24）
+
+以下是引入办公插件按需启动之前的记录。内网版最新进程与内存结果见 [桌面空闲内存](./desktop-idle-memory.md)。
 
 使用 Linux x64、隔离的临时目录和合成历史。桌面使用已打包的 Electron，在 Xvfb 下以软件渲染运行。所有数字仅描述本轮测试。未连接内网模型，未使用用户数据，尚未在信创实机上做全天测试。
 
