@@ -123,10 +123,7 @@ import { useOptionalServices } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
 import { runUserAction, startUserAction } from "@/lib/userActionTelemetry.js";
 import { useAIbuddySessionStore } from "@/store/aibuddySessionStore.js";
-import type {
-  ComposerMentionPrefill,
-  ComposerTextInsertRequest,
-} from "@/store/aibuddySessionStoreTypes.js";
+import type { ComposerTextInsertRequest } from "@/store/aibuddySessionStoreTypes.js";
 import { FileDisplayIcon, resolveFileDisplayDescriptor } from "@/lib/fileDisplay.js";
 import {
   isImageChatComposerAttachment,
