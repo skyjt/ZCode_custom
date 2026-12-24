@@ -765,6 +765,8 @@ modules:
       - apps/aibuddy-cli/packages/core/src/mcp/runtime
       - apps/aibuddy-cli/packages/adapters/src/mcp/resource-subscriptions.ts
       - apps/aibuddy-cli/packages/adapters/src/mcp/tool-catalog-cache.ts
+      - apps/aibuddy-cli/packages/adapters/src/mcp/office-tool-catalog.ts
+      - apps/aibuddy-cli/packages/adapters/tests/mcp-office-on-demand.test.ts
       - apps/aibuddy-cli/packages/adapters/src/mcp/config-source.ts
       - apps/aibuddy-cli/packages/adapters/src/mcp/config-loader.ts
       - apps/aibuddy-cli/packages/adapters/src/mcp/transport-errors.ts
