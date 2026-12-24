@@ -1,8 +1,8 @@
-// Linux: xvfb-run -a node scripts/single-session-performance.mjs <打包后的 aibuddy> [10,50,100,200,300] [--low-memory | --size-probe]
+// Linux: xvfb-run -a node scripts/single-session-performance.mjs <打包后的 aibuddy> [10,50,100,200,300]
 // 所有文件操作限于新建的临时目录，回环模型只请求读取合成代码。测试结束后清理。
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readdir, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, mkdir, mkdtemp, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -14,22 +14,7 @@ assert(process.argv[2], "请指定已打包的 AIbuddy 可执行文件");
 const executablePath = resolve(process.argv[2]);
 const steps = (process.argv[3] || "10,50,100,200,300").split(",").map(Number);
 assert(steps.every((n, i) => Number.isSafeInteger(n) && n > (steps[i - 1] || 0)));
-// 对照包与优化包默认不加任何内存参数。低内存测试必须与交付的桌面项一致。
-const launchFlags = [];
-const mode = process.argv[4];
-if (mode === "--low-memory") {
-  const desktop = await readFile(
-    new URL("./release/AIbuddy-low-memory.desktop", import.meta.url),
-    "utf8",
-  );
-  const flag = "--js-flags=--heap-growing-percent=25";
-  assert.equal(desktop.match(/^Exec=(.*)$/m)?.[1], "/opt/AIbuddy/aibuddy " + flag + " %U");
-  launchFlags.push(flag);
-} else if (mode === "--size-probe") {
-  launchFlags.push("--js-flags=--optimize-for-size");
-} else {
-  assert.equal(mode, undefined, "无法识别的测试参数");
-}
+assert.equal(process.argv[4], undefined, "仅测试默认入口，不额外注入内存参数");
 const home = await mkdtemp(join(tmpdir(), "aibuddy-long-"));
 const workspace = join(home, "Sample");
 const config = join(home, ".aibuddy", "v2");
@@ -206,6 +191,8 @@ async function memory(pid) {
     parents.get(parent).push(Number(id));
   }
   const totals = { total: 0, renderer: 0, main: 0, cli: 0, host: 0, other: 0 };
+  let cliCount = 0;
+  let pluginCliPss = 0;
   async function visit(id) {
     if (seen.has(id)) return;
     seen.add(id);
@@ -224,6 +211,12 @@ async function memory(pid) {
               : name.startsWith("aibuddy-host-")
                 ? "host"
                 : "other";
+      if (role === "cli") {
+        // 插件管理和对话使用相同进程名。此项是 cliPss 中的子集，不重复计入总量。
+        const cwd = await readlink(dir + "cwd").catch(() => "");
+        if (cwd === join(home, ".aibuddy", "plugin-workspace")) pluginCliPss += pss;
+        cliCount++;
+      }
       totals[role] += pss;
       totals.total += pss;
       for (const child of parents.get(id) || []) await visit(child);
@@ -233,7 +226,11 @@ async function memory(pid) {
   }
   await visit(pid);
   assert(totals.renderer > 0);
-  return Object.fromEntries(Object.entries(totals).map(([k, v]) => [k + "Pss", round(v)]));
+  return {
+    ...Object.fromEntries(Object.entries(totals).map(([k, v]) => [k + "Pss", round(v)])),
+    cliCount,
+    pluginCliPss: round(pluginCliPss),
+  };
 }
 async function interact(page, editor, n) {
   await editor.click();
@@ -320,7 +317,7 @@ async function run() {
   delete env.ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({
     executablePath,
-    args: [...launchFlags, "--no-sandbox", "--disable-gpu", "--lang=zh-CN"],
+    args: ["--no-sandbox", "--disable-gpu", "--lang=zh-CN"],
     cwd: home,
     env,
   });
@@ -335,6 +332,21 @@ async function run() {
     app.process().pid,
     new Date().toISOString(),
     await page.evaluate(() => navigator.hardwareConcurrency),
+  );
+  // 核对实际渲染进程，防止主进程设置参数太晚，而基准额外加参掩盖回归。
+  const windowHandle = await app.browserWindow(page);
+  const rendererPid = await windowHandle.evaluate((win) => win.webContents.getOSProcessId());
+  await windowHandle.dispose();
+  const rendererCommand = await readFile("/proc/" + rendererPid + "/cmdline", "utf8");
+  assert(
+    rendererCommand
+      .split("\0")
+      .some(
+        (arg) =>
+          arg.startsWith("--js-flags=") &&
+          arg.slice("--js-flags=".length).split(/\s+/).includes("--heap-growing-percent=25"),
+      ),
+    "未检测到默认堆增长参数",
   );
   const durations = [];
   for (let n = 1; n <= steps.at(-1); n++) {

@@ -353,6 +353,14 @@ async function buildAIbuddyAgentSpawnPreflight(
   };
 }
 
+// 渲染进程的 js-flags 不会传入以 Node 模式启动的本地 Agent。长会话反复构造
+// 模型请求时，缩小堆的增长幅度能减少闲置空间，不限制可用堆大小。字节码模式
+// 需匹配生成缓存时的 V8 参数，独立 Node 及外部命令也保留原启动约定。
+function localAgentNodeArgs(entrypoint: string, bytecode = false): string[] {
+  const args = [entrypoint, ...AIBUDDY_AGENT_RUNTIME.spawnArgs];
+  return process.versions.electron && !bytecode ? ["--heap-growing-percent=25", ...args] : args;
+}
+
 function resolveBundledWorkspaceAIbuddyAgentCommand(
   context: AIbuddyAgentCommandResolverContext,
 ): AIbuddyAgentCommand | null {
@@ -369,7 +377,7 @@ function resolveBundledWorkspaceAIbuddyAgentCommand(
     }
     return {
       command: process.execPath,
-      args: [entrypoint, "app-server", "--stdio"],
+      args: localAgentNodeArgs(entrypoint, Boolean(useBytecode)),
       // Worker 与 Electron Node 子进程的 V8 snapshot 可不同；临时存储准备继续用 JS。
       storagePreparationEntry: distEntrypoint,
       cwd: context.workspacePath,
@@ -430,7 +438,7 @@ function resolveElectronRuntimeAIbuddyAgentCommand(
   }
   return {
     command: process.execPath,
-    args: [bundlePath, ...AIBUDDY_AGENT_RUNTIME.spawnArgs],
+    args: localAgentNodeArgs(bundlePath),
     storagePreparationEntry: bundlePath,
     cwd: context.workspacePath,
     // 关键：必须以纯 Node 模式启动，否则子进程会被当成 Electron/Chromium 子进程卡在 GPU 初始化。
