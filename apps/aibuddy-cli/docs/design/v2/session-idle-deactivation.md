@@ -10,9 +10,9 @@
 每个 CLI 进程用 idle TTL 作为主回收策略，并以高低水位限制突发 resident 数量：
 
 ```ts
-DEFAULT_SESSION_RESIDENT_TARGET_COUNT = 8;
-DEFAULT_SESSION_RESIDENT_HIGH_WATER_COUNT = 16;
-DEFAULT_SESSION_RESIDENT_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+DEFAULT_SESSION_RESIDENT_TARGET_COUNT = 3;
+DEFAULT_SESSION_RESIDENT_HIGH_WATER_COUNT = 6;
+DEFAULT_SESSION_RESIDENT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 ```
 
 eligible session 空闲超过 TTL 后无论 resident 数量多少都去激活；当
@@ -209,7 +209,8 @@ rebalance()
 TTL；LRU touch 与 `record.updatedAt` 只决定高水位候选顺序。
 
 协议 request release 与既有 60 秒 process resource sampler 都调用 rebalance，不新增定时器。
-因此默认 TTL 在成为 eligible 后约 10～11 分钟执行。
+默认 TTL 从首次观察到 eligible 开始计算，正常约 2～3 分钟回收。后台工作结束后如无请求释放，
+首次观察还可能多等一次 60 秒采样。客户端仍保留订阅时不计时，进程租约或采样延迟会顺延回收。
 
 server 装配层按以下合同解析兼容配置：
 
@@ -268,6 +269,22 @@ CLI 进程退出（`v4.detachedLive` 计数器只增不减）。
    `hasLiveConversation` 返回 false 即按历史 session 恢复，不新增第二条恢复链路。
 5. 释放不发 `session.removed`：detached child 不在 sessions-index 中。
 
+## 附件与工作流产物的读取缓存
+
+`ConversationV4Gateway` 持有整份二进制内容，预算与 30 秒 TTL 沿用 `PROTOCOL_V4_LIMITS`。
+原来只有下一次分片读取才能清除过期内容，闲置且仍有订阅的会话可能长时间保留最多 30 MiB。
+复用现有上传清理定时器。正常情况下，最后一次访问后 30～60 秒内释放已完成的缓存，
+不影响订阅、上传、持久化内容、历史或桌面和手机的恢复路径。
+
+```text
+授权读取 → 同键并发共享 Promise → 成功后按字节计入缓存 → 空闲到期移除 → 下一次走原读取路径
+                             └→ 失败只移除本次读取，再读可重试
+会话去激活 → 移除本会话缓存 → 旧 Promise 迟到，不能覆盖新 Promise 的计数或删除新值
+```
+
+验收时检查无后续请求时计数归零、跨清理周期的并发读取仍然合并、过期后重新授权读取，
+以及同键旧读取成功或失败均不会干扰新会话。无需迁移数据库或更改协议。
+
 ## Renderer
 
 本实现不修改协议 schema，不增加通知。renderer 的 `SessionDataLayer` 在最后一个 pane lease 释放后
@@ -291,7 +308,7 @@ lease 自然衔接，互不持有对方的生命周期状态。
 
 ### Bootstrap pool
 
-- 默认 idle TTL 为 10 分钟、highWater 为 16、target 为 8；
+- 默认 idle TTL 为 2 分钟、highWater 为 6、target 为 3；
 - TTL 到期后 resident 少于 target 也会回收，touch/保护状态会重置 TTL；
 - highWater 4、target 2、resident 5 时按 LRU 回收到 2；
 - protected session 超过 highWater 时允许超额；

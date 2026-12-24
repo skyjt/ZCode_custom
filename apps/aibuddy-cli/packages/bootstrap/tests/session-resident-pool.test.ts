@@ -159,6 +159,22 @@ describe("SessionResidentPool", () => {
     expect(() => makePool(fake, options)).toThrow(expectedField);
   });
 
+  it("常驻会话默认超过 6 个时按 LRU 降至 3 个，保留活跃与待交互会话", async () => {
+    const fake = makeFakeHost();
+    const pool = makePool(fake);
+    fake.sessions.set("active", idleFacts({ hasResidencyBlockingWork: true }));
+    fake.sessions.set("pending", idleFacts({ hasPendingInteractions: true }));
+    for (let i = 1; i <= 4; i++) fake.sessions.set(`idle-${i}`, idleFacts({ lastActivityAt: i }));
+    pool.rebalance();
+    expect(fake.sessions.size).toBe(6);
+
+    fake.sessions.set("recent", idleFacts({ lastActivityAt: 5 }));
+    pool.rebalance();
+    await waitForAll(pool, ["idle-1", "idle-2", "idle-3", "idle-4"]);
+    expect([...fake.sessions.keys()]).toEqual(["active", "pending", "recent"]);
+    expect(sessionIds(fake.deactivated)).toEqual(["idle-1", "idle-2", "idle-3", "idle-4"]);
+  });
+
   it("eligible 首次出现只开始 TTL，超时后即使低于 target 也回收", async () => {
     const fake = makeFakeHost();
     const clock = createTestClock(1_000);
@@ -805,10 +821,13 @@ async function bootServer(
 
 // subscribe response 严格 ACK-only；initial snapshot 走 request-scoped post-response
 // outbox（response line 之后的 owned notification），此处解析出来一并返回。
+type ConversationMode = "desktop-continuous" | "web-remote-replayable";
+
 async function subscribeConversation(
   server: AIbuddyProtocolAgentServer,
   requestId: string,
   connectionId: string,
+  clientMode: ConversationMode = "desktop-continuous",
 ) {
   const result = await requestResult(server, {
     id: requestId,
@@ -816,7 +835,7 @@ async function subscribeConversation(
     params: {
       topic: conversationTopic(SESSION_ID),
       connectionId,
-      clientMode: "desktop-continuous",
+      clientMode,
     },
   });
   const { ack } = v4ConversationSubscribeResultSchema.parse(result);
@@ -841,17 +860,12 @@ describe("session resident pool（集成：真 sqlite + server + binder）", () 
     await rm(tempRoot, { force: true, recursive: true });
   });
 
-  it("空闲 session 被去激活：注册表摘除、无 session.removed、再订阅冷恢复", async () => {
+  async function checkIdleResume(clientMode: ConversationMode) {
     const dbPath = join(tempRoot, "sessions.db");
     await seedPersistedSession(dbPath);
     const clock = createTestClock(1_000);
     const { server, store, createdApps, sessions } = await bootServer(dbPath, {
-      poolOptions: {
-        highWaterCount: 16,
-        idleTimeoutMs: 100,
-        now: clock.now,
-        targetCount: 8,
-      },
+      poolOptions: { now: clock.now },
     });
     const indexFrames: unknown[] = [];
     server.setNotificationSink((message) => {
@@ -888,11 +902,12 @@ describe("session resident pool（集成：真 sqlite + server + binder）", () 
       v4SessionsIndexSubscribeResultSchema.parse(indexResult);
       server.takePostResponseMessages("idx-sub");
 
-      const subscribed = await subscribeConversation(server, "conv-sub", "conn-desktop");
+      const subscribed = await subscribeConversation(server, "conv-sub", "conn-1", clientMode);
       expect(sessions.has(SESSION_ID)).toBe(true);
       expect(createdApps).toHaveLength(1);
 
       // conversation 订阅者在场时不得开始 idle TTL。
+      clock.advance(2 * 60_000);
       server.rebalanceResidentSessions();
       expect(sessions.has(SESSION_ID)).toBe(true);
 
@@ -901,14 +916,14 @@ describe("session resident pool（集成：真 sqlite + server + binder）", () 
         method: V4_METHODS.conversationUnsubscribe,
         params: {
           topic: conversationTopic(SESSION_ID),
-          connectionId: "conn-desktop",
+          connectionId: "conn-1",
           subscriptionId: subscribed.ack.subscriptionId,
         },
       });
 
       // 订阅者离开只开始新的 idle TTL，未超 highWater 时保留热 runtime。
       expect(sessions.has(SESSION_ID)).toBe(true);
-      clock.advance(99);
+      clock.advance(2 * 60_000 - 1);
       server.rebalanceResidentSessions();
       expect(sessions.has(SESSION_ID)).toBe(true);
       clock.advance(1);
@@ -919,6 +934,8 @@ describe("session resident pool（集成：真 sqlite + server + binder）", () 
           context: { sessionResidentPool?: { waitForDeactivation(id: string): Promise<void> } };
         }
       ).context.sessionResidentPool?.waitForDeactivation(SESSION_ID);
+
+      expect(server.collectMemoryDiagnostics()).toMatchObject({ sessions: 0, "v4.publishers": 0 });
 
       // 列表订阅者没有收到 session.removed（侧边栏项必须原样保留）。
       const removedFrames = indexFrames
@@ -931,7 +948,7 @@ describe("session resident pool（集成：真 sqlite + server + binder）", () 
       expect(removedFrames).toEqual([]);
 
       // 再订阅：走冷恢复重建 record（新建第二个 app），snapshot 含历史。
-      const resubscribed = await subscribeConversation(server, "conv-resub", "conn-desktop-2");
+      const resubscribed = await subscribeConversation(server, "conv-resub", "conn-2", clientMode);
       if (resubscribed.initialFrame.payload.kind !== "snapshot") {
         throw new Error("Expected cold-resume snapshot");
       }
@@ -948,9 +965,16 @@ describe("session resident pool（集成：真 sqlite + server + binder）", () 
       expect(sessions.has(SESSION_ID)).toBe(true);
       expect(createdApps).toHaveLength(2);
     } finally {
+      await server.shutdown();
+      server.disposeProjections();
       store.close();
     }
-  });
+  }
+
+  it.each(["desktop-continuous", "web-remote-replayable"] as const)(
+    "%s 默认空闲 2 分钟后释放，保留索引并从 SQLite 冷恢复",
+    checkIdleResume,
+  );
 
   it("再激活闸门：app.close 收尾完成前，同 session 的冷订阅等待后成功", async () => {
     const dbPath = join(tempRoot, "sessions.db");
@@ -1038,7 +1062,7 @@ describe("SessionResidentPool 配置回退", () => {
     context.sessionResidentPool!.rebalance();
 
     // Bug 根因：legacy low-water 曾同时覆盖 high-water，3 个 resident 会立即被砍到 2，
-    // 让默认 16/low-water 2 的迟滞窗口退化为零宽窗口。
+    // 让默认 6/low-water 2 的迟滞窗口退化为零宽窗口。
     expect(context.sessions.size).toBe(3);
   });
 

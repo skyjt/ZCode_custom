@@ -698,6 +698,32 @@ describe("gateway v4 chunked attachment transaction", () => {
     gateway.dispose();
   });
 
+  it("图片预览结束后即使没有新请求也按 TTL 清空二进制缓存", async () => {
+    vi.useFakeTimers();
+    const bytes = Buffer.alloc(PROTOCOL_V4_LIMITS.attachmentMaxBytes, 7);
+    const read = vi.fn().mockResolvedValue({ bytes, mediaType: "image/png" });
+    const gateway = makeGateway({ readSessionAttachment: read });
+    try {
+      ingestAttachmentRow(gateway, [pathRef]);
+      const page = { sessionId: "s1", ref: pathRef.ref, offset: 0, limit: 4 };
+      await gateway.attachmentRead(page);
+      expect(gateway.collectMemoryDiagnostics()).toMatchObject({
+        binaryCacheEntries: 1,
+        binaryCacheBytes: bytes.byteLength,
+      });
+      await vi.advanceTimersByTimeAsync(PROTOCOL_V4_LIMITS.attachmentReadCacheTtlMs * 2);
+      expect(gateway.collectMemoryDiagnostics()).toMatchObject({
+        binaryCacheEntries: 0,
+        binaryCacheBytes: 0,
+      });
+      await gateway.attachmentRead(page);
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      gateway.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("Share metadata stat 也必须经过 row/index 授权，不能触发任意路径读取", async () => {
     const stat = vi.fn().mockResolvedValue({
       totalBytes: 10,

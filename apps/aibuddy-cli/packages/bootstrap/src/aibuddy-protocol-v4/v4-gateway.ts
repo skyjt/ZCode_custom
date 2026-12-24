@@ -855,8 +855,12 @@ export class ConversationV4Gateway {
       },
     });
     this.attachmentPruneTimer = setInterval(
-      () => this.attachmentUploads.pruneExpired(),
-      Math.min(30_000, PROTOCOL_V4_LIMITS.attachmentUploadTtlMs),
+      () => {
+        this.attachmentUploads.pruneExpired();
+        // 仅在下一次分块读时检查 TTL 会让闲置会话一直持有整份文件。复用已有清理节拍。
+        this.pruneBinaryReadCache();
+      },
+      Math.min(PROTOCOL_V4_LIMITS.attachmentReadCacheTtlMs, PROTOCOL_V4_LIMITS.attachmentUploadTtlMs),
     );
     (
       this.attachmentPruneTimer as ReturnType<typeof setInterval> & { unref?: () => void }
@@ -2127,7 +2131,7 @@ export class ConversationV4Gateway {
       return cached.payload;
     }
 
-    const payload = this.host.readDynamicWorkflowRunArtifact!(params.sessionId, {
+    const read = this.host.readDynamicWorkflowRunArtifact!(params.sessionId, {
       runId: params.runId,
       artifactId: params.artifactId,
       version: params.version,
@@ -2138,27 +2142,10 @@ export class ConversationV4Gateway {
             `fault.workflowRunArtifactRead.notFound: ${params.runId}/${params.artifactId}@${params.version}`,
           );
         }
-        const current = this.binaryReadCache.get(key);
-        if (current) {
-          current.bytes = artifact.bytes.byteLength;
-          this.binaryReadCacheBytes += artifact.bytes.byteLength;
-          this.pruneBinaryReadCache(this.now());
-        }
-        // contentType 归一成表里的 mediaType 词汇；值仍是 journal 记录上的那一份
-        // （UI 分派渲染器的精确匹配契约），不是 store 按文件名再推的那个。
+        // 保留 journal 返回的实际类型，UI 依赖精确的 MIME 分派。
         return { bytes: artifact.bytes, mediaType: artifact.contentType };
-      })
-      .catch((error: unknown) => {
-        this.deleteBinaryReadCacheEntry(key);
-        throw error;
       });
-    this.binaryReadCache.set(key, {
-      sessionId: params.sessionId,
-      accessedAt: now,
-      bytes: null,
-      payload,
-    });
-    return payload;
+    return this.cacheBinaryRead(key, params.sessionId, now, read);
   }
 
   /**
@@ -2584,7 +2571,7 @@ export class ConversationV4Gateway {
       : mime.startsWith("video/")
         ? PROTOCOL_V4_LIMITS.attachmentPreviewMaxBytes
         : PROTOCOL_V4_LIMITS.attachmentMaxBytes;
-    const payload = this.host.readSessionAttachment!(sessionId, {
+    const read = this.host.readSessionAttachment!(sessionId, {
       ref,
       mime,
       maxBytes,
@@ -2608,25 +2595,44 @@ export class ConversationV4Gateway {
         if (result.bytes.byteLength > maxBytes) {
           throw new AIbuddyAttachmentFaultError(AIBUDDY_ATTACHMENT_FAULT_CODES.previewTooLarge);
         }
+        return result;
+      });
+    return this.cacheBinaryRead(key, sessionId, now, read);
+  }
+
+  private cacheBinaryRead(
+    key: string,
+    sessionId: string,
+    accessedAt: number,
+    read: BinaryReadCacheEntry["payload"],
+  ): BinaryReadCacheEntry["payload"] {
+    // 旧会话释放后，同键可能已开始新读取。迟到的结果只返回给原调用方，不能重复计费或删除新缓存。
+    const payload: BinaryReadCacheEntry["payload"] = read.then(
+      (result) => {
         const current = this.binaryReadCache.get(key);
-        if (current) {
+        if (current?.payload === payload) {
           current.bytes = result.bytes.byteLength;
-          this.binaryReadCacheBytes += result.bytes.byteLength;
-          this.pruneBinaryReadCache(this.now());
+          this.binaryReadCacheBytes += current.bytes;
+          this.pruneBinaryReadCache();
         }
         return result;
-      })
-      .catch((error) => {
-        this.deleteBinaryReadCacheEntry(key);
+      },
+      (error: unknown) => {
+        if (this.binaryReadCache.get(key)?.payload === payload) this.deleteBinaryReadCacheEntry(key);
         throw error;
-      });
-    this.binaryReadCache.set(key, { sessionId, accessedAt: now, bytes: null, payload });
+      },
+    );
+    this.binaryReadCache.set(key, { sessionId, accessedAt, bytes: null, payload });
     return payload;
   }
 
   private pruneBinaryReadCache(now = this.now()): void {
     for (const [key, entry] of this.binaryReadCache) {
-      if (now - entry.accessedAt > PROTOCOL_V4_LIMITS.attachmentReadCacheTtlMs) {
+      // 慢 IO 期间继续合并同键分块，避免超时扫描让多个读取同时分配完整文件。
+      if (
+        entry.bytes !== null &&
+        now - entry.accessedAt >= PROTOCOL_V4_LIMITS.attachmentReadCacheTtlMs
+      ) {
         this.deleteBinaryReadCacheEntry(key);
       }
     }

@@ -333,8 +333,8 @@ TaskStop、App 停止、main 关闭：close() child runtime，停止后台工作
 Agent part 也不会被改写。旧行为因此把这些 child 永久投影为 running（胶囊计时一直走、停止找不到
 目标），模型也不知道它们已经没了。
 
-「登记表里没有它」还有第二种来源：本进程里父会话 runtime 被常驻池回收（无订阅 10 分钟、超过 16 个常驻
-session）后重新打开。进程没有变，而原来只按进程启动时间判断遗留，这种 Agent 于是被当成本进程的正常 Agent，
+「登记表里没有它」还有第二种来源：本进程里父会话 runtime 被常驻池回收（见[回收策略](../session-idle-deactivation.md)）
+后重新打开。进程没有变，而原来只按进程启动时间判断遗留，这种 Agent 于是被当成本进程的正常 Agent，
 已停止的后台 Agent 被启动回执判回 running（修复原因 2026-11-24，ZCT-2124781830852980736）。
 
 后台启动记录指 `part.metadata.background` 为 `true` 的 Agent part，身份与输出文件也从同一个 part 的
@@ -982,7 +982,7 @@ Child finish    -> no parent MCP cleanup
     生产上走不到，所以不改代码。以后事件存储可能抛错时，要先让 runner 只把 steer 明确的拒绝转成这条失败，其他
     异常照常抛出。
 - terminal agent 仍保留 profile 和 child session id 时，`SendMessage` 复用原 child session 并在后台恢复；目标、profile 或 child session metadata 缺失时返回结构化失败。
-- 冷恢复后找回目标：registry 只在进程内存里，App 重启、进程崩溃，或 session 闲置被常驻池关闭（无订阅 10 分钟、超过 16 个常驻 session）后再打开，registry 里就没有之前的子代理，但父模型仍能从 transcript 里拿到 agentId。registry 里没有 `to` 时，按父 transcript 里这个 agent 的 Agent part 记下的 `outputFile`，读同目录的 `metadata.json`，重建一个终态 task 快照（`agentId`、`parentSessionId` 都要与本次一致，并要有 `childSessionId` 与 `profileId`），再走上面同一条恢复路径；恢复时登记的是新的 running 快照，这份重建的快照只在恢复准备失败时写回 registry
+- 冷恢复后找回目标：registry 只在进程内存里，App 重启、进程崩溃，或 session 闲置被常驻池关闭（见[回收策略](../session-idle-deactivation.md)）后再打开，registry 里就没有之前的子代理，但父模型仍能从 transcript 里拿到 agentId。registry 里没有 `to` 时，按父 transcript 里这个 agent 的 Agent part 记下的 `outputFile`，读同目录的 `metadata.json`，重建一个终态 task 快照（`agentId`、`parentSessionId` 都要与本次一致，并要有 `childSessionId` 与 `profileId`），再走上面同一条恢复路径；恢复时登记的是新的 running 快照，这份重建的快照只在恢复准备失败时写回 registry
   （「执行流程」的启动准备失败），并带 `restoredFromRunMetadata` 标记：子代理目录不把它算作本实例的任务记录
   （见「上一代 runtime 遗留的 Agent」）。`agentId → outputFile` 的索引在父会话 resume 时从已读出的全部消息里建，只在内存里，不多一次 IO：用全部消息而不是 active 分支，compact 之前与 rewind 掉的 agent 也在索引里，与进程内 registry 不按分支过滤一致；resume 在第一轮之前完成，SendMessage 不会先于索引执行。路径只来自 transcript，不按当前存储配置推算：用户之后改了存储配置也能找到。重建的快照带上这个 `outputFile`，恢复的运行在同一目录写 `output.txt` 与 `metadata.json`，下次冷恢复按同一路径读到最新状态。transcript 里没有这个 agentId（旧 transcript、`to` 写错）时返回找不到。状态按 metadata：`completed`、`failed` 照用，`stopped` 记为 `killed`；`running`、`parked` 表示那次运行没有写下终态，只有 child session 在本进程启动前就不再写入（与恢复时的中断对账用同一个写入时间判断）才当作 `failed` 恢复，否则可能还有别的进程在跑它，不恢复；对账还要求 child 没有终态，这里不要求：child 已有最后结果时照样按 `failed` 恢复，续接不受影响，只是成功文案写 `stopped (failed)`。child session 不存在时也不恢复。不恢复的情况返回与找不到目标相同的结构化失败。读文件期间另一次 SendMessage 已恢复同一目标时，以 registry 里的为准，不再起第二个 runtime。每次找回写一条 info 日志（`event: subagent.send_message.cold_restore`）：`outcome` 为 `snapshot_rebuilt`（快照已重建，带 metadata 里的状态和恢复用的状态；之后的恢复仍可能失败，例如 profile 已不可用），或不恢复的原因 `not_in_transcript`、`no_metadata`、`metadata_mismatch`（`parentSessionId` 不一致，或缺 `childSessionId` / `profileId`；`mismatch` 字段列出对不上的字段名）、`child_session_missing`、`may_be_running_elsewhere`。修复原因（2026-11-10）：原来 registry 里没有就直接返回找不到，父模型拿着 transcript 里的 agentId 也无法续接。已知限制：`running` 只按 child session 的最后写入时间判断。另一个进程正在跑这个子代理、而它正在执行一个长时间不写盘的工具时，最后写入早于本进程启动，会被当作被中断，在本进程恢复，两个 runtime 交错写同一个 child session。要严格区分，需要在 `metadata.json` 里记下运行它的进程并检查是否存活，目前不做（与「上一代 runtime 遗留的 Agent」同一限制）。同一限制的另一种情况：两个进程同时打开同一个父会话、registry 都没有目标，并几乎同时对同一个已结束的 agent 调用 SendMessage，两边都在对方写下 `running` 之前读到终态，各自重建快照并恢复同一个 child session（「以 registry 为准」只协调本进程内的调用）。当前产品不支持两个进程同时打开同一个会话：桌面端是单实例，同一 workspace 只有一个 CLI 进程；独立 CLI/TUI 没有官方产物，与桌面端同时使用是禁止的，Preview 与生产版同时使用同理。所以不加跨进程锁。以后要支持多进程同时打开同一会话时，父会话本身也会被两边并发写入，应整体引入跨进程的会话归属，不要只给子代理恢复单独加锁（!3624 评审 CR-01，2026-11-11）。
 - 上一次执行还没结束时不恢复，返回结构化失败 `Cannot resume local agent <agentId>: its previous run is still stopping. Wait a moment, then send the message again. If this keeps failing, start a new Agent instead.`，registry 里的终态不变。task 是终态不代表执行已结束：看门狗超时、TaskStop 或 App 停止时，runner 先提交 failed / killed，child runtime 收到中止后还在收尾（abort 后也可能一直不 settle）；正常结束时，认领终态之后还要写结果文件和终态事件。这时恢复，两次执行会交错：两个 runtime 交错写同一个 child session；上一次执行的 `BackgroundTaskCompleted` 不带 executionId，排在新执行的 `SubagentSpawned(resumed)` 之后，会把新执行的后台行标成已结束；上一次执行的终态 `metadata.json` 会写在新执行的 `running` 之后。

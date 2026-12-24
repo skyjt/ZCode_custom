@@ -2244,6 +2244,60 @@ describe("v4 conversation workflowRunArtifactRead query", () => {
       expect(read).toHaveBeenCalledTimes(2);
     });
 
+    it("慢读取跨清理周期仍合并分块，完成后空闲到期且无新读时释放", async () => {
+      vi.useFakeTimers();
+      const { gateway, read } = makeCachingGateway(Date.now);
+      try {
+        const pending = Promise.withResolvers<{ bytes: typeof bytes; contentType: string }>();
+        read.mockReturnValueOnce(pending.promise);
+        const first = gateway.workflowRunArtifactRead(chunk(0));
+        const tick = PROTOCOL_V4_LIMITS.attachmentReadCacheTtlMs;
+        await vi.advanceTimersByTimeAsync(tick * 2);
+        const next = gateway.workflowRunArtifactRead(chunk(4));
+        await vi.advanceTimersByTimeAsync(0);
+        pending.resolve({ bytes, contentType: "application/pdf" });
+        await Promise.all([first, next]);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(gateway.collectMemoryDiagnostics().binaryCacheBytes).toBe(bytes.byteLength);
+        await vi.advanceTimersByTimeAsync(tick * 2);
+        expect(gateway.collectMemoryDiagnostics().binaryCacheBytes).toBe(0);
+      } finally {
+        gateway.dispose();
+        vi.useRealTimers();
+      }
+    });
+
+    it.each(["resolve", "reject"])("旧读取迟到 %s 不能改写同键新缓存", async (result) => {
+      const { gateway, read } = makeCachingGateway(() => 1_000);
+      try {
+        const pending = Promise.withResolvers<{ bytes: typeof bytes; contentType: string }>();
+        const started = Promise.withResolvers<void>();
+        read.mockImplementationOnce(() => {
+          started.resolve();
+          return pending.promise;
+        });
+        const oldPage = gateway.workflowRunArtifactRead(chunk(0));
+        await started.promise;
+        gateway.deactivateSession("s1");
+        await gateway.workflowRunArtifactRead(chunk(0));
+        if (result === "resolve") {
+          pending.resolve({ bytes, contentType: "application/pdf" });
+          await oldPage;
+        } else {
+          pending.reject(new Error("old read failed"));
+          await expect(oldPage).rejects.toThrow("old read failed");
+        }
+        expect(gateway.collectMemoryDiagnostics()).toMatchObject({
+          binaryCacheEntries: 1,
+          binaryCacheBytes: bytes.byteLength,
+        });
+        await gateway.workflowRunArtifactRead(chunk(4));
+        expect(read).toHaveBeenCalledTimes(2);
+      } finally {
+        gateway.dispose();
+      }
+    });
+
     it("版本 / 产物 / run 各是不同的键——缓存不跨这些身份复用", async () => {
       const { gateway, read } = makeCachingGateway(() => 1_000);
       await gateway.workflowRunArtifactRead(chunk(0));
