@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveWebCommunityUrl } from "../src/communityUrl.ts";
+import { resolveWebCommunityUrl, resolveWebHelpConfig } from "../src/communityUrl.ts";
 import { ConversationSharePreviewClient } from "../src/share/conversationSharePreviewClient.ts";
 
-test("Web 帮助入口不读取旧产品会话，匿名获取多语言社区地址", async (t) => {
+test("Web 帮助只读取随包配置，离线支持中英地址和旧会话", async (t) => {
   const reads = [];
   const requests = [];
   const localStorage = {
@@ -19,23 +19,33 @@ test("Web 帮助入口不读取旧产品会话，匿名获取多语言社区地�
     else globalThis.window = previousWindow;
   });
 
-  const english = "https://example.org/community";
-  const url = await resolveWebCommunityUrl("es-ES", {
-    endpointOrigin: "https://example.org",
-    fetchImpl: async (input, init) => {
-      requests.push({ url: new URL(input), init });
-      return Response.json({
-        code: 0,
-        data: { configs: { feedbackUrl: { community_urls: { "en-US": english } } } },
-      });
-    },
+  const english = "https://docs.example.internal/community";
+  const localConfig = {
+    community_urls: { "en-US": english, "zh-CN": "https://docs.example.internal/zh" },
+    feedback_url: "https://docs.example.internal/feedback",
+  };
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    requests.push(input);
+    throw new Error("unexpected network");
+  };
+  t.after(() => {
+    globalThis.fetch = previousFetch;
   });
-  assert.equal(url, english);
+  const options = { localConfig };
+  assert.equal(await resolveWebCommunityUrl("es-ES", options), english);
+  assert.equal(await resolveWebCommunityUrl("zh-CN", options), localConfig.community_urls["zh-CN"]);
+  assert.equal((await resolveWebHelpConfig(options)).feedback_url, localConfig.feedback_url);
+  assert.equal(
+    await resolveWebCommunityUrl("zh-CN", {
+      localConfig: { community_urls: { "en-US": english } },
+    }),
+    undefined,
+  );
+  assert.equal(await resolveWebCommunityUrl("en-US"), undefined);
+  assert.equal((await resolveWebHelpConfig()).feedback_url, undefined);
   assert.deepEqual(reads, []);
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].url.pathname, "/api/v1/client/configs");
-  assert.equal(requests[0].init.credentials, "omit");
-  assert.equal(new Headers(requests[0].init.headers).has("authorization"), false);
+  assert.deepEqual(requests, []);
 });
 
 test("旧调用者附带的产品令牌也不能进入匿名分享预览", async () => {

@@ -17,6 +17,7 @@ import {
   resolvePluginStoreCategory as resolveStoreCategory,
   FALLBACK_PLUGIN_STORE_CATEGORY as FALLBACK_CATEGORY,
   formatCanonicalPluginName,
+  isIntranetExcludedPluginId,
   isPublicStoreMarketplaceId,
   resolveLocalizedText,
   resolvePluginDisplayName,
@@ -414,7 +415,8 @@ export function buildStoreItems(input: {
       ...(metaById.get(info.id) ? { installedMeta: metaById.get(info.id) } : {}),
     });
   }
-  return [...items.values()];
+  // 旧主机的已安装/恢复快照也会进入详情导航。按完整 ID 过滤，保留个人市场同名插件。
+  return [...items.values()].filter((item) => !isIntranetExcludedPluginId(item.id));
 }
 
 /**

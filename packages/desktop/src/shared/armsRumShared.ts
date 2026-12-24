@@ -1,10 +1,3 @@
-import {
-  mapAIbuddyEnvToArmsRumEnv,
-  type AIbuddyRuntimeEnv,
-  AIBUDDY_ARMS_RUM_ENDPOINT,
-  AIBUDDY_VERSION,
-} from "@aibuddy/shared";
-
 /** 主进程 init 的 browserCollectors，经 autoInject 注入到 renderer 的 RumSDK.init(collectors) */
 export const ARMS_BROWSER_COLLECTORS = {
   perf: true,
@@ -31,20 +24,4 @@ export function parseArmsViewName(url: string): string {
   } catch {
     return url.length > 120 ? `${url.slice(0, 120)}…` : url;
   }
-}
-
-/** Renderer Browser SDK init 配置（与主进程 endpoint/env/version 对齐） */
-export function buildArmsBrowserInitConfig(runtimeEnv: AIbuddyRuntimeEnv) {
-  return {
-    enable: AIBUDDY_ARMS_RUM_ENDPOINT !== "",
-    version: AIBUDDY_VERSION,
-    endpoint: AIBUDDY_ARMS_RUM_ENDPOINT,
-    env: mapAIbuddyEnvToArmsRumEnv(runtimeEnv),
-    sessionConfig: {
-      sampleRate: 1,
-    },
-    spaMode: false as const,
-    parseViewName: parseArmsViewName,
-    collectors: { ...ARMS_BROWSER_COLLECTORS },
-  };
 }

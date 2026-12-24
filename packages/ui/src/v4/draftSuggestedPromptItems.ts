@@ -15,9 +15,9 @@ export type DraftSuggestedPromptAction =
 
 export interface DraftSuggestedPromptItem {
   id: string;
-  /** Lucide canonical 名称，只来自 ClientSceneItem.img；不使用 imgs。 */
+  /** 随包加载的 Lucide 名称，来自本地推荐或 ClientSceneItem.img。 */
   iconName?: string;
-  /** 官方推荐项的市场图标。 */
+  /** 本地推荐项打包图标。 */
   iconUrl?: string;
   /** 复用插件市场图标的展示样式，不代表绑定插件。 */
   iconStyle?: "plugin";

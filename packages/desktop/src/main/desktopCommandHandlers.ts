@@ -7,8 +7,7 @@ import {
   DesktopCommandIds,
   REWARDS_PARTITION,
   TEST_AIBUDDY_ENDPOINT_ORIGIN,
-  getCommunityUrlFromConfigs,
-  getFeedbackUrlFromConfig,
+  getCommunityUrlFromConfig,
   normalizeAIbuddyEndpointOrigin,
   PlatformChannels,
   resolveHelpAppConfig,
@@ -287,11 +286,6 @@ export async function clearCodingPlanWebviewStorage(options: {
   }
 }
 
-async function fetchRemoteAppConfig(fetchRemoteConfig?: () => Promise<unknown>): Promise<unknown> {
-  if (!fetchRemoteConfig) throw new Error("Help config reader is unavailable");
-  return fetchRemoteConfig();
-}
-
 export function resolveLocalAppConfigPath(options?: {
   appPath?: string;
   isPackaged?: boolean;
@@ -306,100 +300,29 @@ export function resolveLocalAppConfigPath(options?: {
   return join(options?.appPath ?? app.getAppPath(), "../../config/default.json");
 }
 
-async function readLocalAppConfig(readLocalConfig?: () => unknown): Promise<unknown> {
-  const localConfigPath = resolveLocalAppConfigPath();
-  return readLocalConfig?.() ?? JSON.parse(await readFile(localConfigPath, "utf-8"));
-}
-
-async function resolveRemoteAppConfigValue(options: {
-  fetchRemoteConfig?: () => Promise<unknown>;
-  readLocalConfig?: () => unknown;
-  resolveFromConfig: (config: unknown) => string | undefined;
-  logPrefix: "feedback" | "community";
-  logger: {
-    warn: (...args: unknown[]) => void;
-  };
-}): Promise<string | undefined> {
+// 帮助菜单探测和点击共用现有的部署配置文件。缺失或损坏时不向产品端点查询。
+async function readLocalHelpConfig(logger: { warn: (...args: unknown[]) => void }) {
+  let localConfig: unknown;
   try {
-    const remoteConfig = await fetchRemoteAppConfig(options.fetchRemoteConfig);
-    const remoteResolvedValue = options.resolveFromConfig(remoteConfig);
-    if (remoteResolvedValue) {
-      return remoteResolvedValue;
-    }
+    localConfig = JSON.parse(await readFile(resolveLocalAppConfigPath(), "utf-8"));
   } catch (error) {
-    options.logger.warn(`[${options.logPrefix}] failed to fetch remote config:`, error);
+    logger.warn("[help] failed to read local config:", error);
   }
-
-  try {
-    const localConfig = await readLocalAppConfig(options.readLocalConfig);
-    const localResolvedValue = options.resolveFromConfig(localConfig);
-    if (localResolvedValue) {
-      return localResolvedValue;
-    }
-  } catch (error) {
-    options.logger.warn(`[${options.logPrefix}] failed to read local config:`, error);
-  }
-
-  return undefined;
-}
-
-export async function resolveFeedbackUrl(options: {
-  fetchRemoteConfig?: () => Promise<unknown>;
-  readLocalConfig?: () => unknown;
-  logger: {
-    warn: (...args: unknown[]) => void;
-  };
-}): Promise<string | undefined> {
-  return resolveRemoteAppConfigValue({
-    ...options,
-    logPrefix: "feedback",
-    resolveFromConfig: getFeedbackUrlFromConfig,
-  });
+  return resolveHelpAppConfig(undefined, localConfig);
 }
 
 export async function resolveCommunityUrl(options: {
   locale: Locale;
-  fetchRemoteConfig?: () => Promise<unknown>;
-  readLocalConfig?: () => unknown;
-  logger: {
-    warn: (...args: unknown[]) => void;
-  };
+  logger: { warn: (...args: unknown[]) => void };
 }): Promise<string | undefined> {
-  let remoteConfig: unknown;
-  try {
-    remoteConfig = await fetchRemoteAppConfig(options.fetchRemoteConfig);
-  } catch (error) {
-    options.logger.warn("[community] failed to fetch remote config:", error);
-  }
-
-  let localConfig: unknown;
-  try {
-    localConfig = await readLocalAppConfig(options.readLocalConfig);
-  } catch (error) {
-    options.logger.warn("[community] failed to read local config:", error);
-  }
-
-  return getCommunityUrlFromConfigs(remoteConfig, localConfig, options.locale);
+  return getCommunityUrlFromConfig(await readLocalHelpConfig(options.logger), options.locale);
 }
 
 async function openFeedback(
-  logger: { warn: (...args: unknown[]) => void; error: (...args: unknown[]) => void },
+  logger: { warn: (...args: unknown[]) => void },
   targetWindow?: BrowserWindow | null,
-  fetchRemoteConfig?: () => Promise<unknown>,
 ) {
-  let remoteConfig: unknown;
-  let localConfig: unknown;
-  try {
-    remoteConfig = await fetchRemoteAppConfig(fetchRemoteConfig);
-  } catch (error) {
-    logger.warn("[feedback] failed to fetch remote config:", error);
-  }
-  try {
-    localConfig = await readLocalAppConfig();
-  } catch (error) {
-    logger.warn("[feedback] failed to read local config:", error);
-  }
-  const config = resolveHelpAppConfig(remoteConfig, localConfig);
+  const config = await readLocalHelpConfig(logger);
   if (!config.feedback_use_external_form) {
     resolveTargetWindow(targetWindow)?.webContents.send(PlatformChannels.OpenFeedbackDialog);
     return;
@@ -407,20 +330,9 @@ async function openFeedback(
   if (config.feedback_url) await shell.openExternal(config.feedback_url);
 }
 
-async function openCommunity(
-  locale: Locale,
-  logger: {
-    warn: (...args: unknown[]) => void;
-    error: (...args: unknown[]) => void;
-  },
-  fetchRemoteConfig?: () => Promise<unknown>,
-) {
-  const communityUrl = await resolveCommunityUrl({ locale, logger, fetchRemoteConfig });
-  if (!communityUrl) {
-    logger.warn("[community] community_urls is missing from both remote and local config");
-    return;
-  }
-  await shell.openExternal(communityUrl);
+async function openCommunity(locale: Locale, logger: { warn: (...args: unknown[]) => void }) {
+  const communityUrl = await resolveCommunityUrl({ locale, logger });
+  if (communityUrl) await shell.openExternal(communityUrl);
 }
 
 async function promptCustomAIbuddyEndpoint(
@@ -615,7 +527,6 @@ async function resolveCurrentAIbuddyEndpointOrigin(settingService: {
 
 export async function executeDesktopCommand(options: {
   command: DesktopCommandId;
-  fetchHelpConfig?: () => Promise<unknown>;
   senderWindow?: BrowserWindow | null;
   logger: {
     info: (...args: unknown[]) => void;
@@ -745,14 +656,10 @@ export async function executeDesktopCommand(options: {
       restartAppAfterCrash(options.logger);
       return;
     case DesktopCommandIds.OpenFeedback:
-      await openFeedback(options.logger, targetWindow, options.fetchHelpConfig);
+      await openFeedback(options.logger, targetWindow);
       return;
     case DesktopCommandIds.OpenCommunity:
-      await openCommunity(
-        options.currentApplicationLocale,
-        options.logger,
-        options.fetchHelpConfig,
-      );
+      await openCommunity(options.currentApplicationLocale, options.logger);
       return;
     case DesktopCommandIds.ExportLogs:
       await exportLogs();
@@ -790,7 +697,8 @@ export async function executeDesktopCommand(options: {
       return;
     case DesktopCommandIds.SetAIbuddyEndpointCustom: {
       const current =
-        (await options.settingService.get()).aibuddyEndpointOrigin ?? DEFAULT_AIBUDDY_ENDPOINT_ORIGIN;
+        (await options.settingService.get()).aibuddyEndpointOrigin ??
+        DEFAULT_AIBUDDY_ENDPOINT_ORIGIN;
       const value = await promptCustomAIbuddyEndpoint(targetWindow, current);
       if (!value) {
         return;

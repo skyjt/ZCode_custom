@@ -1,6 +1,5 @@
 import designIconUrl from "@/assets/plugin-icons/design.png";
 import documentsIconUrl from "@/assets/plugin-icons/documents.png";
-import imageSearchIconUrl from "@/assets/plugin-icons/image-search.png";
 import pdfIconUrl from "@/assets/plugin-icons/pdf.png";
 import pluginCreatorIconUrl from "@/assets/plugin-icons/plugin-creator.png";
 import presentationsIconUrl from "@/assets/plugin-icons/presentations.png";
@@ -11,7 +10,6 @@ import { isTrustedImageUrl } from "@/lib/trustedImageUrl.js";
 const OFFICIAL_PLUGIN_ICON_BY_ID: Readonly<Record<string, string>> = {
   "design@zcode-plugins-official": designIconUrl,
   "documents@zcode-plugins-official": documentsIconUrl,
-  "image-search@zcode-plugins-official": imageSearchIconUrl,
   "pdf@zcode-plugins-official": pdfIconUrl,
   "plugin-creator@zcode-plugins-official": pluginCreatorIconUrl,
   "presentations@zcode-plugins-official": presentationsIconUrl,

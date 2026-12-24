@@ -50,12 +50,10 @@ import {
   type PluginLoginRegion,
   type StorePluginItem,
 } from "@/settings/pluginStoreListing.js";
-import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID } from "@aibuddy/shared";
 import { useOAuth } from "@/hooks/useOAuth.js";
 import { useAIbuddyStore } from "@/store/StoreProvider.js";
 import { PluginUninstallConfirmDialog } from "@/settings/PluginUninstallConfirmDialog.js";
 import { usePluginUninstall } from "@/settings/usePluginUninstall.js";
-import { claimMarketplaceAutoRefresh } from "@/settings/officialMarketplaceAutoRefresh.js";
 import { consumePluginStoreOpenTarget } from "@/lib/pluginStoreNavigation.js";
 import { SettingsBreadcrumbReporter } from "@/settings/SettingsHeaderBreadcrumb.js";
 import {
@@ -191,25 +189,7 @@ export function PluginStorePage({
     });
   }, [initialize, pluginManagementService, workspaceIdentity, workspacePath]);
 
-  // 目录自动刷新（Catalog Auto-Refresh）：只针对 AIbuddy 官方市场。每次进入商店页都刷新 CDN 目录，
-  // 否则新上架插件要等用户手动点刷新才可见；以 10 分钟窗口节流，并在发起时占位防抖（失败/在飞不重复），
-  // 判据见 officialMarketplaceAutoRefresh。状态放模块级而非组件 ref，因为每次进入都是重新挂载。
-  useEffect(() => {
-    const official = marketplaces.find((item) => item.id === AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID);
-    if (
-      official &&
-      claimMarketplaceAutoRefresh(AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID, official.lastUpdated)
-    ) {
-      void updateMarketplace(
-        AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID,
-        withPluginTelemetry(pluginManagementService, {
-          trigger: "automatic",
-          client_kind: isWebRemoteControl ? "mobile" : "desktop",
-        }),
-      );
-    }
-  }, [marketplaces, isWebRemoteControl, pluginManagementService, updateMarketplace]);
-
+  // 内网目录由本地 seed 提供。进入商店只读概览，避免旧目录触发自动联网刷新。
   const { region: loginRegion, pending: loginRegionPending } = usePluginLoginRegion();
   // 商店浏览（分段、Featured、分类、UI 专区、搜索、详情定位）只看当前登录区域可见的条目；
   // 已安装条目在 isPluginVisibleForLoginRegion 里保留，管理已安装视图用自己的全集不受影响。
@@ -400,9 +380,7 @@ export function PluginStorePage({
     });
   }, []);
 
-  // 顶栏刷新 = 真网络更新：updateMarketplace(null) 重拉全部市场 manifest（含 CDN 与 git 源，
-  // 操作内部完成后会重载概览），随后按更新徽标数量给完成提示。只做本地重载时，
-  // 用户点了刷新看不到 CDN 新插件（与规格「刷新→update(null)」不符）。
+  // 只在用户手动刷新时更新已配置的个人来源，内置目录仍由本地插件管理器提供。
   const handleRefresh = async () => {
     void refreshStoreOrder(true);
     setRefreshing(true);

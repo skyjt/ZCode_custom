@@ -20,33 +20,30 @@ import {
   waitForDefaultWorkspaceReady,
   waitForWorkspaceApp,
 } from "#e2e/helpers/desktop-app";
-import { startHelpConfigFixture } from "#e2e/helpers/help-client-config-fixture";
+import { writeE2EJsonFileAtomically } from "#e2e/helpers/e2e-atomic-json-file";
+import {
+  snapshotLocalHelpConfig,
+  startHelpConfigFixture,
+} from "#e2e/helpers/help-client-config-fixture";
 import { openFaultInjectedHostWindow } from "#e2e/helpers/subagent-host-window";
 
 type HelpServer = Awaited<ReturnType<typeof startHelpConfigFixture>>;
-type Request = HelpServer["requests"][number];
+const localLinks = {
+  "zh-CN": "https://docs.example.internal/zh",
+  "en-US": "https://docs.example.internal/en",
+};
 
 const HELP_MENU_TRIGGER = 'button[data-testid="workspace-help-menu-trigger"]';
-// 与 Main 启动默认语言（DEFAULT_LOCALE = zh-CN）不同，预热请求带它就说明拿到的是持久化语言。
+// 选用不同于默认中文的持久化语言，核对重启和旧格式迁移。
 const PERSISTED: Locale = "en-US";
 const SWITCHED: Locale = "zh-CN";
-// 中英以外的语言没有专属社群渠道，统一走英文渠道；逐个验证请求头带真实语言。
+// 中英以外的语言没有专属社群渠道，统一走英文渠道；逐个验证真实界面语言与打开的本地配置。
 const NON_ZH_EN_LOCALES = SUPPORTED_LOCALES.filter(
   (locale) => locale !== "zh-CN" && locale !== "en-US",
 );
 const HOST_PRELOAD = fileURLToPath(
   new URL("../../helpers/subagent-host-faults.cjs", import.meta.url),
 );
-
-// spec：docs/aibuddy-endpoint-client-language-header.md。
-// Host 请求经 NodeApiClient，带 x-request-id；Main 请求经 Electron net，不带。以此区分两条链路。
-const isHost = (request: Request) => Boolean(request.headers["x-request-id"]);
-function expectLanguage(requests: Request[], locale: Locale) {
-  expect(requests.length).toBeGreaterThan(0);
-  expect(requests.map((request) => request.headers["x-client-language"])).toEqual(
-    requests.map(() => locale),
-  );
-}
 
 /**
  * setting.json 落盘格式：旧字段 locale/localePreference 只写 v3.17.x 等旧版本认识的中英值
@@ -79,9 +76,15 @@ async function expectPersistedLocale(locale: Locale) {
   expect(last).toEqual(expected);
 }
 
-describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
+describe("内网帮助随界面语言切换，不发送 client/configs", () => {
   let external: Awaited<ReturnType<typeof browser.electron.mock>>;
   const servers: HelpServer[] = [];
+
+  let local: Awaited<ReturnType<typeof snapshotLocalHelpConfig>>;
+  before(async () => {
+    local = await snapshotLocalHelpConfig();
+    await writeE2EJsonFileAtomically(local.path, { community_urls: localLinks });
+  });
 
   async function mockExternal() {
     external = await browser.electron.mock("shell", "openExternal");
@@ -92,8 +95,10 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
     await browser.electron.restoreAllMocks();
   });
   after(async () => {
+    await local?.restore();
     for (const server of servers) await server.close();
     await clearAppData();
+    for (const server of servers) expect(server.requests).toHaveLength(0);
   });
 
   async function startServer() {
@@ -107,30 +112,38 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
     return server;
   }
 
-  /** 在当前窗口打开帮助菜单，返回该窗口 Host 新发出的 client/configs 请求。 */
-  async function openHelpMenuForHostRequests(server: HelpServer) {
-    const before = server.requests.filter(isHost).length;
+  async function expectOfflineHelp(server: HelpServer, locale: Locale) {
+    await browser.waitUntil(
+      async () => (await browser.execute(() => document.documentElement.lang)) === locale,
+      { timeout: 15000, timeoutMsg: `帮助入口语言未切为 ${locale}` },
+    );
     await $(HELP_MENU_TRIGGER).click();
-    await browser.waitUntil(async () => server.requests.filter(isHost).length > before, {
-      timeout: 15000,
-      timeoutMsg: "打开帮助菜单后 Host 没有请求 client/configs",
-    });
+    await $('[role="menu"]').waitForDisplayed();
+    await $('[role="menuitem"][aria-busy="true"]').waitForExist({ reverse: true });
     await browser.keys("Escape");
-    return server.requests.filter(isHost).slice(before);
+    await $('[role="menu"]').waitForDisplayed({ reverse: true });
+    expect(server.requests).toHaveLength(0);
   }
 
-  async function openCommunityForMainRequests(server: HelpServer) {
-    const before = server.requests.filter((request) => !isHost(request)).length;
+  async function expectLocalCommunity(server: HelpServer, locale: Locale) {
+    await external.update();
+    const callsBefore = external.mock.calls.length;
     await browser.execute(async () => {
       await (
         window as unknown as { aibuddy: { executeDesktopCommand(command: string): Promise<void> } }
       ).aibuddy.executeDesktopCommand("openCommunity");
     });
     await browser.waitUntil(
-      async () => server.requests.filter((request) => !isHost(request)).length > before,
-      { timeout: 15000, timeoutMsg: "openCommunity 后 Main 没有请求帮助配置" },
+      async () => {
+        await external.update();
+        return external.mock.calls.length > callsBefore;
+      },
+      { timeout: 15000, timeoutMsg: "未打开当前语言对应的本地配置地址" },
     );
-    return server.requests.filter((request) => !isHost(request)).slice(before);
+    expect(external.mock.calls[callsBefore]?.[0]).toBe(
+      localLinks[locale === "zh-CN" ? "zh-CN" : "en-US"],
+    );
+    expect(server.requests).toHaveLength(0);
   }
 
   async function selectLocaleInSettings(locale: Locale) {
@@ -157,7 +170,7 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
     });
   }
 
-  it("CLH-01: 重启后启动预热、Host 与 Main 的请求都使用持久化界面语言", async function () {
+  it("CLH-01: 重启后界面和主进程使用持久化语言，均不请求远端配置", async function () {
     this.timeout(120000);
     await waitForDefaultWorkspaceReady(30000);
     const server = await startServer();
@@ -176,25 +189,11 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30000);
     await mockExternal();
 
-    // 用户操作前到达的 Main 请求只有 client/configs 灰度预热（可能有多个灰度项）；
-    // 结果进入 1 小时缓存，之后 Main 的帮助配置也复用它，所以本例的 Main 链路只看预热。
-    // 注意：把预热挪回读取持久化语言之前，本例仍通过（已实测）——预热读语言前还有两次 await，
-    // 正常时序下启动读取先完成。该顺序只能靠代码保证，E2E 无法稳定复现这个竞态。
-    await browser.waitUntil(async () => server.requests.some((request) => !isHost(request)), {
-      timeout: 15000,
-      timeoutMsg: "启动后 Main 没有发出 client/configs 灰度预热",
-    });
-    expectLanguage(
-      server.requests.filter((request) => !isHost(request)),
-      PERSISTED,
-    );
-
-    // 渲染进程挂载时会同步语言给 Main，Main 再推给 Host，所以这里无法单独证明 InitLocal；
-    // InitLocal 下发由 desktopWindowLifecycle 单测覆盖（去掉 InitLocal 本例仍通过，已实测）。
-    expectLanguage(await openHelpMenuForHostRequests(server), PERSISTED);
+    await expectOfflineHelp(server, PERSISTED);
+    await expectLocalCommunity(server, PERSISTED);
   });
 
-  it("CLH-02: 语言写入失败时，切换仍实时到达 Main 与每个窗口的 Host", async function () {
+  it("CLH-02: 语言写入失败时，切换仍实时到达 Main 与两个窗口的界面", async function () {
     this.timeout(150000);
     await mockExternal();
     const firstHandle = await browser.getWindowHandle();
@@ -217,15 +216,13 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
       // 写入失败不回滚界面语言；以帮助按钮文案确认 UI 已切到中文。
       await expect($(HELP_MENU_TRIGGER)).toHaveAttribute("aria-label", "帮助");
 
-      // 公共配置按 endpoint 缓存 1 小时；换新 endpoint 才会发出新请求。
       const server = await startServer();
       await seedSettings({ aibuddyEndpointOrigin: server.origin });
-
-      expectLanguage(await openHelpMenuForHostRequests(server), SWITCHED);
+      await expectOfflineHelp(server, SWITCHED);
       await browser.switchToWindow(firstHandle);
-      expectLanguage(await openHelpMenuForHostRequests(server), SWITCHED);
-      expectLanguage(await openCommunityForMainRequests(server), SWITCHED);
-      // 磁盘仍是旧语言：上面的请求只可能来自内存中的实时语言。
+      await expectOfflineHelp(server, SWITCHED);
+      await expectLocalCommunity(server, SWITCHED);
+      // 磁盘仍是旧语言，证明本地链接根据实时界面语言解析。
       expect((await readSettings()).locale).toBe(PERSISTED);
     } finally {
       await browser.electron.execute(
@@ -236,7 +233,7 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
     }
   });
 
-  it("CLH-03: 切到中英以外的每种界面语言后，Host 与 Main 的新请求立即带对应 BCP-47 语言", async function () {
+  it("CLH-03: 切到中英以外的每种界面语言后，保留真实 BCP-47 语言并使用本地英文渠道", async function () {
     this.timeout(480000);
     await mockExternal();
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30000);
@@ -244,25 +241,10 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
       await selectLocaleInSettings(locale);
       // 降级兼容（docs/i18n/ui-locales.md）：旧字段只存中英，真实选择在 uiLocale 新字段。
       await expectPersistedLocale(locale);
-      // 公共配置按 endpoint 缓存 1 小时；每种语言换一个新 endpoint，确保请求真实发出。
       const server = await startServer();
       await seedSettings({ aibuddyEndpointOrigin: server.origin });
-      expectLanguage(await openHelpMenuForHostRequests(server), locale);
-      // mock 的 calls 跨轮累加：以本轮打开前的调用数为基准，只断言本轮新打开的链接。
-      await external.update();
-      const callsBefore = external.mock.calls.length;
-      expectLanguage(await openCommunityForMainRequests(server), locale);
-      // 社群渠道只配中英；非中文界面语言打开英文渠道。
-      await browser.waitUntil(
-        async () => {
-          await external.update();
-          return external.mock.calls.length > callsBefore;
-        },
-        { timeout: 15000, timeoutMsg: `${locale} 下 openCommunity 没有打开外部链接` },
-      );
-      expect(external.mock.calls[callsBefore]?.[0]).toBe(
-        "https://example.com/E2E_CLIENT_LANGUAGE_EN",
-      );
+      await expectOfflineHelp(server, locale);
+      await expectLocalCommunity(server, locale);
     }
   });
   async function restartWithSeed(seed: Record<string, unknown>) {
@@ -284,38 +266,29 @@ describe("AIbuddy endpoint X-Client-Language 跟随界面语言", () => {
     await waitForDefaultWorkspaceReady(30000);
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30000);
     await mockExternal();
-    await browser.waitUntil(async () => server.requests.some((request) => !isHost(request)), {
-      timeout: 15000,
-      timeoutMsg: "启动后 Main 没有发出 client/configs 灰度预热",
-    });
+    expect(server.requests).toHaveLength(0);
     return server;
   }
 
-  it("CLH-04: 新格式（旧字段降级为 en-US、uiLocale=ja-JP）冷启动后请求仍带 ja-JP", async function () {
+  it("CLH-04: 新格式（旧字段降级为 en-US、uiLocale=ja-JP）冷启动后保留 ja-JP", async function () {
     this.timeout(120000);
-    // Main 冷启动同步读 setting.json 必须新字段优先；读到旧字段会把首个请求退化成 en-US。
+    // Main 冷启动同步读 setting.json 必须新字段优先；读到旧字段会把界面退化成 en-US。
     const server = await restartWithSeed({
       locale: "en-US",
       localePreference: "en-US",
       uiLocale: "ja-JP",
       uiLocalePreference: "ja-JP",
     });
-    expectLanguage(
-      server.requests.filter((request) => !isHost(request)),
-      "ja-JP",
-    );
-    expectLanguage(await openHelpMenuForHostRequests(server), "ja-JP");
+    await expectOfflineHelp(server, "ja-JP");
+    await expectLocalCommunity(server, "ja-JP");
     await expectPersistedLocale("ja-JP");
   });
 
   it("CLH-05: 旧字段直接存 ja-JP（开发期内部版本写入）仍识别，并迁移成降级格式", async function () {
     this.timeout(120000);
     const server = await restartWithSeed({ locale: "ja-JP", localePreference: "ja-JP" });
-    expectLanguage(
-      server.requests.filter((request) => !isHost(request)),
-      "ja-JP",
-    );
-    expectLanguage(await openHelpMenuForHostRequests(server), "ja-JP");
+    await expectOfflineHelp(server, "ja-JP");
+    await expectLocalCommunity(server, "ja-JP");
     // 读到旧版本不认识的旧字段值会立即迁移落盘，避免之后降级时旧版本重置整份设置。
     await expectPersistedLocale("ja-JP");
   });

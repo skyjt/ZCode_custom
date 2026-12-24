@@ -1,5 +1,7 @@
 # 帮助配置验证与 E2E 覆盖
 
+内网版的当前规则和复测入口见[内网界面与资源](../../specs/intranet-ui.md)。帮助菜单只读取部署时提供的配置。现有 HC、VR 和 CLH 用例通过隔离配置副本及本机监听器验证本地链接、语言切换和零远端请求。下文记录旧版联网行为。
+
 > Todo103：本文保留 staging 的既定行为与历史验收记录；历史通过数不计为本次通过。
 > 本次整合证据另记在 todo103-staging-integration-ledger.md，未改变 Provider/Selection 边界。
 

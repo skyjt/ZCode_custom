@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 
@@ -18,6 +18,24 @@ export async function readHelpFixture(): Promise<{
   local: HelpFixtureConfig;
 }> {
   return JSON.parse(await readFile(HELP_FIXTURE_PATH, "utf8"));
+}
+
+/** 只允许改动隔离 worker 的部署配置，恢复时保留原始内容和不存在的状态。 */
+export async function snapshotLocalHelpConfig() {
+  const appPath = await browser.electron.execute((electron) => electron.app.getAppPath());
+  if (!appPath.includes(".e2e-cache")) throw new Error(`Unexpected E2E app path: ${appPath}`);
+  const path = resolve(appPath, "../../config/default.json");
+  const original = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  return {
+    path,
+    async restore() {
+      if (original === undefined) await rm(path, { force: true });
+      else await writeFile(path, original, "utf8");
+    },
+  };
 }
 
 export async function startHelpConfigFixture(config: HelpFixtureConfig, browserBundle?: string) {

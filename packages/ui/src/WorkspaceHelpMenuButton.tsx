@@ -1,5 +1,5 @@
 import { PreinstalledToolsDialog } from "@/preinstalled-tools/index.js";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DesktopCommandIds } from "@aibuddy/shared";
 import {
   TID_WORKSPACE_HELP_MENU_RESOURCE_MANAGER,
@@ -48,9 +48,29 @@ export function WorkspaceHelpMenuButton({
    */
   isDesktop?: boolean;
 }) {
-  const { intl } = useAIbuddyIntl();
+  const { intl, locale } = useAIbuddyIntl();
   const platform = usePlatform();
   const [open, setOpen] = useState(false);
+  const [communityLocale, setCommunityLocale] = useState<typeof locale | null>(null);
+  // 内网默认没有社群地址。每次打开都通过平台读取本地配置，旧语言的结果不能恢复入口。
+  useEffect(() => {
+    if (!open) {
+      setCommunityLocale(null);
+      return;
+    }
+    let active = true;
+    void platform.canOpenCommunity(locale).then(
+      (visible) => {
+        if (active) setCommunityLocale(visible ? locale : null);
+      },
+      () => {
+        if (active) setCommunityLocale(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [locale, open, platform]);
   const [preinstalledToolsOpen, setPreinstalledToolsOpen] = useState(false);
   const { url: vulnerabilityReportUrl, loading: vulnerabilityReportLoading } =
     useVulnerabilityReportUrl(open);
@@ -117,10 +137,12 @@ export function WorkspaceHelpMenuButton({
             <BookOpenIcon className="size-4" />
             {intl.formatMessage({ id: "workspaceHeader.help.docs" })}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={handleOpenCommunity}>
-            <UsersIcon className="size-4" />
-            {intl.formatMessage({ id: "workspaceHeader.help.community" })}
-          </DropdownMenuItem>
+          {communityLocale === locale ? (
+            <DropdownMenuItem onSelect={handleOpenCommunity}>
+              <UsersIcon className="size-4" />
+              {intl.formatMessage({ id: "workspaceHeader.help.community" })}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onSelect={helpMenuActions.openIssueReport}>
             <MessageSquareIcon className="size-4" />
             {intl.formatMessage({ id: "workspaceHeader.help.issueReport" })}
