@@ -1,3 +1,4 @@
+import { createTestRuntimeModel } from "./test-runtime-model.js";
 import { createMockMcpPort } from "./mcp-runtime-fixture.js";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +96,27 @@ function seedCapturedBrokerCredentials(): void {
 describe("MCP tool bridge", () => {
   afterEach(() => {
     resetCapturedAIbuddyCuaBrokerCredentialsForTest();
+  });
+
+  it("checks image input before requesting any UOS desktop screenshot", async () => {
+    const registry = createToolRegistry();
+    const callTool = vi.fn(async () => ({ content: [] }));
+    registerMcpTools(registry, createMockMcpPort({ callTool }), [
+      { serverName: "uos_vision", toolName: "screenshot", inputSchema: { type: "object" } },
+      { serverName: "other", toolName: "screenshot", inputSchema: { type: "object" } },
+    ]);
+    const screenshot = registry.get("mcp__uos_vision__screenshot")!;
+    const context = createToolContext();
+    const model = (supportsImage: boolean) =>
+      createTestRuntimeModel({ inputFormat: { supportsImage }, generateText: vi.fn() });
+    await expect(screenshot.handler({}, context)).rejects.toThrow("输入类型");
+    await expect(screenshot.handler({}, { ...context, model: model(false) })).rejects.toThrow(
+      "图片",
+    );
+    expect(callTool).not.toHaveBeenCalled();
+    await screenshot.handler({}, { ...context, model: model(true) });
+    await registry.get("mcp__other__screenshot")!.handler({}, context);
+    expect(callTool).toHaveBeenCalledTimes(2);
   });
 
   it("marks only authority-verified official CUA entries with the project capability group", () => {

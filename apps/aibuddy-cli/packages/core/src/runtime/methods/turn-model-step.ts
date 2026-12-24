@@ -1,3 +1,4 @@
+import { takeDesktopScreenshot } from "../helpers/tool-result-media-persistence.js";
 import { committedToolSearchDelivery } from "./turn-output-token-continuation.js";
 import type { ToolSearchExecutionContext } from "@aibuddy/contracts";
 import { getTurnTools } from "./turn-tool-visibility.js";
@@ -262,6 +263,11 @@ async function runModelBackedTurnStepImpl(
     const baselineMaxOutputTokens = resolveNormalRequestMaxOutputTokens({
       modelMaxOutputTokens: executionMaxOutputTokens,
     });
+    const messages = takeDesktopScreenshot(
+      state,
+      options.messages,
+      options.latestRealUserMessageIndex,
+    );
     result = await this.runModelTextRequest({
       abortSignal: state.turnAbortSignal,
       assistantMessageId,
@@ -269,14 +275,11 @@ async function runModelBackedTurnStepImpl(
       maxOutputTokens: resolveModelStepMaxOutputTokens({
         baselineMaxOutputTokens,
         contextWindow: executionContextWindow,
-        estimatedCurrentUsage: estimateCurrentModelInputTokens(
-          options.messages,
-          options.sourceEntries,
-        ),
+        estimatedCurrentUsage: estimateCurrentModelInputTokens(messages, options.sourceEntries),
         modelContextBudgetStrategy: this.config.modelContextBudgetStrategy,
       }),
       latestRealUserMessageIndex: options.latestRealUserMessageIndex,
-      messages: options.messages,
+      messages,
       sourceEntries: options.sourceEntries,
       originEntries: options.originEntries,
       model,

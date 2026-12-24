@@ -10,7 +10,12 @@ import {
   filePartToContentBlock,
   projectPersistedToolMediaContent,
 } from "../src/agent/file-part-hydration.js";
-import { persistToolResultMediaAttachments } from "../src/runtime/helpers/tool-result-media-persistence.js";
+import {
+  persistToolResultMediaAttachments,
+  stageDesktopScreenshot,
+  takeDesktopScreenshot,
+  type DesktopScreenshotState,
+} from "../src/runtime/helpers/tool-result-media-persistence.js";
 
 describe("tool result media persistence", () => {
   it("fails the turn when provider-ready media cannot be written durably", async () => {
@@ -129,5 +134,82 @@ describe("tool result media persistence", () => {
       "data:image/jpeg;base64,cGFnZS0x",
       "data:image/jpeg;base64,cGFnZS0y",
     ]);
+  });
+});
+
+describe("UOS screenshot delivery", () => {
+  const name = "mcp__uos_vision__screenshot";
+  const image = {
+    type: "image",
+    mediaType: "image/jpeg",
+    dataUrl: "data:image/jpeg;base64,ZmFrZQ==",
+  } as const;
+  const model = { providerId: "provider", modelId: "model" };
+  const makeResult = (id: string) => ({
+    toolName: name,
+    toolCallId: id,
+    success: true,
+    output: {},
+    durationMs: 1,
+    startedAt: new Date(),
+    completedAt: new Date(),
+    modelContent: [image, { type: "text" as const, text: id }],
+  });
+  const user = { role: "user" as const, content: [image] };
+  const tool = (id: string) => ({
+    role: "tool" as const,
+    toolName: name,
+    toolCallId: id,
+    content: "expired",
+  });
+
+  it("sends only the most recent frame to the next matching request, without replaying it", () => {
+    const state: DesktopScreenshotState = { model };
+    const first = makeResult("first");
+    const last = makeResult("last");
+    const other = { ...makeResult("another"), toolName: "mcp__other__screenshot" };
+    const history = stageDesktopScreenshot(state, [first, other, last]);
+    expect(history[1]).toBe(other);
+    expect(history[0]!.modelContent).toEqual(expect.any(String));
+    expect(history[2]!.modelContent).toEqual(expect.any(String));
+    expect(last.modelContent[0]).toBe(image);
+    const messages = [user, tool("first"), tool("last")];
+    const request = takeDesktopScreenshot(state, messages, 0);
+    expect(request[0]).toBe(user);
+    expect(request[1]).toBe(messages[1]);
+    expect(request[2]!.content).toEqual(last.modelContent);
+    expect(takeDesktopScreenshot(state, messages, 0)).toBe(messages);
+    expect(messages[2]!.content).toBe("expired");
+  });
+
+  it("never falls back to a prior frame after failure or refusal", () => {
+    for (const failure of [
+      { ...makeResult("last"), success: false },
+      { ...makeResult("last"), output: { isError: true } },
+      { ...makeResult("last"), modelContent: "denied" },
+    ]) {
+      const state: DesktopScreenshotState = { model };
+      const messages = [tool("first"), tool("last")];
+      stageDesktopScreenshot(state, [makeResult("first"), failure]);
+      expect(takeDesktopScreenshot(state, messages)).toBe(messages);
+    }
+  });
+
+  it("drops an unmatched, stale, or redirected frame without affecting user media", () => {
+    for (const messages of [
+      [tool("missing")],
+      [{ ...tool("current"), toolName: "other" }],
+      [tool("current"), user],
+    ]) {
+      const state: DesktopScreenshotState = { model };
+      stageDesktopScreenshot(state, [makeResult("current")]);
+      expect(takeDesktopScreenshot(state, messages, messages.indexOf(user))).toBe(messages);
+      expect(state.pendingDesktopScreenshot).toBeUndefined();
+    }
+    const state: DesktopScreenshotState = { model };
+    const messages = [tool("current")];
+    stageDesktopScreenshot(state, [makeResult("current")]);
+    state.model = { ...model, modelId: "different" };
+    expect(takeDesktopScreenshot(state, messages)).toBe(messages);
   });
 });

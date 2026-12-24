@@ -30,7 +30,7 @@ import {
   base64PayloadFromMcpImageData,
   normalizeMcpToolResultForModel,
 } from "./image-normalization.js";
-import { toMcpToolName, toModelVisibleMcpNamePart } from "./name.js";
+import { toMcpToolName, toModelVisibleMcpNamePart, UOS_VISION_SCREENSHOT_TOOL } from "./name.js";
 
 export {
   createMcpAppProvidedToolEntry,
@@ -296,6 +296,15 @@ export function createMcpToolEntry(
       if (descriptor.catalogOnly) throw new Error(`MCP tool is unavailable: ${name}`);
       const unavailable = target?.checkTarget();
       if (unavailable) throw unavailableToolError(name, unavailable);
+      // 通用媒体降级仍会保留图片旁的文字。模型看不到截图时，不能让它拿到可操作的截图编号。
+      if (
+        name === UOS_VISION_SCREENSHOT_TOOL &&
+        !context.model?.properties.inputFormat.supportsImage
+      ) {
+        throw new Error(
+          "当前模型未启用图片输入，已停止电脑操作。请先选用多模态模型，在「模型设置 → 编辑模型配置 → 输入类型」中勾选「图片」。",
+        );
+      }
       const startedAt = Date.now();
       const result = await mcpPort
         .callTool(

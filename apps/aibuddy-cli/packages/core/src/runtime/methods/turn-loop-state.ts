@@ -1,3 +1,4 @@
+import type { DesktopScreenshotState } from "../helpers/tool-result-media-persistence.js";
 import type { ToolSearchDelivery } from "@aibuddy/contracts";
 import { OFF_PEAK_EXECUTION_TOOL_DENYLIST } from "@aibuddy/shared";
 import type {
@@ -85,7 +86,7 @@ export interface TurnRequestState {
   outputTokenContinuationCount: number;
 }
 
-export interface RegularTurnLoopState {
+export interface RegularTurnLoopState extends DesktopScreenshotState {
   offPeakExecutionId?: string;
   activeTurn?: ActiveTurnSteeringState;
   /** Host admission 显式传入的本轮 automation 身份；不能从持久 task metadata 推断。 */

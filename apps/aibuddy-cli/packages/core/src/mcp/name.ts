@@ -1,6 +1,7 @@
 import type { McpToolDescriptor } from "@aibuddy/contracts";
 
 export const MCP_TOOL_NAME_PREFIX = "mcp__";
+export const UOS_VISION_SCREENSHOT_TOOL = "mcp__uos_vision__screenshot";
 
 /** 模型可见的 MCP 工具名都以 `mcp__` 开头。 */
 export function isMcpToolName(name: string): boolean {

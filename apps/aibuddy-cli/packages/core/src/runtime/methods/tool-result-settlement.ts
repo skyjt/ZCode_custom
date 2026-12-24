@@ -19,7 +19,10 @@ import {
   stringifyToolResultOutput,
   toolBatchModelEntries,
 } from "../helpers/index.js";
-import { persistToolResultMediaAttachments } from "../helpers/tool-result-media-persistence.js";
+import {
+  persistToolResultMediaAttachments,
+  stageDesktopScreenshot,
+} from "../helpers/tool-result-media-persistence.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import type { StreamedToolExecutionResult } from "../types.js";
 import { recordBrowserTurnToolResult } from "../../repl/browser-turn-state.js";
@@ -112,7 +115,8 @@ export async function settleToolResults(
     streamedResultsById: ReadonlyMap<ToolCallId, StreamedToolExecutionResult>;
   },
 ): Promise<void> {
-  const { results, toolParts, toolCallById, streamedResultsById } = options;
+  const { toolParts, toolCallById, streamedResultsById } = options;
+  const results = stageDesktopScreenshot(state, options.results);
   const pendingCheckpoints = registerToolFileChanges(
     this,
     String(state.userMessageId),
