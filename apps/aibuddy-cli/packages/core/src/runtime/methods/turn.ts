@@ -1171,6 +1171,7 @@ export async function executeTurnCommand(
     );
 
   return turnTelemetry.run(execute).finally(async () => {
+    await this.mcpSession?.releaseTurn(turnId);
     try {
       await settleTurnFileChanges(this, turnTraceContext);
     } catch (error) {

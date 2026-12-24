@@ -197,7 +197,16 @@ function mcpToolRegistration(
     officialCuaServerNames,
     pluginIdByServerName: buildPluginIdByServerName(runtime.config.pluginReferenceCatalog),
     resolveLiveDescriptor: (descriptor: McpToolDefinition, signal?: AbortSignal) =>
-      session.resolve(descriptor, signal),
+      // workflow 子任务的 runtimeScope 也可能是 main，不能据此借用主会话的桌面授权。
+      session.resolve(
+        descriptor,
+        signal,
+        !runtime.config.taskType ||
+          runtime.config.taskType === "interactive" ||
+          runtime.config.taskType === "fork"
+          ? runtime.activeTurn?.turnId
+          : undefined,
+      ),
   };
 }
 

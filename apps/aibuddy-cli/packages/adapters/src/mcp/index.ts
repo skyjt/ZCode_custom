@@ -64,7 +64,7 @@ import {
   type SharedAIbuddyCredentialStore,
 } from "../auth/shared-credentials.js";
 import { normalizeMcpToolDescriptor } from "./descriptor.js";
-import { getOfficeToolCatalog } from "./tool-catalog-cache.js";
+import { getDeferredToolCatalog, isBundledVisionServer } from "./tool-catalog-cache.js";
 import {
   buildMcpStdioEnv,
   createMcpTransportFetch,
@@ -212,6 +212,8 @@ interface McpServerRecord {
   tools: McpToolDescriptor[];
   deferred?: McpServerToolSnapshot["deferred"];
   deferredWorkingDirectory?: string;
+  /** 仅精确匹配项目模板、由本轮主会话接管回收的内置视觉连接。 */
+  managedVisionTask?: true;
   /** 收到 tools/list_changed 后置位，后台刷新成功前保持；失败由本任务有限重试，耗尽后由后续通知再次触发。 */
   toolsStale?: boolean;
   /** 后台 tools/list 刷新的 single-flight；同一 record 同时只有一次。 */
@@ -502,7 +504,9 @@ class NodeMcpAdapter implements McpPort {
     const previous = this.records.get(name);
     // 原先每次打开工作区就为四个面板启动 stdio 进程。内置目录能完成发现，
     // 只在执行准入、打开面板或访问资源时通过 connectionTask 进入共享握手。
-    const catalog = mode.allowDeferred ? getOfficeToolCatalog(name, config) : undefined;
+    const catalog = mode.allowDeferred
+      ? getDeferredToolCatalog(name, config, options.workingDirectory ?? this.workingDirectory)
+      : undefined;
     if (catalog) {
       const status = this.createStatus(config, "connected", { toolCount: catalog.length });
       this.records.set(name, {
@@ -741,11 +745,37 @@ class NodeMcpAdapter implements McpPort {
   ): Promise<{ timedOut: boolean }> {
     options.signal?.throwIfAborted();
     // 修复原因：MCP App 打开也传 reconnect，过去会走授权失败重连并发起交互授权；授权只挂在执行准入上。
+    const previous = this.records.get(name);
+    const directory = previous?.deferredWorkingDirectory ?? this.workingDirectory;
+    const taskScoped =
+      options.reconnect &&
+      previous?.deferred &&
+      !previous.connecting &&
+      isBundledVisionServer(name, previous.config, directory);
+    // 借用端口没有回收权，不能替主会话拉起电脑操作进程。
+    if (taskScoped && !options.registerTurnCleanup) return { timedOut: false };
     const connecting = options.reconnect
       ? (this.connectionTask(name) ??
         (options.reauthorize ? this.reconnectAfterAuthorizationFailure(name) : undefined))
       : this.records.get(name)?.connecting;
     const record = this.records.get(name);
+    if (taskScoped && record && connecting) {
+      // 首次握手前同步登记，等待期间取消或权限拒绝也能收尾。先换回离线目录，再异步关闭旧进程树。
+      const current = () => !this.closed && this.records.get(name) === record;
+      options.registerTurnCleanup?.(
+        async () => {
+          if (!current()) return;
+          await this.startConnection(
+            name,
+            record.config,
+            { workingDirectory: directory },
+            { allowDeferred: true },
+          );
+        },
+        () => current() && record.status.status === "connected" && !!record.client,
+      );
+      record.managedVisionTask = true;
+    }
     if (!connecting || record?.status.authorization) return { timedOut: false };
     const authorization = this.watchAuthorizationLink(name);
     try {
@@ -1594,12 +1624,14 @@ class NodeMcpAdapter implements McpPort {
 
     const startedAt = Date.now();
     try {
+      const record = this.records.get(request.serverName);
+      const managedVisionTask = record?.managedVisionTask === true && record.client === client;
       const result = await client.callTool(
         {
           name: request.toolName,
           arguments: request.arguments ?? {},
           ...(request.trace || request.runtimeScope || request.workspaceKey || request.workspacePath
-            ? { _meta: mcpRequestMeta(request) }
+            ? { _meta: mcpRequestMeta(request, managedVisionTask) }
             : {}),
         },
         {
@@ -2828,11 +2860,26 @@ function connectionErrorCode(error: unknown): string | undefined {
   return typeof code === "string" || typeof code === "number" ? String(code) : undefined;
 }
 
-function mcpRequestMeta(request: McpCallToolRequest): Record<string, unknown> {
+function mcpRequestMeta(
+  request: McpCallToolRequest,
+  managedVisionTask: boolean,
+): Record<string, unknown> {
   // nodeRepl.requestMeta 暴露。AIbuddy 所有 MCP server 都可忽略这些扩展键；node_repl browser
   // bridge 则以它们作为回到当前 BrowserControlPort session 的唯一关联依据。runtime_scope
   // 不能从 child session id 猜测，必须由实际执行工具的 runtime 显式透传。
+  // 只声明允许查询本机项目许可。请求参数和服务端元数据都不能提供这个标记。
+  const canCheckLocalGrant =
+    managedVisionTask &&
+    request.runtimeScope === "main" &&
+    !request.remoteSessionId &&
+    request.clientMode === "desktop-continuous" &&
+    request.deliveryKind === "desktop-continuous" &&
+    request.workspacePath &&
+    request.trace?.sessionId &&
+    request.trace.turnId &&
+    (!request.turnId || request.turnId === request.trace.turnId);
   const requestContext = {
+    ...(canCheckLocalGrant ? { uos_full_access_eligible: true } : {}),
     ...(request.trace ? { trace_id: request.trace.traceId } : {}),
     ...(request.trace?.spanId ? { span_id: request.trace.spanId } : {}),
     ...(request.trace?.parentSpanId ? { parent_span_id: request.trace.parentSpanId } : {}),

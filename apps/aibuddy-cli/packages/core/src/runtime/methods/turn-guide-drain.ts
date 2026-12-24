@@ -28,6 +28,8 @@ export async function drainInlineGuideForNextRequest(
   });
   if (!drained || drained.pendingInputIds.length === 0) return false;
 
+  // 引导消息沿用同一个 turnId，不能沿用上一条用户指令授予的桌面访问权。
+  if (drained.userSteered) await runtime.mcpSession?.releaseTurn(state.turnId);
   state.drainedSteerForNextRequest = drained;
   appendTurnRequestEntries(state.turnRequestState, drained.runtimeEntries ?? []);
   // 固定执行模型只禁止切模，不应连带丢弃 Guide 的权限／Plan 意图。

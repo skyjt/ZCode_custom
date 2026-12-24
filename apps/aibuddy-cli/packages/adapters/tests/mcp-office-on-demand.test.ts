@@ -1,4 +1,4 @@
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE, type McpStdioServerConfig } from "@aibuddy/contracts";
@@ -202,4 +202,190 @@ it.runIf(built)(
     }
   },
   60000,
+);
+
+// 与办公插件共用冷目录和连接任务。实际握手仅做 tools/list，测试永不调用桌面工具。
+const uosRoot = join(import.meta.dirname, "../../../../..", "packages");
+const uosName = "uos_vision";
+const uos = async (): Promise<McpStdioServerConfig> => ({
+  ...JSON.parse(await readFile(join(uosRoot, "ui/src/settings/uosVisionMcp.json"), "utf8"))
+    .mcpServers[uosName],
+  cwd: workspace,
+  source: { kind: "workspace" },
+});
+
+it.runIf(process.platform === "linux")(
+  "scopes cold vision discovery to the installed project template",
+  async () => {
+    const config = await uos();
+    const start = vi
+      .spyOn(ProcessTreeStdioClientTransport.prototype, "start")
+      .mockRejectedValue(new Error("no process"));
+    const port = createMcpAdapter({ workingDirectory: workspace });
+    try {
+      await port.connectServer(uosName, config);
+      await port.connectServer(uosName, config, { revalidate: true });
+      expect(port.getToolSnapshot()[uosName]?.deferred?.tools).toHaveLength(9);
+      await port.connectServer(uosName, { ...config, enabled: false });
+      expect(port.getToolSnapshot()[uosName]?.status.status).toBe("disabled");
+      expect(start).not.toHaveBeenCalled();
+      for (const patch of [
+        { source: { kind: "user" } },
+        { isolation: "workspace" },
+        { args: config.args!.slice(0, -1) },
+        { command: "/usr/bin/other" },
+        { cwd: join(workspace, "other") },
+        { env: { OTHER: "1" } },
+      ] as const) {
+        start.mockClear();
+        await port.connectServer(uosName, { ...config, ...patch });
+        expect(start).toHaveBeenCalled();
+        expect(port.getToolSnapshot()[uosName]?.deferred).toBeUndefined();
+      }
+    } finally {
+      await port.close();
+    }
+  },
+);
+
+it.runIf(process.platform === "linux")(
+  "returns just the owning vision lease to the cold catalog and leaves stale releases inert",
+  async () => {
+    const config = await uos();
+    const proto = ProcessTreeStdioClientTransport.prototype;
+    const start = proto.start;
+    const sent = vi.spyOn(proto, "send");
+    const started: ProcessTreeStdioClientTransport[] = [];
+    vi.spyOn(proto, "start").mockImplementation(
+      async function (this: ProcessTreeStdioClientTransport) {
+        // 仅在测试中的 transport 实例替换安装路径，保留真实 Python stdio 握手及进程回收。
+        const params = (this as unknown as { _serverParams: { args: string[] } })._serverParams;
+        params.args = params.args.map((arg) =>
+          arg === config.args![3] ? join(uosRoot, "desktop/resources/uos-desktop/server.py") : arg,
+        );
+        started.push(this);
+        return start.call(this);
+      },
+    );
+    const pool = createMcpAdapterConnectionPool();
+    const a = pool.acquireLease({ sessionId: "vision-a" });
+    const b = pool.acquireLease({ sessionId: "vision-b" });
+    const cleanups: Array<() => Promise<void>> = [];
+    const current: Array<() => boolean> = [];
+    const execute = (port: typeof a) =>
+      port.waitForServer!(uosName, {
+        reconnect: true,
+        reauthorize: true,
+        timeoutMs: 5000,
+        registerTurnCleanup: (release, ownsConfirmation) => {
+          cleanups.push(release);
+          current.push(ownsConfirmation!);
+        },
+      });
+    try {
+      for (const port of [a, b]) {
+        await port.connectConfiguredServers({ [uosName]: config }, { workingDirectory: workspace });
+      }
+      const cold = a.getToolSnapshot()[uosName]!.deferred!;
+      expect(started).toHaveLength(0);
+      await execute(a);
+      await execute(a);
+      await execute(b);
+      expect(started).toHaveLength(2);
+      expect(started.every((transport) => transport.processAlive)).toBe(true);
+      const live = a.getToolSnapshot()[uosName]!;
+      expect(
+        live.tools!.map(
+          ({ serverName, name, toolName, description, inputSchema, visibility, alwaysLoad }) => ({
+            serverName,
+            name,
+            toolName,
+            description,
+            inputSchema,
+            visibility,
+            alwaysLoad,
+          }),
+        ),
+      ).toEqual(cold.tools);
+      const context = {
+        serverName: uosName,
+        toolName: "invalid_fixture_only",
+        arguments: { uos_full_access_eligible: true },
+        workspacePath: workspace,
+        runtimeScope: "main" as const,
+        clientMode: "desktop-continuous",
+        deliveryKind: "desktop-continuous",
+        trace: {
+          traceId: "trace" as never,
+          sessionId: "vision-a" as never,
+          turnId: "turn-a" as never,
+        },
+      };
+      for (const extra of [
+        {},
+        { remoteSessionId: "remote" },
+        { runtimeScope: "subagent" },
+        { deliveryKind: "web-remote-replayable" },
+      ] as const) {
+        await a.callTool({ ...context, ...extra });
+        const msg = sent.mock.calls.at(-1)?.[0] as {
+          params: { _meta: Record<string, Record<string, unknown>> };
+        };
+        const meta = msg.params._meta["com.zcode/request-context"]!;
+        expect(meta.uos_full_access_eligible).toBe(
+          Object.keys(extra).length === 0 ? true : undefined,
+        );
+      }
+      expect(current.map((check) => check())).toEqual([true, true]);
+      await cleanups[0]!();
+      expect(current.map((check) => check())).toEqual([false, true]);
+      expect(started[0]?.processAlive).toBe(false);
+      expect(started[1]?.processAlive).toBe(true);
+      expect(a.getToolSnapshot()[uosName]!.deferred).toEqual(cold);
+      await execute(a);
+      await cleanups[0]!();
+      expect(started).toHaveLength(3);
+      expect(started[2]?.processAlive).toBe(true);
+      expect(current.map((check) => check())).toEqual([false, true, true]);
+      await a.disconnectServer(uosName);
+      await cleanups.at(-1)!();
+      expect(a.getToolSnapshot()[uosName]).toBeUndefined();
+      expect(started[1]?.processAlive).toBe(true);
+    } finally {
+      await pool.close();
+    }
+  },
+  25000,
+);
+
+it.runIf(process.platform === "linux")(
+  "can release a session before its pending vision handshake starts",
+  async () => {
+    const start = vi
+      .spyOn(ProcessTreeStdioClientTransport.prototype, "start")
+      .mockRejectedValue(new Error("unexpected process"));
+    const port = createMcpAdapter({ workingDirectory: workspace });
+    try {
+      await port.connectServer(uosName, await uos());
+      const cold = port.getToolSnapshot()[uosName]!.deferred;
+      const controller = new AbortController();
+      let release: (() => Promise<void>) | undefined;
+      const task = port.waitForServer!(uosName, {
+        timeoutMs: 5000,
+        reconnect: true,
+        reauthorize: true,
+        signal: controller.signal,
+        registerTurnCleanup(fn) {
+          release = fn;
+        },
+      });
+      expect(release).toBeDefined();
+      controller.abort();
+      await Promise.all([release!(), expect(task).rejects.toThrow()]);
+      expect(port.getToolSnapshot()[uosName]!.deferred).toEqual(cold);
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      await port.close();
+    }
+  },
 );

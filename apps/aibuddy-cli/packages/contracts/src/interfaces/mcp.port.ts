@@ -371,6 +371,12 @@ export interface McpServerToolSnapshot {
 }
 
 export interface McpWaitForServerOptions {
+  /** 只有主会话的执行准入提供。适配器在开始按轮次启动的连接时，同步交付限于当前代际的回收句柄。 */
+  registerTurnCleanup?: (
+    release: () => Promise<void>,
+    /** 仅内置任务授权服务提供。每次执行及真正调用前都须确认连接代际仍归此服务。 */
+    ownsConfirmation?: () => boolean,
+  ) => void;
   signal?: AbortSignal;
   timeoutMs: number;
   /**

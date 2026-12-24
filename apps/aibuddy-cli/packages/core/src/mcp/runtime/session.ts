@@ -16,6 +16,10 @@ import { toMcpToolName } from "../name.js";
 import type { McpToolResolution } from "../index.js";
 
 type Configuration = Partial<McpConfigurationSnapshot>;
+interface TurnResource {
+  release(): Promise<void>;
+  ownsConfirmation?: () => boolean;
+}
 export interface McpSessionView {
   readonly configuration: Configuration;
   readonly servers: Readonly<Record<string, McpServerToolSnapshot>>;
@@ -101,6 +105,7 @@ export function createMcpSession(options: {
   let closed = false;
   let generation = 0;
   const subscriptions: Array<() => void> = [];
+  const turnResources = new Map<string, Map<string, TurnResource>>();
 
   function publishCatalog(): void {
     if (!closed) publication?.publish(port.getToolSnapshot());
@@ -212,7 +217,30 @@ export function createMcpSession(options: {
     async prepare(background: boolean): Promise<void> {
       if (!background) await startup;
     },
-    async resolve(descriptor: McpToolDefinition, signal?: AbortSignal): Promise<McpToolResolution> {
+    async releaseTurn(turnId: string): Promise<void> {
+      const handles = turnResources.get(turnId);
+      if (!handles) return;
+      turnResources.delete(turnId);
+      await Promise.all(
+        [...handles].map(async ([serverName, { release }]) => {
+          try {
+            await release();
+          } catch {
+            // 清理错误不能覆盖原始终态，端口关闭仍会负责回收连接。
+            options.logger?.warn("MCP turn resource cleanup failed", {
+              event: "mcp.turn.cleanup.failed",
+              turnId,
+              serverName,
+            });
+          }
+        }),
+      );
+    },
+    async resolve(
+      descriptor: McpToolDefinition,
+      signal?: AbortSignal,
+      turnId?: string,
+    ): Promise<McpToolResolution> {
       const name = descriptor.serverName;
       const currentClass = () =>
         classifyServer(configuration, name, port.getToolSnapshot()[name]?.status);
@@ -224,6 +252,18 @@ export function createMcpSession(options: {
         timeoutMs: configuration.servers?.[name]?.timeoutMs ?? MCP_EXECUTION_WAIT_MS,
         reconnect: true,
         reauthorize: true,
+        ...(turnId && !options.borrowed
+          ? {
+              registerTurnCleanup: (
+                release: () => Promise<void>,
+                ownsConfirmation?: () => boolean,
+              ) => {
+                const handles = turnResources.get(turnId) ?? new Map<string, TurnResource>();
+                handles.set(name, { release, ownsConfirmation });
+                turnResources.set(turnId, handles);
+              },
+            }
+          : {}),
       });
       if (closed || waited?.timedOut) return unavailable();
       // 执行读取必须看到尚未分发通知的同步连接替换，不能用上一条事件的视图授权。
@@ -233,12 +273,20 @@ export function createMcpSession(options: {
       const live = row?.tools?.find((tool) => toMcpToolName(tool) === toolName);
       if (!live) return unavailable();
       const configKey = mcpConfigKey(configuration.servers?.[name]);
+      // 模型、MCP 返回的描述及工具名均不能声明免询问。只有此轮由本机适配器登记的连接可自行确认。
+      const ownsConfirmation = turnId
+        ? turnResources.get(turnId)?.get(name)?.ownsConfirmation
+        : undefined;
+      const confirmationHandledByTool = ownsConfirmation?.() === true;
       return {
         descriptor: live,
+        ...(confirmationHandledByTool ? { confirmationHandledByTool: true as const } : {}),
         // 模型调用晚绑定当前连接：权限或 hook 等待之后只要求配置未变、已连接且仍提供该工具；
         // 同配置重连后的新连接直接可用，不比较连接身份或完整定义。
         checkTarget: () => {
           if (closed) return mcpUnavailableReason("absent", name);
+          if (confirmationHandledByTool && !ownsConfirmation?.())
+            return mcpUnavailableReason("failed", name);
           const current = port.getToolSnapshot()[name];
           const serverClass = classifyServer(configuration, name, current?.status);
           if (serverClass !== "connected") return mcpUnavailableReason(serverClass, name);

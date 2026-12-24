@@ -59,6 +59,8 @@ export const AIBUDDY_CUA_CANONICAL_MODEL_PREFIX = "mcp__computer-use__";
 const AIBUDDY_CUA_PROVIDER_SPELLING_ALIAS_PREFIX = "mcp__computer_use__";
 
 export interface ResolvedMcpTool {
+  /** 本机适配器在本轮负责确认，仅授予当前 live handler。 */
+  confirmationHandledByTool?: true;
   descriptor: McpToolDescriptor;
   /** 权限或 hook 等待之后复查目标；返回不可用原因，仍可调用时返回 undefined。 */
   checkTarget(): string | undefined;
@@ -268,6 +270,7 @@ export function createMcpToolEntry(
     },
     permission: {
       permission: "mcp",
+      ...(target?.confirmationHandledByTool ? { confirmationHandledByTool: true } : {}),
       reason: `MCP tool ${descriptor.serverName}/${descriptor.toolName} executes through an external server`,
       riskLevel,
       sideEffectScope,
