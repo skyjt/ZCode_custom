@@ -1618,6 +1618,18 @@ modules:
       contract: contract.ts
       ui: .
     owner: conversation
+  - id: desktop-command-ipc
+    roots:
+      - packages/desktop/src/main/desktop-command-ipc
+      - packages/desktop/src/main/desktopCommandIpc.ts
+    managed: true
+    requires: [shared]
+    publicEntrypoints:
+      - packages/desktop/src/main/desktop-command-ipc/contract.ts
+      - packages/desktop/src/main/desktopCommandIpc.ts
+    layers:
+      adapters: .
+    owner: desktop
   # desktop-microphone-access：由 architecture:adopt 登记
   - id: desktop-microphone-access
     roots:
