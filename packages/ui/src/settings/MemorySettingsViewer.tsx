@@ -1,5 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import type { ProjectMemoryWorkspaceSummary } from "@aibuddy/services";
+import { PROJECT_INSTRUCTIONS_LIMIT } from "@aibuddy/shared";
+import { Button } from "@/components/ui/button.js";
+import { SettingsFormTextarea } from "@/settings/SettingsFormTextarea.js";
+import type { IMemoryService, ProjectMemoryWorkspaceSummary } from "@aibuddy/services";
 import {
   TID_SETTINGS_MEMORY_COUNT,
   TID_SETTINGS_MEMORY_FILE,
@@ -201,6 +204,136 @@ export function MemorySettingsViewer({
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+/** 编辑内容只在当前本机项目的设置面板中保留，切换工作区时由 key 隔离。 */
+export function ProjectInstructionsEditor({
+  workspacePath,
+  memoryService,
+}: {
+  workspacePath: string;
+  memoryService: Pick<IMemoryService, "readProjectInstructions" | "saveProjectInstructions">;
+}) {
+  const { intl } = useAIbuddyIntl();
+  const [baseline, setBaseline] = useState<{ content: string; version: string } | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<"invalid" | "failed" | "stale" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setBusy(true);
+    setBaseline(null);
+    setDraft("");
+    setError(null);
+    setSaved(false);
+    void memoryService.readProjectInstructions({ workspacePath }).then(
+      (value) => {
+        if (!current) return;
+        setBaseline(value);
+        setDraft(value.content);
+        setBusy(false);
+      },
+      () => {
+        if (!current) return;
+        setError("failed");
+        setBusy(false);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [memoryService, workspacePath, refresh]);
+
+  async function save() {
+    if (!baseline || busy) return;
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    const content = draft.trim();
+    try {
+      const result = await memoryService.saveProjectInstructions({
+        workspacePath,
+        content,
+        version: baseline.version,
+      });
+      if (result.status !== "saved") {
+        setError(result.status);
+        return;
+      }
+      setBaseline({ content, version: result.version });
+      setDraft(content);
+      setSaved(true);
+    } catch {
+      setError("failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title = intl.formatMessage({ id: "settings.memory.pinned.title" });
+  return (
+    <section aria-label={title} className="space-y-2">
+      <h3 className="text-ui-base font-medium">{title}</h3>
+      <div className="break-all text-ui-sm text-foreground-subtle" dir="auto">
+        {workspacePath}
+      </div>
+      <p className="text-ui-sm text-foreground-subtle">
+        {intl.formatMessage({ id: "settings.memory.pinned.description" })}
+      </p>
+      <SettingsFormTextarea
+        rows={4}
+        aria-label={title}
+        data-testid="settings-project-instructions"
+        className="w-full resize-y"
+        maxLength={PROJECT_INSTRUCTIONS_LIMIT}
+        value={draft}
+        disabled={busy || !baseline}
+        onChange={(event) => {
+          setDraft(event.currentTarget.value);
+          setSaved(false);
+          if (error !== "stale") setError(null);
+        }}
+      />
+      {error ? (
+        <div
+          role="alert"
+          data-testid="settings-project-instructions-error"
+          className="text-ui-sm text-destructive"
+        >
+          {intl.formatMessage({ id: `settings.memory.pinned.${error}` })}
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto text-ui-sm text-foreground-subtle tabular-nums">
+          {draft.length} / {PROJECT_INSTRUCTIONS_LIMIT}
+        </span>
+        {saved ? (
+          <span
+            role="status"
+            data-testid="settings-project-instructions-saved"
+            className="text-ui-sm text-foreground-subtle"
+          >
+            {intl.formatMessage({ id: "settings.personalization.saved" })}
+          </span>
+        ) : null}
+        {error === "stale" || (error && !baseline) ? (
+          <Button variant="outline" size="sm" onClick={() => setRefresh((n) => n + 1)}>
+            {intl.formatMessage({ id: "settings.memory.viewer.refresh" })}
+          </Button>
+        ) : null}
+        <Button
+          size="sm"
+          data-testid="settings-project-instructions-save"
+          disabled={busy || !baseline || draft.trim() === baseline.content || error === "stale"}
+          onClick={() => void save()}
+        >
+          {intl.formatMessage({ id: busy && baseline ? "common.saving" : "common.save" })}
+        </Button>
+      </div>
     </section>
   );
 }

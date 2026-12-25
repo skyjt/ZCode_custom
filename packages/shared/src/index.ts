@@ -100,6 +100,7 @@ export {
 } from "./env.js";
 export * from "./errors.js";
 export {
+  PROJECT_INSTRUCTIONS_LIMIT,
   USER_INSTRUCTIONS_MAX_BYTES,
   USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE,
 } from "./userInstructions.js";

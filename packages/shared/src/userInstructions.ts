@@ -6,3 +6,6 @@ export const USER_INSTRUCTIONS_MAX_BYTES = 100 * 1024;
 
 /** saveUserInstructions 拒绝超限内容时抛出的错误码。 */
 export const USER_INSTRUCTIONS_TOO_LARGE_ERROR_CODE = "user_instructions_too_large";
+
+/** 当前用户在设置页主动填写的单项目固定要求，按 UTF-16 码元计数。 */
+export const PROJECT_INSTRUCTIONS_LIMIT = 1200;

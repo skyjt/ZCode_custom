@@ -18,9 +18,12 @@ import {
   IOnboardingRecordService,
   ServiceCollection,
 } from "@aibuddy/services";
-import { createSettingService } from "@aibuddy/services/node";
+import { createMemoryService, createSettingService } from "@aibuddy/services/node";
 
 const repoRoot = fileURLToPath(new URL("../../../../../../../../", import.meta.url));
+const { exposeWindowHostAttachmentServices } = await import(
+  resolve(repoRoot, "packages/desktop/src/host/windowHostAttachmentRpcPolicy.ts")
+);
 const artifacts = resolve(repoRoot, "packages/desktop/.e2e-artifacts/memory-settings-mobile");
 const root = await mkdtemp(resolve(tmpdir(), "memory-settings-mobile-"));
 await mkdir(artifacts, { recursive: true });
@@ -39,6 +42,10 @@ try {
   else process.env.AIBUDDY_DESKTOP_HOME_DIR = previousDesktopHome;
 }
 let catalogReads = 0;
+const memory = createMemoryService();
+const previousHome = process.env.HOME;
+const pinned = async () =>
+  (await memory.readProjectInstructions({ workspacePath: "/example/project" })).content;
 const entryId = resolve(repoRoot, "packages/desktop/memory-mobile-entry.js");
 const entry = `
 import React from 'react';
@@ -50,8 +57,10 @@ import { PlatformProvider } from '@/hooks/usePlatform.js';
 import { StoreProvider } from '@/store/StoreProvider.js';
 import { AIbuddyIntlProvider } from '@/i18n/IntlProvider.js';
 import { MemorySettingsPage } from '@/settings/MemorySettingsSection.js';
+import { ProjectInstructionsEditor } from '@/settings/MemorySettingsViewer.js';
 import '@/styles.css';
-const services = await connectViaWebSocket('ws://' + location.host + '/memory-rpc?target=' + new URLSearchParams(location.search).get('target'));
+const services = await connectViaWebSocket('ws://' + location.host + '/memory-rpc' + location.search);
+window.checkProjectIsolation = () => services.memoryService.readProjectInstructions({workspacePath:'/example/project'}).then(()=>false,()=>true);
 const h = React.createElement;
 const platform = { getDeviceId: () => 'mobile-memory', reportTelemetryEvent: async () => {} };
 const broadcast = { onMessage: Event.None, send: async () => {} };
@@ -59,10 +68,13 @@ createRoot(document.getElementById('root')).render(
   h(ServiceProvider, {services}, h(PlatformProvider, {platform},
     h(StoreProvider, {broadcastService: broadcast}, h(AIbuddyIntlProvider, null,
       h('main', {style: {background: 'var(--color-background)', color: 'var(--color-foreground)', minHeight: '100vh', padding: 16}},
-        h(MemorySettingsPage, {isDesktop: false, workspaceDisplayNames: []})))))));
+        location.search.includes('editor=1')
+          ? h(ProjectInstructionsEditor, {workspacePath: '/example/project', memoryService: services.memoryService})
+          : h(MemorySettingsPage, {isDesktop: false, workspaceDisplayNames: []})))))));
 `;
 const vite = await createServer({
   configFile: false,
+  cacheDir: resolve(root, "vite-cache"),
   root: repoRoot,
   plugins: [
     {
@@ -86,7 +98,7 @@ const vite = await createServer({
     tailwindcss(),
   ],
   resolve: { alias: { "@": resolve(repoRoot, "packages/ui/src") } },
-  server: { host: "127.0.0.1", port: 0 },
+  server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
   optimizeDeps: { entries: [], include: ["react", "react-dom/client", "react/jsx-runtime"] },
 });
 const websocket = new WebSocketServer({ noServer: true });
@@ -104,16 +116,22 @@ websocket.on("connection", (socket, request) => {
     dispose: () => {},
   });
   const server = new ChannelServer(protocol, "memory-mobile");
-  new ServiceCollection()
+  const services = new ServiceCollection()
     .register(ISettingService, targets[target])
     .register(IOnboardingRecordService, { updateRecordPreferences: async () => {} })
     .register(IMemoryService, {
+      ...memory,
       listProjectMemories: async () => {
         catalogReads++;
         throw new Error("手机不能读取 catalog");
       },
-    })
-    .exposeOnChannelServer(server);
+    });
+  exposeWindowHostAttachmentServices({
+    server,
+    services,
+    attachmentScope: { kind: "local" },
+    clientMode: request.url.includes("editor=1") ? "desktop-continuous" : "web-remote-replayable",
+  });
   socket.on("message", (data) => onData.fire(VSBuffer.wrap(new Uint8Array(data))));
   socket.on("close", () => {
     onClose.fire();
@@ -132,7 +150,42 @@ let browser;
 try {
   await vite.listen();
   const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  browser = await chromium.launch({
+    ...(process.env.CHROME_EXECUTABLE_PATH
+      ? { executablePath: process.env.CHROME_EXECUTABLE_PATH }
+      : { channel: "chrome" }),
+    headless: true,
+  });
+  const desktop = await browser.newPage({ locale: "zh-CN", viewport: { width: 780, height: 560 } });
+  process.env.HOME = root;
+  desktop.setDefaultNavigationTimeout(180_000);
+  desktop.on("pageerror", (error) => console.error(error.message));
+  await desktop.goto(`${origin}/memory-fixture?target=local&editor=1`);
+  const field = desktop.getByTestId("settings-project-instructions");
+  const save = desktop.getByTestId("settings-project-instructions-save");
+  const saved = desktop.getByTestId("settings-project-instructions-saved");
+  await field.waitFor({ timeout: 120_000 });
+  await field.fill("口令：测试");
+  await save.click();
+  await desktop.getByTestId("settings-project-instructions-error").waitFor();
+  assert.equal(await pinned(), "");
+  await field.fill("只使用内网测试数据");
+  await save.click();
+  await saved.waitFor();
+  assert.equal(await pinned(), "只使用内网测试数据");
+  await desktop.screenshot({ path: resolve(artifacts, "pinned.png") });
+  await desktop.reload();
+  await desktop.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="settings-project-instructions"]')?.value ===
+      "只使用内网测试数据",
+  );
+  await field.fill("");
+  await save.click();
+  await saved.waitFor();
+  assert.equal(await pinned(), "");
+  await desktop.close();
+  console.log("PASS /project instructions editor + storage");
   for (const target of ["local", "remote"]) {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -143,9 +196,12 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     try {
+      page.setDefaultNavigationTimeout(180_000);
       await page.goto(`${origin}/memory-fixture?target=${target}`);
       const toggle = page.getByTestId("settings-memory-switch");
-      await toggle.waitFor({ timeout: 30_000 });
+      await toggle.waitFor({ timeout: 120_000 });
+      assert.equal(await page.getByTestId("settings-project-instructions").count(), 0);
+      assert.equal(await page.evaluate(() => window.checkProjectIsolation()), true);
       assert.equal(await toggle.getAttribute("aria-checked"), "false");
       assert.equal(await page.getByTestId("settings-memory-device-trigger").count(), 0);
       await toggle.tap();
@@ -194,7 +250,12 @@ try {
     }
   }
   assert.equal(catalogReads, 0);
+} catch (error) {
+  console.error(error);
+  throw error;
 } finally {
+  if (previousHome === undefined) delete process.env.HOME;
+  else process.env.HOME = previousHome;
   await browser?.close();
   for (const socket of websocket.clients) socket.terminate();
   await new Promise((done) => websocket.close(done));

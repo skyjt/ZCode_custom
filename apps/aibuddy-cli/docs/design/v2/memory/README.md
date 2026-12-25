@@ -952,3 +952,9 @@ E2E 覆盖，不再复制一条只能间接推断取消结果的 WDIO case。
 - private/team scope、同步、冲突合并、provenance 或 distillation。
 - 新 telemetry、SLO 或灰度体系。
 - 四项非 Memory dynamic system prompt 差异。
+
+## 本机项目固定要求与自动记忆的边界
+
+用户在桌面设置明确填写的项目固定要求走用户指令来源，规则见 [记忆设置](../../../../../../docs/ui/project-memory-settings-navigation.md)。本机协议主会话使用稳定的绝对 workspaceKey 解析固定要求，cwd、附加目录、同名目录均不得改变归属。远程身份、远程会话和子任务不主动查询，CLI 显式关闭 features.memory 或 memory.use 时不注入。既有自动记忆开关仅控制原有 Memory 能力，固定要求本身不触发提取、召回服务或额外推理。
+
+Node ContextSource 通过共享 Node 入口读取同一份私有文件，作为用户指令来源附加，不覆盖 AGENTS.md。仅在正常初始化和既有指令刷新路径读取，不启动 watcher。缺失视为空，读取失败只产生无正文诊断。清空后新会话不再注入，历史记录保留。验收以新会话真实模型请求中的中文固定要求、禁用与不同项目缺席为准。

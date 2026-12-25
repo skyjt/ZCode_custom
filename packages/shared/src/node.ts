@@ -64,3 +64,9 @@ export {
   type NodeSelfResourceSampler,
   type NodeSelfResourceSamplerOptions,
 } from "./node/nodeSelfResourceTelemetry.js";
+
+export {
+  readProjectInstructions,
+  readProjectInstructionSource,
+  saveProjectInstructions,
+} from "./node/projectInstructions/contract.js";

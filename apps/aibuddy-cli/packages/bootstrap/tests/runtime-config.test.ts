@@ -810,3 +810,29 @@ describe("resolveAppRuntimeConfig：dynamicWorkflowEnabled 透传", () => {
     expect(runtimeConfig.dynamicWorkflowToolsOnDemand).toBe(expected);
   });
 });
+
+describe("local project instructions", () => {
+  const resolve = (options: Parameters<typeof resolveProductionAppRuntimeConfig>[0]["options"]) =>
+    resolveAppRuntimeConfig({
+      cliStorageRoot: "/tmp/aibuddy-cli",
+      configResult: createConfigResult(),
+      options: { workspaceKey: workingDirectory, ...options },
+      subagentOutputRootDir: "/tmp/aibuddy-cli/agents",
+      workingDirectory,
+    }).runtimeConfig.userInstructions?.projectInstructionsKey;
+
+  it("uses the project key even with automatic extraction disabled", () => {
+    expect(resolve({ runtimeConfig: { memory: { enabled: false } } })).toBe(workingDirectory);
+    expect(resolve({ workspaceKey: undefined })).toBeUndefined();
+    expect(
+      resolve({
+        runtimeConfig: {
+          memory: { use: false },
+          userInstructions: { workingDirectory, projectInstructionsKey: workingDirectory },
+        },
+      }),
+    ).toBeUndefined();
+    expect(resolve({ runtimeConfig: { taskType: "subagent_child" } })).toBeUndefined();
+    expect(resolve({ runtimeConfig: { remoteSessionId: "remote" } })).toBeUndefined();
+  });
+});

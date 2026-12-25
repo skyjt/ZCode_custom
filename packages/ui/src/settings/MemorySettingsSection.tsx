@@ -24,11 +24,13 @@ import { TID_SETTINGS_MEMORY_SWITCH } from "@aibuddy/shared/test-ids";
 import { Switch } from "@/components/ui/switch.js";
 import {
   MemorySettingsViewer,
+  ProjectInstructionsEditor,
   type MemoryViewerLoadingState,
 } from "@/settings/MemorySettingsViewer.js";
 import { SettingsGroupCard, SettingsRow } from "@/settings/SettingsPageParts.js";
 
 interface MemorySettingsPageProps {
+  localProjectPath?: string | null;
   workspacePath?: string | null;
   workspaceIdentity?: string | null;
   isDesktop: boolean;
@@ -55,6 +57,7 @@ export function MemorySettingsPage(props: MemorySettingsPageProps) {
 
 /** 设备选择与其他配置页同源；开关属于设备，不提供项目级选项。 */
 function DesktopMemorySettingsPage({
+  localProjectPath,
   workspacePath,
   workspaceIdentity,
   isDesktop,
@@ -92,6 +95,13 @@ function DesktopMemorySettingsPage({
       ) : user ? (
         // 切换设备时卸载旧投影，防止旧开关、保存错误和 catalog 短暂显示在新设备下。
         <ServiceProvider services={user.unscopedServices} key={scope.selectedScopeKey}>
+          {scope.device.kind === "local" && localProjectPath && !workspaceIdentity?.trim() ? (
+            <ProjectInstructionsEditor
+              key={localProjectPath}
+              workspacePath={localProjectPath}
+              memoryService={user.unscopedServices.memoryService}
+            />
+          ) : null}
           <MemoryDeviceSettings
             services={user.unscopedServices}
             device={scope.device}

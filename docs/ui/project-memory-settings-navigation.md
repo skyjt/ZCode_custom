@@ -104,3 +104,17 @@ UI 的 Scope 选择只存在于 `MemorySettingsSection` 挂载期间，不写入
 - 不枚举 Runtime、provider、desktop continuous 与 mobile replayable 消息组合：本改动不触发 Runtime 或协议，只用零调用不变量证明隔离。
 - 不新增 service 文件系统等价类：目录 containment、symlink、并发删除、原子更新和 5 MiB 上限继续由 `memoryService.test.ts` 覆盖。
 - 不保留旧 selector、虚拟树、折叠和 roving-focus 用例：这些交互退出产品合同，由原生按钮列表键盘语义替代。
+
+## 本机项目固定要求
+
+用户可在记忆页为当前本机项目明确填写固定要求。保存即对新会话生效，修改后保存覆盖，清空后保存删除。首次使用无需生成任何记忆文件或运行模型。它属于用户亲自填写的项目指令，独立于自动工作区记忆开关。关闭自动记忆仍按原语义禁止模型提取、索引和召回。CLI 显式关闭 features.memory 或 memory.use 时不附加固定要求。未设置固定要求时无额外模型调用和上下文开销。旧设置、项目文件、AGENTS.md、自动记忆不修改，不迁移。
+
+仅桌面本机设备有可编辑入口。路径来自当前本机项目，显示完整路径，禁止由历史项目名或 slug 推断。无项目、远程身份、远程会话、Web 和手机不挂载。手机 attachment 的 MemoryService 不开放固定要求读写。切换项目时卸载旧编辑器，忽略旧读取，保存绑定提交时的项目。保存失败保留草稿。并发窗口的旧基线不能无声覆盖新值。
+
+```text
+桌面草稿 → 本机 MemoryService → local-project-instructions 按项目文件锁校验旧版本
+                                                     ↓ 原子替换或删除
+新会话 → Node ContextSource → 只读同一文件 → 现有 userInstructions → 模型
+```
+
+存储由 local-project-instructions 独占，使用系统用户私有目录下的项目文件。内容限制 1200 个 UTF-16 码元，拒绝常见敏感字段和非法控制字符；只在正常模型请求中携带。检查同名不同目录、并发保存、同工作区新会话、禁用、软链接、清空、切换项目及桌面/手机入口隔离。清空不抹除已经发送的历史内容。

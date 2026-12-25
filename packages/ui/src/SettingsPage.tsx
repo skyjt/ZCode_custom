@@ -2140,6 +2140,9 @@ export function SettingsPage({
                             />
                           ) : activeSection === "memory" ? (
                             <MemorySettingsPage
+                              localProjectPath={
+                                isRemoteModelProviderWorkspace ? undefined : activeWorkspacePath
+                              }
                               workspacePath={activeWorkspacePath}
                               workspaceIdentity={activeWorkspaceIdentity}
                               isDesktop={Boolean(isDesktop)}

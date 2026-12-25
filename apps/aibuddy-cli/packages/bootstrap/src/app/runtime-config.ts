@@ -1,7 +1,12 @@
+import { isAbsolute } from "node:path";
 import type { ConfigResult } from "@aibuddy/adapters/config";
 import { GEN_UI_OUTPUT_ROOT_ENV } from "@aibuddy/shared/node";
 import { resolveInitialModelSelection, type ModelSelectionOptions } from "@aibuddy/provider";
-import { resolveBashTimeoutPolicy, type AgentProfile, type AgentRuntimeConfig } from "@aibuddy/core";
+import {
+  resolveBashTimeoutPolicy,
+  type AgentProfile,
+  type AgentRuntimeConfig,
+} from "@aibuddy/core";
 import type { BuiltInSubagentModelSelectionOverrides, BuiltInSubagentName } from "@aibuddy/shared";
 import {
   type CollaborationMode,
@@ -57,6 +62,21 @@ export function resolveAppRuntimeConfig(input: {
     workspaceIdentity,
   } = input;
   const userInstructions = options.runtimeConfig?.userInstructions ?? { workingDirectory };
+  // 固定要求只绑定用户当前本机项目，子任务和远端机器上的同名目录不能读取。
+  const runtime = options.runtimeConfig;
+  const projectInstructionsKey =
+    options.workspaceKey &&
+    isAbsolute(options.workspaceKey) &&
+    !workspaceIdentity &&
+    !runtime?.workspaceIdentity &&
+    !runtime?.remoteSessionId &&
+    !runtime?.parentSessionId &&
+    (!runtime?.taskType || runtime.taskType === "interactive" || runtime.taskType === "fork") &&
+    configResult.config.features.memory &&
+    configResult.config.memory.use &&
+    runtime?.memory?.use !== false
+      ? options.workspaceKey
+      : undefined;
   const registrySelection = resolveInitialRegistrySelection(options);
   // 恢复历史不等于开始执行：失效/缺失选择保持未绑定，不能借 configured default 补齐。
   const initialModelSelection = options.resume
@@ -127,6 +147,7 @@ export function resolveAppRuntimeConfig(input: {
     additionalDirectories: options.additionalDirectories,
     userInstructions: {
       ...userInstructions,
+      projectInstructionsKey,
       workingDirectory: userInstructions.workingDirectory ?? workingDirectory,
     },
     skillMetadataBudget:

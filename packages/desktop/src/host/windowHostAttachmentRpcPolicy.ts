@@ -9,6 +9,7 @@ import {
   IWindowRemoteProjectService,
   IWindowProjectChangesService,
   IMcpSyncService,
+  IMemoryService,
   IFeedbackService,
   IGenUiService,
   IHighspeedCardService,
@@ -120,14 +121,34 @@ function resolveAttachmentOverrides(
   services: ServiceCollection,
   clientMode: AIbuddyAgentV4ClientMode,
   overrides: ReadonlyMap<string, unknown> | undefined,
+  localDesktop: boolean,
 ): ReadonlyMap<string, unknown> | undefined {
-  if (clientMode !== "web-remote-replayable") return overrides;
+  if (localDesktop) return overrides;
+  const memory =
+    (overrides?.get(IMemoryService.channelName) as IMemoryService | undefined) ??
+    services.getOptional(IMemoryService);
   const mcpSync =
     (overrides?.get(IMcpSyncService.channelName) as IMcpSyncService | undefined) ??
     services.getOptional(IMcpSyncService);
-  if (!mcpSync) return overrides;
+  if (!mcpSync && !memory) return overrides;
   const scoped = new Map(overrides);
-  if (mcpSync) scoped.set(IMcpSyncService.channelName, scopeMcpSyncServiceForMobile(mcpSync));
+  if (memory) {
+    // 手机复用 Memory 频道，但本机固定要求只能由本机桌面修改或读取。
+    const reject = async (): Promise<never> => {
+      throw Object.assign(new Error("Local desktop required"), { kind: "feature_disabled" });
+    };
+    scoped.set(
+      IMemoryService.channelName,
+      new Proxy(memory, {
+        get(target, key) {
+          if (key === "readProjectInstructions" || key === "saveProjectInstructions") return reject;
+          return Reflect.get(target, key);
+        },
+      }),
+    );
+  }
+  if (clientMode === "web-remote-replayable" && mcpSync)
+    scoped.set(IMcpSyncService.channelName, scopeMcpSyncServiceForMobile(mcpSync));
   return scoped;
 }
 
@@ -165,7 +186,12 @@ export function exposeWindowHostAttachmentServices(params: {
   }
   params.services.exposeOnChannelServer(
     params.server,
-    resolveAttachmentOverrides(params.services, params.clientMode, params.overrides),
+    resolveAttachmentOverrides(
+      params.services,
+      params.clientMode,
+      params.overrides,
+      params.clientMode === "desktop-continuous" && params.attachmentScope?.kind === "local",
+    ),
     {
       ...resolveWindowHostServiceExposurePolicy(params.clientMode),
       // 只有本机桌面 MessagePort 具备恢复权限；远端、手机和未知 scope 均默认拒绝。

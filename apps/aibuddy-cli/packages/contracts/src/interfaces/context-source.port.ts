@@ -36,6 +36,8 @@ export type GitContext = Pick<
 >;
 
 export interface UserInstructionsOptions {
+  /** Desktop 的本机项目键，仅用于选择用户明确填写的固定要求。 */
+  projectInstructionsKey?: string;
   workingDirectory: string;
   projectRoot?: string;
   priorityFiles?: string[];

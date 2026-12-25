@@ -4,8 +4,7 @@ import { createServiceDescriptor } from "../descriptors.js";
 
 export const PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE =
   "PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED";
-export const PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE =
-  "PROJECT_MEMORY_FILE_CHANGED";
+export const PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE = "PROJECT_MEMORY_FILE_CHANGED";
 
 export interface ProjectMemoryFileSummary {
   name: string;
@@ -24,6 +23,16 @@ export interface ProjectMemoryWorkspaceSummary {
 }
 
 export interface IMemoryService {
+  /** 本机项目固定要求，用户明确保存，独立于自动提取。 */
+  readProjectInstructions(params: {
+    workspacePath: string;
+  }): Promise<{ content: string; version: string }>;
+  saveProjectInstructions(params: {
+    workspacePath: string;
+    content: string;
+    version: string;
+  }): Promise<{ status: "saved"; version: string } | { status: "invalid" | "stale" }>;
+
   /**
    * 加载指定 agent 的 memory 文件
    * @param workspacePath workspace 路径
@@ -46,10 +55,7 @@ export interface IMemoryService {
   /**
    * 清除 memory 内容
    */
-  clearMemory(params: {
-    workspacePath: string;
-    agentId: string;
-  }): Promise<void>;
+  clearMemory(params: { workspacePath: string; agentId: string }): Promise<void>;
 
   /**
    * 获取用户级 memory 目录路径，并确保目录存在
@@ -66,6 +72,4 @@ export interface IMemoryService {
   }): Promise<{ content: string; updatedAt: number }>;
 }
 
-export const IMemoryService = createServiceDescriptor<IMemoryService>(
-  ServiceChannels.Memory,
-);
+export const IMemoryService = createServiceDescriptor<IMemoryService>(ServiceChannels.Memory);

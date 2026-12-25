@@ -2,6 +2,7 @@
 // Node Context Source Adapter
 // ============================================================
 
+import { readProjectInstructionSource } from "@aibuddy/shared/node";
 import { readFile, stat } from "node:fs/promises";
 import { arch, homedir, release } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -147,14 +148,25 @@ async function resolveUserInstructions(
 
   for (const candidate of candidates) {
     const source = await readInstructionSource(candidate, maxBytes, diagnostics);
-    if (source) {
-      sources.push(source);
-    }
+    if (source) sources.push(source);
   }
 
-  if (sources.length === 0) return undefined;
-
-  return mergeInstructionSources(sources);
+  if (options.projectInstructionsKey) {
+    try {
+      const source = await readProjectInstructionSource(
+        options.projectInstructionsKey,
+        resolveUserHomeDir(env),
+      );
+      if (source.content && source.bytesRead <= maxBytes)
+        sources.push({ scope: "user", ...source });
+    } catch {
+      diagnostics.push({
+        code: CONTEXT_SOURCE_INSTRUCTIONS_READ_FAILED,
+        message: "Cannot read project instructions",
+      });
+    }
+  }
+  return sources.length ? mergeInstructionSources(sources) : undefined;
 }
 
 async function readFirstTextBytes(path: string, maxBytes: number): Promise<string> {

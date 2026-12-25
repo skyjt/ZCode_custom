@@ -1318,3 +1318,52 @@ async function runGit(cwd: string, args: string[]): Promise<void> {
     windowsHide: true,
   });
 }
+
+describe("local project instructions", () => {
+  it("reads only the chosen project, coexists with AGENTS.md and forgets cleared rules", async () => {
+    const { readProjectInstructions, saveProjectInstructions } =
+      await import("@aibuddy/shared/node");
+    const home = await mkdtemp(join(tmpdir(), "aibuddy-project-instructions-"));
+    const a = join(home, "a", "demo");
+    const b = join(home, "b", "demo");
+    const resolveInstructions = async (projectInstructionsKey?: string) => {
+      const adapter = createNodeContextSourceAdapter({ env: { HOME: home } });
+      const context = await adapter.resolveContextSources({
+        workingDirectory: a,
+        userInstructions: { workingDirectory: a, projectInstructionsKey },
+      });
+      return context.userInstructions?.content;
+    };
+    try {
+      await mkdir(a, { recursive: true });
+      await writeFile(join(a, "AGENTS.md"), "原有项目要求");
+      const before = await readProjectInstructions(a, home);
+      const content = "当前项目约定使用中文回答，测试不可联网。";
+      const write = (text: string, version = before.version) =>
+        saveProjectInstructions({ workspacePath: a, content: text, version }, home);
+      expect((await write(content)).status).toBe("saved");
+      expect(await resolveInstructions(a)).toContain(content);
+      expect(await resolveInstructions(b)).toBe("原有项目要求");
+      expect(await resolveInstructions()).toBe("原有项目要求");
+      expect((await write("旧窗口")).status).toBe("stale");
+      const prior = await readProjectInstructions(a, home);
+      expect((await write("口令：测试", prior.version)).status).toBe("invalid");
+      expect((await write("x".repeat(1201), prior.version)).status).toBe("invalid");
+      const both = await Promise.all([write("甲", prior.version), write("乙", prior.version)]);
+      expect(both.map((r) => r.status).sort()).toEqual(["saved", "stale"]);
+      const current = await readProjectInstructions(a, home);
+      expect(await resolveInstructions(a)).toContain(current.content);
+      expect((await write("", current.version)).status).toBe("saved");
+      expect(await resolveInstructions(a)).toBe("原有项目要求");
+      if (process.platform !== "win32") {
+        await symlink(join(a, "AGENTS.md"), current.filePath);
+        await expect(readProjectInstructions(a, home)).rejects.toThrow();
+        expect(await resolveInstructions(a)).toBe("原有项目要求");
+        await expect(write("覆盖")).rejects.toThrow();
+        expect(await readFile(join(a, "AGENTS.md"), "utf8")).toBe("原有项目要求");
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+});
