@@ -151,10 +151,14 @@ describe("Desktop Memory continuous 链路 WDIO", () => {
       "buddy-permission",
       "buddy-embedding-provider",
       "buddy-rerank-provider",
-      "buddy-hindsight-provider",
+      "buddy-hindsight-mode",
     ]) {
       expect(await hasTestId(control)).toBe(true);
     }
+    // 新配置默认使用内嵌库。未选向量模型前不能触发请求，也无需配置外部地址。
+    expect(await hasTestId("buddy-hindsight-provider")).toBe(false);
+    expect(await hasTestId("buddy-hindsight-target")).toBe(false);
+    expect(await hasTestId("buddy-hindsight-needs-embedding")).toBe(true);
     const buddySwitch = "settings-buddy-memory-switch";
     expect(await readMemorySwitch(buddySwitch)).toBe(true);
     for (const enabled of [false, true]) {

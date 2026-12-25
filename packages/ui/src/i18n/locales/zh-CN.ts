@@ -3860,12 +3860,49 @@ const zhCN: Record<string, string> = {
   "settings.buddy.memoryLinkDescription": "管理 Buddy 的本机记忆、向量模型、重排模型和 Hindsight。",
   "settings.buddy.open": "前往 Buddy 设置",
   "settings.buddy.embedding": "向量模型",
-  "settings.buddy.embeddingDescription": "按含义查找本机记忆。向所选服务发送问题和记忆索引。",
+  "settings.buddy.embeddingDescription": "按含义检索记忆。",
   "settings.buddy.rerank": "重排模型",
-  "settings.buddy.rerankDescription": "按相关性排序。向所选服务发送问题和候选记忆标题。",
+  "settings.buddy.rerankDescription": "可选，按相关性调整检索结果的顺序。",
   "settings.buddy.hindsight": "Hindsight 记忆库",
-  "settings.buddy.hindsightDescription":
-    "用当前问题只读查询已有内网库。删除本机记忆不会删除库中内容。",
+  "settings.buddy.hindsightDescription": "在本机检索记忆，或只读查询已有 Hindsight 服务。",
+  "settings.buddy.mode.local": "本机内嵌",
+  "settings.buddy.mode.external": "外部只读",
+  "settings.buddy.mode.off": "仅本地文件",
+  "settings.buddy.mode.index": "仅索引检索",
+  "settings.buddy.modeDescription.local":
+    "按需启动，无需服务地址。检索时可能将问题和案例内容发送给下方模型，请使用获准处理这些内容的服务。",
+  "settings.buddy.modeDescription.external":
+    "请选择已部署的 Hindsight API，填写已有记忆库 ID。只发送问题，删除本机记忆不会删除外部记录。",
+  "settings.buddy.modeDescription.off":
+    "使用本机 Markdown 文件。保留下方模型配置，停止向量、重排和 Hindsight 请求。",
+  "settings.buddy.modeDescription.index":
+    "保留旧版检索方式，仅发送问题和索引摘要。切换到本机内嵌后，可按案例内容检索。",
+  "settings.buddy.selectService": "选择 Hindsight 服务",
+  "settings.buddy.testLocal": "测试本机记忆",
+  "settings.buddy.starting": "正在检查本机记忆库和模型，首次启动可能需要一些时间。",
+  "settings.buddy.needsEmbedding": "请先在下方保存向量模型。重排可选，配置前仍可使用本地文件记忆。",
+  "settings.buddy.addHindsight":
+    "填写 Hindsight API 根地址。普通聊天接口无法查询记忆库。保存后还需填写记忆库 ID。",
+  "settings.buddy.result.notFound": "未找到接口，请核对服务地址和模型 ID。",
+  "settings.buddy.result.invalid": "请求参数无效，请核对服务地址和模型 ID。",
+  "settings.buddy.result.network": "无法连接，请检查网络、主机和端口。",
+  "settings.buddy.result.tls": "无法验证 HTTPS 证书，请检查证书和服务域名。",
+  "settings.buddy.result.redirect": "服务返回重定向，请使用最终的 API 地址。",
+  "settings.buddy.result.busy": "服务繁忙或请求受限，请稍后再试。",
+  "settings.buddy.result.embedding": "向量模型不可用，请检查下方配置并测试连接。",
+  "settings.buddy.result.rerank": "重排模型不可用，请检查下方配置或关闭重排。",
+  "settings.buddy.result.storage": "无法读写本机记忆库，请检查磁盘空间和目录权限。",
+  "settings.buddy.externalResult.notFound":
+    "未找到 Hindsight 接口或记忆库。请核对 API 地址和记忆库 ID。",
+  "settings.buddy.externalResult.invalid":
+    "Hindsight 请求参数无效。请核对记忆库 ID 是否与服务地址匹配。",
+  "settings.buddy.externalResult.format":
+    "返回内容不符合 Hindsight 格式。请选择 Hindsight API，避免使用聊天接口或管理页面。",
+  "settings.buddy.externalResult.request": "Hindsight 查询失败，请核对服务状态和记忆库 ID。",
+  "settings.buddy.localResult.ok": "本机记忆库可用",
+  "settings.buddy.localResult.unavailable": "当前环境无法运行内嵌 Hindsight，可选择仅本地文件。",
+  "settings.buddy.localResult.request": "本机记忆库启动或查询失败，请检查模型配置和磁盘空间。",
+  "settings.buddy.localResult.timeout": "本机记忆库响应超时，请检查模型连接后重试。",
   "settings.buddy.missing": "配置不可用，请重新选择",
   "settings.buddy.addProvider": "新增供应商",
   "settings.buddy.addDescription":
@@ -3882,7 +3919,7 @@ const zhCN: Record<string, string> = {
   "settings.buddy.bankError": "请填写有效的记忆库 ID，不含路径或查询参数。",
   "settings.buddy.placeholder.embedding": "如 bge-m3",
   "settings.buddy.placeholder.rerank": "如 bge-reranker-v2-m3",
-  "settings.buddy.placeholder.hindsight": "default",
+  "settings.buddy.placeholder.hindsight": "如 travel",
   "settings.buddy.test": "测试连接",
   "settings.buddy.testing": "测试中…",
   "settings.buddy.result.ok": "连接成功",

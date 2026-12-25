@@ -2,7 +2,14 @@ import { z } from "zod";
 import type { HttpClientPort, TraceContext } from "@aibuddy/contracts";
 import type { AgentRuntimeDeps } from "@aibuddy/core";
 import type { ProviderConfig } from "@aibuddy/provider";
-import { buildBuddyRetrievalRequest, type BuddyProbe, type BuddyRetrieval } from "@aibuddy/shared";
+import { runBuddyHindsight } from "@aibuddy/shared/node";
+import {
+  buddyHindsightModel,
+  buddyRetrievalMode,
+  buildBuddyRetrievalRequest,
+  type BuddyExternalProbe,
+  type BuddyRetrieval,
+} from "@aibuddy/shared";
 import type { ProviderRegistryModelSource } from "./provider-registry-model-runtime.js";
 import type { AIbuddyAppOptions } from "./types.js";
 
@@ -69,7 +76,7 @@ export function createBuddyMemoryReader(
 
 async function request(
   deps: Dependencies,
-  kind: BuddyProbe["kind"],
+  kind: BuddyExternalProbe["kind"],
   providerId: string,
   targetId: string,
   input: RequestInput,
@@ -143,10 +150,42 @@ function rankVectors(response: unknown, documentCount: number) {
 }
 
 export function createBuddyRetrievalPort(
-  { embedding, rerank, hindsight }: BuddyRetrieval,
+  settings: BuddyRetrieval,
   deps: Dependencies,
 ): RetrievalPort {
+  const { embedding, rerank, hindsight } = settings;
+  const mode = buddyRetrievalMode(settings);
   const port: RetrievalPort = {};
+  if (mode === "off") return port;
+  if (mode === "local") {
+    if (!embedding) return port;
+    // 本机引擎使用已授权的模型处理案例，不再重复执行标题向量和重排。
+    port.recallLocalCases = async ({ query, documents, signal }) => {
+      const vector = buddyHindsightModel(
+        "embedding",
+        embedding,
+        deps.resolveProvider(embedding.providerId),
+      );
+      const rank =
+        rerank && buddyHindsightModel("rerank", rerank, deps.resolveProvider(rerank.providerId));
+      if (!vector || (rerank && !rank)) throw new Error("Buddy model unavailable");
+      const result = await runBuddyHindsight(
+        {
+          op: "recall",
+          embedding: vector,
+          ...(rank ? { rerank: rank } : {}),
+          query,
+          documents,
+        },
+        { signal },
+      );
+      signal.throwIfAborted();
+      if (result.status !== "ok" || !result.ids)
+        throw new Error("Buddy local retrieval unavailable");
+      return result.ids;
+    };
+    return port;
+  }
   if (hindsight)
     port.recallBank = async (input) => {
       const raw = await request(deps, "hindsight", hindsight.providerId, hindsight.bankId, input);

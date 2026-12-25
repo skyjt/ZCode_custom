@@ -9,6 +9,11 @@ interface RecallInput {
 /** 无状态、只读。排序返回 documents 的序号，外部库只返回文本，禁止把响应当作文件路径。 */
 export interface BuddyRetrievalPort {
   rankCases?(input: RecallInput & { documents: readonly string[] }): Promise<readonly number[]>;
+  recallLocalCases?(
+    input: RecallInput & {
+      documents: readonly { id: string; text: string }[];
+    },
+  ): Promise<readonly string[]>;
   recallBank?(input: RecallInput): Promise<readonly string[]>;
 }
 
@@ -81,20 +86,24 @@ export function buddyCandidates(query: string, index: string, available: Readonl
     .slice(0, BUDDY_MATCHES_PER_KIND);
   const cases = ranked.filter((item) => !item.file.startsWith("core-"));
   const lexical = cases.filter((item) => item.score > 0);
-  const candidates = cases
-    .filter(
-      (item) =>
-        item.file.startsWith("case-") && item.title && !TRANSIENT_OR_PRIVATE.test(item.title),
-    )
-    .slice(0, MAX_CANDIDATES);
+  const localCases = cases.filter(
+    (item) => item.file.startsWith("case-") && item.title && !TRANSIENT_OR_PRIVATE.test(item.title),
+  );
+  const candidates = localCases.slice(0, MAX_CANDIDATES);
   return {
     signature: JSON.stringify(candidates.map(({ file, title }) => [file, title])),
+    localFiles: localCases.map((item) => item.file),
     documents: candidates.map((item) => item.title.slice(0, MAX_DESCRIPTION_CHARS)),
-    files(indices: readonly number[]) {
+    files(indices: readonly number[], localHits: readonly string[] = []) {
       const semantic = indices.flatMap((i) =>
         Number.isInteger(i) && candidates[i] ? [candidates[i].file] : [],
       );
-      const selected = new Set([...semantic, ...lexical.map((item) => item.file)]);
+      const valid = new Set(localCases.map((item) => item.file));
+      const selected = new Set([
+        ...localHits.filter((file) => valid.has(file)),
+        ...semantic,
+        ...lexical.map((item) => item.file),
+      ]);
       return [...core.map((item) => item.file), ...[...selected].slice(0, BUDDY_MATCHES_PER_KIND)];
     },
   };

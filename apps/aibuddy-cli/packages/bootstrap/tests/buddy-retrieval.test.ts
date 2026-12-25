@@ -181,3 +181,16 @@ it("启用但没有聊天模型的服务可以单独检索，修改模型、停�
   expect((await read(input)).port).toBeUndefined();
   expect(deps.calls).toMatchObject([{ body: { model: "vector" } }, { body: { model: "updated" } }]);
 });
+
+it("内嵌和仅文件模式不重复发送旧版检索请求，不向无授权的旧配置发送正文", async () => {
+  const deps = await service((_, res) => res.end(JSON.stringify(vectors)));
+  expect(createBuddyRetrievalPort({ embedding, rerank, localHindsight: false }, deps)).toEqual({});
+  expect(createBuddyRetrievalPort({ rerank, localHindsight: true }, deps)).toEqual({});
+  expect(createBuddyRetrievalPort({ embedding, rerank }, deps).recallLocalCases).toBeUndefined();
+  const port = createBuddyRetrievalPort({ embedding, rerank, localHindsight: true }, deps);
+  expect(port.rankCases).toBeUndefined();
+  expect(port.recallLocalCases).toBeTypeOf("function");
+  deps.resolveProvider.mockReturnValue(undefined);
+  await expect(port.recallLocalCases!({ ...input, documents: [] })).rejects.toThrow();
+  expect(deps.calls).toHaveLength(0);
+});

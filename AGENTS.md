@@ -35,6 +35,12 @@
 - `CONTEXT.md`：插件商店领域词汇；修改相关 UI 前阅读。
 - `DESIGN.md`：UI 设计规范；修改 UI 前阅读。
 
+## Buddy 试用版交付
+
+- 用户要求打包时，默认提交已核验的源码到 `release/buddy-4.2.0`，按远端标签选取本版本下一个正整数序号，推送同一提交的 `v4.2.0-buddy.N` 新标签。保留所有现有标签。用户要求打包即包含自动预发布。
+- 由 `.github/workflows/buddy-release.yml` 从源码构建 UOS 20 amd64 并自动发布 GitHub 预发布。等待任务结束，核对发布提交和公开下载的 `.deb` 与 `SHA256SUMS`，交付安装包直链。失败时查看 Actions 日志并修复。重跑必须使用原提交，改动源码时递增序号。
+- 五平台正式版沿用独立流程，详见 [桌面发布规范](specs/desktop-release.md)。
+
 ## 实现与验证
 
 - 代码改动使用 `.agents/skills/architecture-governance/SKILL.md`，先运行架构检查，再读取目标模块的受控上下文。

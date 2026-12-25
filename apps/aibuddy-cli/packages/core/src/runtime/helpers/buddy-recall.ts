@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { TraceContext } from "@aibuddy/contracts";
+import type { FileSystemPort, TraceContext } from "@aibuddy/contracts";
 import { MEMORY_INDEX_FILE_NAME } from "../../memory/index-content.js";
 import {
   type BuddyRetrievalPort,
@@ -8,6 +9,7 @@ import {
   canQueryBuddyServices,
   isBuddyRevision,
   SECRET,
+  TRANSIENT_OR_PRIVATE,
 } from "../../memory/recall/buddy.js";
 import { isLocalBuddy } from "./project-memory.js";
 import type { AgentRuntimeInternal } from "../internal.js";
@@ -74,6 +76,48 @@ async function stopBuddyExtraction(
   signal.throwIfAborted();
 }
 
+const READ_CONCURRENCY = 4;
+async function recallLocal(
+  lookup: NonNullable<BuddyRetrievalPort["recallLocalCases"]>,
+  candidates: readonly string[],
+  fileSystem: FileSystemPort,
+  root: string,
+  query: string,
+  trace: TraceContext,
+  signal: AbortSignal,
+) {
+  const files = new Map<string, string>();
+  const documents: { id: string; text: string }[] = [];
+  for (let i = 0; i < candidates.length; i += READ_CONCURRENCY) {
+    signal.throwIfAborted();
+    const batch = await Promise.all(
+      candidates.slice(i, i + READ_CONCURRENCY).map(async (file) => {
+        const fact = await fileSystem.readTextFile(
+          { path: join(root, file), maxBytes: BUDDY_FACT_BYTES, trace },
+          { signal },
+        );
+        if (
+          fact.truncated ||
+          Buffer.byteLength(fact.content) > BUDDY_FACT_BYTES ||
+          !fact.content.trim() ||
+          SECRET.test(fact.content) ||
+          TRANSIENT_OR_PRIVATE.test(fact.content) ||
+          /https?:\/\/[^\s/]+@/iu.test(fact.content)
+        )
+          return;
+        const id = createHash("sha256").update(file).digest("hex");
+        files.set(id, file);
+        return { id, text: fact.content };
+      }),
+    );
+    for (const item of batch) if (item) documents.push(item);
+  }
+  signal.throwIfAborted();
+  const ids = await lookup({ documents, query, trace, signal });
+  // 后端返回不可当作文件路径，也不能引用本轮快照以外的文件。
+  return ids.flatMap((id) => files.get(id) ?? []);
+}
+
 /** 只投影到本轮。新一轮重新检查目录和索引，不保留已修改、删除的正文。 */
 export async function readBuddyRecall(
   runtime: AgentRuntimeInternal,
@@ -100,34 +144,53 @@ export async function readBuddyRecall(
             { signal },
           )
         : undefined;
-      return buddyCandidates(query, index?.content ?? "", available);
+      return {
+        ...buddyCandidates(query, index?.content ?? "", available),
+        indexComplete: index !== undefined && !index.truncated,
+      };
     };
     const candidates = await readCandidates();
     const port = canQueryBuddyServices(query) ? turn.port : undefined;
-    const [rank, bank] = await Promise.allSettled([
+    const [rank, bank, local] = await Promise.allSettled([
       candidates.documents.length
         ? port?.rankCases?.({ query, documents: candidates.documents, trace, signal })
         : undefined,
       port?.recallBank?.({ query, trace, signal }),
+      port?.recallLocalCases && candidates.indexComplete
+        ? recallLocal(
+            port.recallLocalCases,
+            candidates.localFiles,
+            fileSystemPort,
+            memoryRoot,
+            query,
+            trace,
+            signal,
+          )
+        : undefined,
     ]);
     signal.throwIfAborted();
-    if (rank.status === "rejected" || bank.status === "rejected") {
+    if (rank.status === "rejected" || bank.status === "rejected" || local.status === "rejected") {
       // 错误可能带供应商地址、HTTP 请求或敏感正文，不能直接进入日志。
       runtime.logger?.warn("Buddy retrieval unavailable", {
         event: "memory.buddy.retrieval_unavailable",
         traceId: trace.traceId,
         rankingFailed: rank.status === "rejected",
         bankFailed: bank.status === "rejected",
+        localFailed: local.status === "rejected",
       });
     }
     const external = bankReferences(bank.status === "fulfilled" ? (bank.value ?? []) : []);
     // 供应商响应期间目录可能被整理或修订。旧序号只属于当时的索引，不能套在新条目上。
     const current =
-      port && (port.recallBank || (port.rankCases && candidates.documents.length))
+      port &&
+      (port.recallLocalCases || port.recallBank || (port.rankCases && candidates.documents.length))
         ? await readCandidates()
         : candidates;
     const same = current === candidates || current.signature === candidates.signature;
-    const selected = current.files(same && rank.status === "fulfilled" ? (rank.value ?? []) : []);
+    const selected = current.files(
+      same && rank.status === "fulfilled" ? (rank.value ?? []) : [],
+      local.status === "fulfilled" ? local.value : undefined,
+    );
     const results = await Promise.allSettled(
       selected.map(async (file) => {
         const fact = await fileSystemPort.readTextFile(

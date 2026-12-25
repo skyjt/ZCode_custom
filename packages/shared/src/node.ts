@@ -70,3 +70,4 @@ export {
   readProjectInstructionSource,
   saveProjectInstructions,
 } from "./node/projectInstructions/contract.js";
+export { runBuddyHindsight } from "./node/buddyHindsight.js";

@@ -17,9 +17,11 @@ import { ApiKeyInput } from "./model-provider-section/ApiKeyInput.js";
 
 export function BuddyProviderDialog({
   createPersonalProvider,
+  hindsight = false,
   onClose,
   onCreated,
 }: {
+  hindsight?: boolean;
   createPersonalProvider: ReturnType<typeof useModelProviders>["createPersonalProvider"];
   onClose: () => void;
   onCreated: (providerId: string) => void;
@@ -61,7 +63,9 @@ export function BuddyProviderDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("settings.buddy.addProvider")}</DialogTitle>
-          <DialogDescription>{t("settings.buddy.addDescription")}</DialogDescription>
+          <DialogDescription>
+            {t(hindsight ? "settings.buddy.addHindsight" : "settings.buddy.addDescription")}
+          </DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4 text-ui-base"
@@ -87,7 +91,7 @@ export function BuddyProviderDialog({
               {...TECHNICAL_INPUT_ATTRIBUTES}
               data-testid="buddy-provider-url"
               type="url"
-              placeholder="http://127.0.0.1:8000/v1"
+              placeholder={hindsight ? "https://hindsight.example" : "http://127.0.0.1:8000/v1"}
               value={url}
               disabled={pending}
               onChange={(event) => setUrl(event.target.value)}

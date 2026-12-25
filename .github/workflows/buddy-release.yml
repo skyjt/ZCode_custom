@@ -1,0 +1,103 @@
+name: Publish Buddy for UOS 20 amd64
+
+on:
+  push:
+    tags: ["v*-buddy.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buddy-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'skyjt/ZCode_custom' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      AIBUDDY_ENV: production
+      AIBUDDY_TARGET_OS: linux
+      AIBUDDY_TARGET_ARCH: x64
+      AIBUDDY_SKIP_REMOTE_ASSETS: "1"
+      AIBUDDY_ELECTRON_RUNTIME_MIRROR: https://github.com/electron/electron/releases/download/
+      ELECTRON_BUILDER_BINARIES_MIRROR: https://github.com/electron-userland/electron-builder-binaries/releases/download/
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag
+        run: bash scripts/release/buddy.sh check
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.14.0
+          cache: pnpm
+      - name: Install build tools and locked dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends patchelf zstd
+          pnpm install --frozen-lockfile --ignore-scripts
+          node node_modules/electron/install.js
+      - name: Build the Agent and offline plugins
+        run: pnpm --filter @aibuddy/desktop prepare:runtime-assets
+      - name: Check source and release gates
+        run: |
+          pnpm typecheck
+          pnpm verify:pre-push
+          pnpm check:branding
+          node --test scripts/release/release.test.mjs scripts/release/buddy.test.mjs
+          node --import tsx --test packages/services/test/buddySettings.test.ts packages/services/test/apiOnly.test.ts scripts/release/credentials.test.mjs packages/web/test/anonymous-requests.test.mjs
+      - name: Build Electron from source
+        run: |
+          pnpm --filter @aibuddy/desktop build:no-runtime-assets
+          pnpm --filter @aibuddy/desktop exec electron-builder --config electron-builder.config.js --linux deb --x64 --publish never
+      - name: Verify Debian ABI and package the offline runtime
+        run: bash scripts/release/buddy.sh package
+      - name: Install and test the final package on Debian 10
+        run: |
+          docker run --rm --shm-size=1g -e AIBUDDY_BUDDY_SMOKE=1 \
+            -v "$PWD:/workspace:ro" -v "$PWD/release:/artifacts" \
+            debian:buster bash /workspace/scripts/release/debian10-smoke.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: buddy-uos-amd64
+          path: |
+            release/*.deb
+            release/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: buddy-verification
+          path: |
+            release/abi-*.json
+            release/smoke-*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: buddy-uos-amd64
+          path: release
+      - name: Publish verified prerelease and print download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/buddy.sh publish

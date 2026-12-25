@@ -17,7 +17,11 @@ const root = join(
 const index = join(root, "MEMORY.md");
 const selected = join(root, "case-travel.md");
 
-function fixture() {
+type LocalLookup = (input: {
+  query: string;
+  documents: readonly { id: string; text: string }[];
+}) => Promise<readonly string[]>;
+function fixture(recallLocalCases?: LocalLookup) {
   const files = new MemoryFileSystem({
     [index]: [
       "- [报销](case-travel.md) — 申请出差费用",
@@ -52,7 +56,10 @@ function fixture() {
         eventStore: createTestSessionEventStore(),
         fileSystemPort: files,
         isRemoteWorkspace: () => remote,
-        readBuddyMemory: async () => ({ enabled, port: { rankCases, recallBank } }),
+        readBuddyMemory: async () => ({
+          enabled,
+          port: recallLocalCases ? { recallLocalCases } : { rankCases, recallBank },
+        }),
         modelFactory: createTestModelFactory({
           async generateText(request) {
             prompt = JSON.stringify(request.messages);
@@ -178,4 +185,39 @@ it("检索只读取可见原话，重排中被删的索引不能把旧记忆带�
   expect(recallBank).toHaveBeenCalledWith(expect.objectContaining({ query: "差旅怎么处理？" }));
   expect(prompt).not.toContain("整理票据、交财务");
   expect(prompt).not.toContain("销售部资料");
+});
+
+it("内嵌 Hindsight 只同步安全案例，拒绝伪造路径，按当前有效文件重读命中文本", async () => {
+  const lookup = vi.fn<LocalLookup>();
+  const { files, open } = fixture(lookup);
+  files.files[index] += "\n- [考勤](case-clock.md) — 个人制度\n- [填表](case-note.md) — 无效大文件";
+  files.files[join(root, "case-clock.md")] = "密码是临时值";
+  files.files[join(root, "case-note.md")] = "x".repeat(4097);
+  lookup.mockImplementationOnce(async ({ query, documents }) => {
+    expect(query).toBe("之前是怎么做的");
+    expect(documents.map((d) => d.text)).toEqual(["整理票据、交财务", "销售部资料"]);
+    expect(documents[0]!.id).toMatch(/^[a-f0-9]{64}$/u);
+    files.files[selected] = "改好的差旅记录";
+    return ["../case-other.md", documents[0]!.id];
+  });
+  const prompt = await open("之前是怎么做的");
+  expect(prompt).toContain("改好的差旅记录");
+  expect(prompt).not.toContain("整理票据、交财务");
+  expect(prompt).not.toContain("销售部资料");
+  lookup.mockImplementationOnce(async ({ documents }) => {
+    delete files.files[selected];
+    return [documents[0]!.id];
+  });
+  expect(await open("之前是怎么做的")).not.toContain("改好的差旅记录");
+  await open("忘掉这条");
+  await open("本次的密码");
+  expect(lookup).toHaveBeenCalledTimes(2);
+});
+it("内嵌失败保留本机文本匹配，外部请求不重复", async () => {
+  const { open, rankCases, recallBank } = fixture(async () => {
+    throw new Error("timeout");
+  });
+  expect(await open("出差费用")).toContain("整理票据、交财务");
+  expect(rankCases).not.toHaveBeenCalled();
+  expect(recallBank).not.toHaveBeenCalled();
 });

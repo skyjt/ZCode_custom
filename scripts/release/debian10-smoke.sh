@@ -6,9 +6,19 @@ set -euo pipefail
 printf '%s\n' \
   'deb http://archive.debian.org/debian buster main' \
   'deb http://archive.debian.org/debian-security buster/updates main' > /etc/apt/sources.list
-apt-get -o Acquire::Check-Valid-Until=false update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+apt-get -o Acquire::Retries=3 -o Acquire::Check-Valid-Until=false update
+DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
   /artifacts/*.deb xvfb xauth fonts-noto-cjk ca-certificates
+if [[ ${AIBUDDY_BUDDY_SMOKE:-0} == 1 ]]; then
+  # PostgreSQL 禁止以 root 初始化。把库和缓存放在独立的普通用户目录。
+  memory_home=$(mktemp -d)
+  chown nobody "$memory_home"
+  (
+    cd "$memory_home"
+    runuser -u nobody -- env HOME="$memory_home" \
+      bash /opt/AIbuddy/resources/buddy-memory/smoke.sh
+  )
+fi
 Xvfb :99 -screen 0 1280x900x24 -nolisten tcp > /tmp/xvfb.log 2>&1 &
 export DISPLAY=:99
 export AIBUDDY_SMOKE_EXECUTABLE=/opt/AIbuddy/aibuddy

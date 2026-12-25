@@ -50,6 +50,7 @@ export type {
 } from "#src/app-control/contract.js";
 export { createRemoteProjectService } from "#src/remote-projects/index.js";
 import { getAIbuddyDataRootDir as projectDataRoot } from "#src/paths.js";
+import { runBuddyHindsight } from "@aibuddy/shared/node";
 import { getDataBaseDir } from "#src/paths.js";
 import { createGitWorktreeRepo } from "#src/git/managed-worktree/index.js";
 import { createGitCommandProvider } from "#src/git/providers/gitCommandProvider.js";
@@ -1765,6 +1766,17 @@ export function createLocalServices(options: {
     modelSelectionConfiguredDefaultSource,
     disposeModelSelectionConfiguredDefaultSource: () =>
       modelSelectionConfiguredDefaultSource.dispose(),
+    testLocalHindsight: async (models) => {
+      if (
+        isDesktopAttachedRemote ||
+        (options?.projectStorageHostId && options.projectStorageHostId !== "local")
+      )
+        return "unavailable";
+      if ((await settingService.get()).buddyMemoryEnabled === false) return "unavailable";
+      return (
+        await runBuddyHindsight({ op: "probe", ...models }, { dataBaseDir: getDataBaseDir() })
+      ).status;
+    },
     testConnectivity: createProviderSettingsConnectivityTester({
       testModelConnectivity: async (input) => {
         if (!providerConnectivityAgentService) {

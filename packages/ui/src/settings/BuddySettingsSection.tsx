@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import {
   buddyPermissionModeSchema,
   buddyRetrievalSchema,
+  buddyRetrievalMode,
   isBuddyServiceUrl,
   type AppSettings,
   type BuddyModelRef,
@@ -71,6 +72,14 @@ function Choice({
   );
 }
 
+function probeMessage(kind: BuddyProbe["kind"], status: BuddyProbeResult) {
+  if (kind === "localHindsight" && ["ok", "unavailable", "request", "timeout"].includes(status))
+    return "settings.buddy.localResult." + status;
+  if (kind === "hindsight" && ["format", "notFound", "invalid", "request"].includes(status))
+    return "settings.buddy.externalResult." + status;
+  return "settings.buddy.result." + status;
+}
+
 function Probe({
   input,
   test,
@@ -82,6 +91,8 @@ function Probe({
 }) {
   const { intl } = useAIbuddyIntl();
   const [status, setStatus] = useState<BuddyProbeResult | "pending">();
+  const local = input.kind === "localHindsight";
+  const testId = "buddy-" + (local ? "hindsight" : input.kind);
   const run = async () => {
     setStatus("pending");
     try {
@@ -94,29 +105,43 @@ function Probe({
     <>
       <Button
         type="button"
-        data-testid={"buddy-" + input.kind + "-test"}
+        data-testid={testId + "-test"}
         variant="outline"
         disabled={disabled || status === "pending"}
         onClick={() => void run()}
       >
         {intl.formatMessage({
-          id: status === "pending" ? "settings.buddy.testing" : "settings.buddy.test",
+          id:
+            status === "pending"
+              ? "settings.buddy.testing"
+              : local
+                ? "settings.buddy.testLocal"
+                : "settings.buddy.test",
         })}
       </Button>
+      {status === "pending" && local ? (
+        <span role="status" className="order-last basis-full text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "settings.buddy.starting" })}
+        </span>
+      ) : null}
       {status && status !== "pending" ? (
         <span
           role="status"
-          data-testid={"buddy-" + input.kind + "-result"}
+          data-testid={testId + "-result"}
           className={
-            status === "ok" ? "text-ui-base text-success" : "text-ui-base text-destructive"
+            status === "ok"
+              ? "order-last text-ui-base text-success"
+              : "order-last basis-full text-ui-base text-destructive"
           }
         >
-          {intl.formatMessage({ id: "settings.buddy.result." + status })}
+          {intl.formatMessage({ id: probeMessage(input.kind, status) })}
         </span>
       ) : null}
     </>
   );
 }
+
+type RetrievalKind = "embedding" | "rerank" | "hindsight";
 
 function RetrievalRow({
   kind,
@@ -125,7 +150,7 @@ function RetrievalRow({
   save,
   disabled,
 }: {
-  kind: BuddyProbe["kind"];
+  kind: RetrievalKind;
   catalog: Catalog;
   retrieval: BuddyRetrieval;
   save: (patch: Partial<AppSettings>) => void;
@@ -133,6 +158,11 @@ function RetrievalRow({
 }) {
   const { intl } = useAIbuddyIntl();
   const t = (id: string) => intl.formatMessage({ id });
+  const bank = kind === "hindsight";
+  const savedMode = buddyRetrievalMode(retrieval);
+  const [mode, setMode] = useState<string>(savedMode);
+  const external = bank && mode === "external";
+  const local = bank && mode === "local";
   const reference = retrieval[kind];
   const originalId = reference && ("bankId" in reference ? reference.bankId : reference.modelId);
   const [providerId, setProviderId] = useState(reference?.providerId ?? "");
@@ -148,72 +178,119 @@ function RetrievalRow({
   const selected = providers.find((p) => p.providerId === providerId);
   const targetId = target.trim();
   const next = { ...retrieval };
-  if (!providerId) delete next[kind];
-  else if (kind === "hindsight") next.hindsight = { providerId, bankId: targetId };
-  else next[kind] = { providerId, modelId: targetId };
-  const changed = providerId !== (reference?.providerId ?? "") || targetId !== (originalId ?? "");
-  const valid = !providerId || (Boolean(selected) && buddyRetrievalSchema.safeParse(next).success);
+  if (bank) {
+    if (external) next.hindsight = { providerId, bankId: targetId };
+    else delete next.hindsight;
+    if (mode === "local" || mode === "off") next.localHindsight = local;
+    else delete next.localHindsight;
+  } else {
+    if (providerId) next[kind] = { providerId, modelId: targetId };
+    else delete next[kind];
+    if (savedMode === "local") next.localHindsight = true;
+  }
+  const providerChanged =
+    providerId !== (reference?.providerId ?? "") || targetId !== (originalId ?? "");
+  const changed = (bank && mode !== savedMode) || ((!bank || external) && providerChanged);
+  const showTarget = (!bank || external) && Boolean(providerId);
+  const valid =
+    (bank && !external) ||
+    (!bank && !providerId) ||
+    (Boolean(selected) && buddyRetrievalSchema.safeParse(next).success);
   const testId = "buddy-" + kind;
-  const labelId = ("settings.buddy." + kind) as `settings.buddy.${BuddyProbe["kind"]}`;
-  const targetLabel = t(kind === "hindsight" ? "settings.buddy.bankId" : "settings.buddy.modelId");
+  const labelId = ("settings.buddy." + kind) as `settings.buddy.${RetrievalKind}`;
+  const targetLabel = t(bank ? "settings.buddy.bankId" : "settings.buddy.modelId");
   const options = [
-    { value: "off", label: t("settings.buddy.off") },
+    { value: "off", label: t(bank ? "settings.buddy.selectService" : "settings.buddy.off") },
     ...providers.map((p) => ({ value: "id:" + p.providerId, label: getProviderFormLabel(p) })),
     { value: "add", label: "+ " + t("settings.buddy.addProvider") },
   ];
-  const selectProvider = (id: string) => {
+  function selectProvider(id: string) {
     setProviderId(id);
-    if (!id) setTarget("");
-    else if (kind === "hindsight" && !target.trim()) setTarget("default");
-  };
+    // 记忆库 ID 属于指定服务。切换地址时不能沿用另一家的库或猜测 default。
+    if (!id || (bank && id !== providerId)) setTarget("");
+  }
+  const providerChoice = (
+    <Choice
+      label={t(bank ? "settings.buddy.selectService" : labelId)}
+      testId={testId + "-provider"}
+      options={options}
+      disabled={disabled}
+      value={providerId ? "id:" + providerId : "off"}
+      onChange={(value) =>
+        value === "add" ? setAdding(true) : selectProvider(value === "off" ? "" : value.slice(3))
+      }
+    />
+  );
+  const probe: BuddyProbe | undefined =
+    local && retrieval.embedding
+      ? {
+          kind: "localHindsight",
+          providerId: "local",
+          targetId: "buddy",
+          embedding: retrieval.embedding,
+          ...(retrieval.rerank ? { rerank: retrieval.rerank } : {}),
+        }
+      : showTarget
+        ? { providerId, kind, targetId }
+        : undefined;
   return (
     <SettingsRow
       searchId={labelId}
       label={t(labelId)}
-      description={t(labelId + "Description")}
+      description={t(bank ? "settings.buddy.modeDescription." + mode : labelId + "Description")}
       control={
-        <Choice
-          label={t(labelId)}
-          testId={testId + "-provider"}
-          options={options}
-          disabled={disabled}
-          value={providerId ? "id:" + providerId : "off"}
-          onChange={(value) =>
-            value === "add"
-              ? setAdding(true)
-              : selectProvider(value === "off" ? "" : value.slice(3))
-          }
-        />
+        bank ? (
+          <Choice
+            label={t(labelId)}
+            testId={testId + "-mode"}
+            options={["local", "off", "external", ...(savedMode === "index" ? ["index"] : [])].map(
+              (value) => ({
+                value,
+                label: t("settings.buddy.mode." + value),
+              }),
+            )}
+            disabled={disabled}
+            value={mode}
+            onChange={setMode}
+          />
+        ) : (
+          providerChoice
+        )
       }
       detail={
-        providerId || changed || adding ? (
+        local || external || showTarget || changed || adding ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              {providerId ? (
-                <>
-                  <label className="flex min-w-0 flex-1 basis-48 items-center gap-2 text-ui-base">
-                    <span className="shrink-0 text-foreground-subtle">{targetLabel}</span>
-                    <Input
-                      {...TECHNICAL_INPUT_ATTRIBUTES}
-                      data-testid={testId + "-target"}
-                      value={target}
-                      maxLength={512}
-                      disabled={disabled}
-                      placeholder={t("settings.buddy.placeholder." + kind)}
-                      onChange={(e) => setTarget(e.target.value)}
-                    />
-                  </label>
-                  <Probe
-                    key={JSON.stringify([
-                      providerId,
-                      targetId,
-                      catalog.providerSettingsView?.revision,
-                    ])}
-                    input={{ providerId, kind, targetId }}
-                    test={catalog.testBuddyRetrieval}
-                    disabled={disabled || !valid}
+              {local && !retrieval.embedding ? (
+                <span
+                  data-testid="buddy-hindsight-needs-embedding"
+                  className="text-ui-base text-foreground-subtle"
+                >
+                  {t("settings.buddy.needsEmbedding")}
+                </span>
+              ) : null}
+              {external ? <div className="w-48 max-w-full">{providerChoice}</div> : null}
+              {showTarget ? (
+                <label className="flex min-w-0 flex-1 basis-48 items-center gap-2 text-ui-base">
+                  <span className="shrink-0 text-foreground-subtle">{targetLabel}</span>
+                  <Input
+                    {...TECHNICAL_INPUT_ATTRIBUTES}
+                    data-testid={testId + "-target"}
+                    value={target}
+                    maxLength={512}
+                    disabled={disabled}
+                    placeholder={t("settings.buddy.placeholder." + kind)}
+                    onChange={(e) => setTarget(e.target.value)}
                   />
-                </>
+                </label>
+              ) : null}
+              {probe ? (
+                <Probe
+                  key={JSON.stringify([probe, catalog.providerSettingsView?.revision])}
+                  input={probe}
+                  test={catalog.testBuddyRetrieval}
+                  disabled={disabled || !valid}
+                />
               ) : null}
               {changed ? (
                 <>
@@ -221,6 +298,7 @@ function RetrievalRow({
                     variant="ghost"
                     disabled={disabled}
                     onClick={() => {
+                      setMode(savedMode);
                       setProviderId(reference?.providerId ?? "");
                       setTarget(originalId ?? "");
                     }}
@@ -237,14 +315,15 @@ function RetrievalRow({
                 </>
               ) : null}
             </div>
-            {providerId && !selected ? (
+            {showTarget && !selected ? (
               <p className="mt-1 text-ui-base text-destructive">{t("settings.buddy.missing")}</p>
             ) : null}
-            {kind === "hindsight" && targetId && selected && !valid ? (
+            {external && targetId && selected && !valid ? (
               <p className="mt-1 text-ui-base text-destructive">{t("settings.buddy.bankError")}</p>
             ) : null}
             {adding ? (
               <BuddyProviderDialog
+                hindsight={bank}
                 createPersonalProvider={catalog.createPersonalProvider}
                 onClose={() => setAdding(false)}
                 onCreated={(id) => {
@@ -379,13 +458,17 @@ export function BuddySettingsSection({ onManageProviders }: { onManageProviders:
             />
           }
         />
-        {(["embedding", "rerank", "hindsight"] as const).map((kind) => (
+        {(["hindsight", "embedding", "rerank"] as const).map((kind) => (
           <RetrievalRow
-            key={kind + JSON.stringify(retrieval[kind])}
+            key={kind + JSON.stringify([retrieval[kind], buddyRetrievalMode(retrieval), memory])}
             kind={kind}
             catalog={catalog}
             retrieval={retrieval}
-            disabled={disabled || !memory}
+            disabled={
+              disabled ||
+              !memory ||
+              (kind !== "hindsight" && buddyRetrievalMode(retrieval) === "off")
+            }
             save={(patch) => void save(patch)}
           />
         ))}

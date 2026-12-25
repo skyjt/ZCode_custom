@@ -4153,14 +4153,59 @@ const enUS: Record<string, string> = {
     "Manage Buddy’s local memory, embedding model, reranker and Hindsight.",
   "settings.buddy.open": "Open Buddy settings",
   "settings.buddy.embedding": "Embedding model",
-  "settings.buddy.embeddingDescription":
-    "Search by meaning. Sends the question and memory index to the selected service.",
+  "settings.buddy.embeddingDescription": "Find memories by meaning.",
   "settings.buddy.rerank": "Reranking model",
-  "settings.buddy.rerankDescription":
-    "Rank matches by relevance. Sends the question and candidate titles to the selected service.",
+  "settings.buddy.rerankDescription": "Optional. Rank results by relevance.",
   "settings.buddy.hindsight": "Hindsight bank",
   "settings.buddy.hindsightDescription":
-    "Send the question to an existing bank for read-only recall. Local deletion does not erase bank data.",
+    "Search memories on this computer or query an existing Hindsight service in read-only mode.",
+  "settings.buddy.mode.local": "Built in",
+  "settings.buddy.mode.external": "External, read-only",
+  "settings.buddy.mode.off": "Local files only",
+  "settings.buddy.mode.index": "Index only",
+  "settings.buddy.modeDescription.local":
+    "Starts on demand without a server URL. Use only models approved to receive your questions and case content.",
+  "settings.buddy.modeDescription.external":
+    "Select a deployed Hindsight API and enter an existing bank ID. Only your question goes to the bank. Local deletion leaves external records intact.",
+  "settings.buddy.modeDescription.off":
+    "Use local Markdown files. Keep the saved models without calling embedding, reranking or Hindsight services.",
+  "settings.buddy.modeDescription.index":
+    "Keep sending just the question and index summaries. Switch to Built in to search case content.",
+  "settings.buddy.selectService": "Select a Hindsight service",
+  "settings.buddy.testLocal": "Test local memory",
+  "settings.buddy.starting":
+    "Checking the local bank and models. The first start may take a moment.",
+  "settings.buddy.needsEmbedding":
+    "Save an embedding model below to start. Reranking is optional. Local file memory remains available.",
+  "settings.buddy.addHindsight":
+    "Enter the Hindsight API base URL. A chat endpoint cannot query memory banks. Enter the bank ID after saving.",
+  "settings.buddy.result.notFound": "Endpoint not found. Check the base URL and model ID.",
+  "settings.buddy.result.invalid": "Invalid request. Check the base URL and model ID.",
+  "settings.buddy.result.network": "Could not connect. Check your network, hostname and port.",
+  "settings.buddy.result.tls":
+    "Could not verify the HTTPS certificate. Check the certificate and service hostname.",
+  "settings.buddy.result.redirect": "Service redirected the request. Use the final API URL.",
+  "settings.buddy.result.busy": "Service busy or rate limited. Try again later.",
+  "settings.buddy.result.embedding":
+    "Embedding model unavailable. Check its settings below and test the connection.",
+  "settings.buddy.result.rerank": "Reranker unavailable. Check its settings below or turn it off.",
+  "settings.buddy.result.storage":
+    "Cannot access local memory. Check free disk space and directory permissions.",
+  "settings.buddy.externalResult.notFound":
+    "Hindsight endpoint or bank not found. Check the API base URL and bank ID.",
+  "settings.buddy.externalResult.invalid":
+    "Invalid Hindsight request. Check that the bank ID matches the service URL.",
+  "settings.buddy.externalResult.format":
+    "Unexpected response. Choose the Hindsight API instead of a chat endpoint or admin page.",
+  "settings.buddy.externalResult.request":
+    "Hindsight query failed. Check service availability and the bank ID.",
+  "settings.buddy.localResult.ok": "Local memory is available",
+  "settings.buddy.localResult.unavailable":
+    "Built-in Hindsight is unavailable here. You can use Local files only.",
+  "settings.buddy.localResult.request":
+    "Could not start or query the local bank. Check model settings and free disk space.",
+  "settings.buddy.localResult.timeout":
+    "Local memory timed out. Check model connections and try again.",
   "settings.buddy.missing": "Unavailable. Select another option.",
   "settings.buddy.addProvider": "Add provider",
   "settings.buddy.addDescription":
@@ -4177,7 +4222,7 @@ const enUS: Record<string, string> = {
   "settings.buddy.bankError": "Enter a valid bank ID without a path or query.",
   "settings.buddy.placeholder.embedding": "e.g. bge-m3",
   "settings.buddy.placeholder.rerank": "e.g. bge-reranker-v2-m3",
-  "settings.buddy.placeholder.hindsight": "default",
+  "settings.buddy.placeholder.hindsight": "e.g. travel",
   "settings.buddy.test": "Test connection",
   "settings.buddy.testing": "Testing…",
   "settings.buddy.result.ok": "Connected",

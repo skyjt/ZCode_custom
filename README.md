@@ -29,7 +29,9 @@ AIbuddy 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 A
 
 从 [GitHub Releases](https://github.com/skyjt/ZCode_custom/releases/latest) 下载桌面版：Debian 10 x64/arm64 的 `.deb`、Windows x64 的 `.exe`、macOS Intel/Apple Silicon 的 `.dmg`。每次发布附带 `SHA256SUMS`。当前 Windows/macOS 包未配置开发者签名和 Apple 公证。
 
-维护者可在 **Actions → Build AIbuddy releases → Run workflow** 手动打包；勾选 `publish` 后，五个平台的成包验证全部通过才会创建版本标签并发布。Linux 额外检查整个安装包的 ELF 依赖，并在 Debian 10 容器中验证启动和终端。详见[发布规则](specs/desktop-release.md)。
+**Buddy 试用版（UOS 20 amd64）** 从[预发布列表](https://github.com/skyjt/ZCode_custom/releases)下载。维护者将源码提交推到 `release/buddy-4.2.0`，再推送同一提交的 `v4.2.0-buddy.N` 新标签，N 为递增的正整数。GitHub Actions 从标签源码构建并在 Debian 10 容器里验证安装包，成功后自动发布预发布版本，在任务摘要里显示下载直链。稳定版 Latest 保持原样。
+
+五平台正式版仍通过 **Actions → Build AIbuddy releases → Run workflow** 手动打包。勾选 `publish` 后，五个平台的成包验证全部通过才会创建版本标签并正式发布。详见[发布规则](specs/desktop-release.md)。
 
 ## 初始化
 

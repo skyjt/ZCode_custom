@@ -2,6 +2,8 @@ import type { Event } from "@aibuddy/rpc";
 import { testBuddyConnection } from "./buddyConnection.js";
 import {
   buddyProbeSchema,
+  buddyHindsightModel,
+  type BuddyHindsightModels,
   type BuddyProbe,
   type BuddyProbeResult,
   ServiceChannels,
@@ -113,10 +115,13 @@ export const IModelSelectionService = createServiceDescriptor<IModelSelectionSer
   ServiceChannels.ModelSelection,
 );
 
+export type TestLocalHindsight = (models: BuddyHindsightModels) => Promise<BuddyProbeResult>;
+
 export function createProviderSettingsService(
   facade: ProviderSettingsFacade,
   ensureReady: () => Promise<void> = async () => {},
   testConnectivity?: ProviderSettingsConnectivityTester,
+  testLocalHindsight?: TestLocalHindsight,
 ): IProviderSettingsService {
   return {
     onDidChange: toEvent((listener) => facade.onDidChange(listener)),
@@ -173,8 +178,35 @@ export function createProviderSettingsService(
       return facade.setPersonalModelEnabled(providerId, modelId, enabled);
     },
     testBuddyRetrieval: async (input) => {
-      const probe = buddyProbeSchema.parse(input);
+      const parsed = buddyProbeSchema.safeParse(input);
+      if (!parsed.success) return "invalid";
+      const probe = parsed.data;
       await ensureReady();
+      if (probe.kind === "localHindsight") {
+        if (!testLocalHindsight) return "unavailable";
+        const ids = new Set([probe.embedding.providerId]);
+        if (probe.rerank) ids.add(probe.rerank.providerId);
+        await Promise.all(Array.from(ids, (id) => facade.waitForProviderOperations(id)));
+        const view = facade.getView();
+        const config = (id: string) =>
+          view.providers.find((provider) => provider.providerId === id && provider.enabled)
+            ?.effectiveConfig;
+        try {
+          const embedding = buddyHindsightModel(
+            "embedding",
+            probe.embedding,
+            config(probe.embedding.providerId),
+          );
+          if (!embedding) return "embedding";
+          const rerank =
+            probe.rerank &&
+            buddyHindsightModel("rerank", probe.rerank, config(probe.rerank.providerId));
+          if (probe.rerank && !rerank) return "rerank";
+          return await testLocalHindsight({ embedding, ...(rerank ? { rerank } : {}) });
+        } catch {
+          return "request";
+        }
+      }
       await facade.waitForProviderOperations(probe.providerId);
       const provider = facade
         .getView()

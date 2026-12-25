@@ -23,6 +23,7 @@ import {
   type IProviderSettingsService,
   type ModelSelectionConfiguredDefaultSource,
   type ProviderSettingsConnectivityTester,
+  type TestLocalHindsight,
 } from "./providerFacadeServices.js";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
@@ -34,6 +35,7 @@ export interface ProviderRuntimeOptions extends ProviderConfigRuntimeOptions {
 }
 
 export interface ProviderRuntimeDependencies {
+  readonly testLocalHindsight?: TestLocalHindsight;
   readonly configRuntime: ProviderConfigRuntime;
   readonly accountSource?: RefreshableProviderSource<AccountProviderConfigSnapshot>;
   readonly disposeAccountSource?: () => void;
@@ -89,7 +91,10 @@ export class ProviderRuntime {
         this.configService.read(),
         accountSource.read(),
       ]);
-      if (!this.#disposed && config.aibuddyBuiltinRevision !== account.basedOnAIbuddyBuiltinRevision) {
+      if (
+        !this.#disposed &&
+        config.aibuddyBuiltinRevision !== account.basedOnAIbuddyBuiltinRevision
+      ) {
         await accountSource.refresh?.("builtin-account-recovery");
       }
     });
@@ -108,6 +113,7 @@ export class ProviderRuntime {
       settingsFacade,
       ensureReady,
       dependencies.testConnectivity,
+      dependencies.testLocalHindsight,
     );
     this.#modelSelectionRuntime = createModelSelectionService(
       createNodeModelSelectionFacade(this.registryService),

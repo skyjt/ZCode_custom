@@ -2192,9 +2192,10 @@ exceptions:
     rule: unmanaged-new-file
     paths:
       - apps/aibuddy-cli/packages/bootstrap/src/app/buddy-retrieval.ts
+      - packages/shared/src/node/buddyHindsight.ts
       - apps/aibuddy-cli/packages/core/src/memory/recall/buddy.ts
       - apps/aibuddy-cli/packages/core/src/runtime/helpers/buddy-recall.ts
-    reason: 在现有 CLI memory 召回链中分离纯排序、单轮投影和 bootstrap 请求适配。记忆仍由原运行时管理，地址和认证仍由 Provider Registry 提供。见 specs/buddy-memory.md。
+    reason: 在现有 CLI memory 召回链中分离纯排序、单轮投影和 bootstrap 请求适配。记忆仍由原运行时管理，地址和认证仍由 Provider Registry 提供。共享 Node 适配器供 Host 试连和 CLI 按需调用本机内嵌服务。见 specs/buddy-memory.md。
   - id: aibuddy-remote-officecli-archive
     rule: unmanaged-new-file
     paths: [packages/aibuddy-server-cli/src/packaging/stageArchives.ts]
