@@ -74,7 +74,8 @@ createRoot(document.getElementById('root')).render(
 `;
 const vite = await createServer({
   configFile: false,
-  cacheDir: resolve(root, "vite-cache"),
+  // 独立预构建，避免其他窗口用例重置缓存后使首屏模块请求失效。
+  cacheDir: resolve(repoRoot, "node_modules/.vite-memory-settings"),
   root: repoRoot,
   plugins: [
     {
@@ -98,8 +99,28 @@ const vite = await createServer({
     tailwindcss(),
   ],
   resolve: { alias: { "@": resolve(repoRoot, "packages/ui/src") } },
-  server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
-  optimizeDeps: { entries: [], include: ["react", "react-dom/client", "react/jsx-runtime"] },
+  server: { host: "127.0.0.1", port: 0, watch: null },
+  optimizeDeps: {
+    entries: [],
+    include: [
+      "react",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime",
+      "react-dom",
+      "@pierre/diffs/react",
+      "@streamdown/mermaid",
+      "class-variance-authority",
+      "clsx",
+      "croner",
+      "lucide-react",
+      "radix-ui",
+      "tailwind-merge",
+      "zod",
+      "zustand",
+      "zustand/react/shallow",
+    ],
+  },
 });
 const websocket = new WebSocketServer({ noServer: true });
 websocket.on("connection", (socket, request) => {
