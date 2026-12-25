@@ -107,7 +107,21 @@ export type ProjectTaskNavigation = (
 ) => Promise<ProjectTaskNavigationResult>;
 
 /** 项目、时间线共用同一 Host 行集合；回调只负责现有导航，不维护组织状态。 */
-export interface ProjectSidebarProps {
+export interface BuddyNavigationProps {
+  /** Shell 仅在本地桌面提供。选择会话、激活面板与清未读仍归原导航入口负责。 */
+  onOpenBuddy?: () => void;
+  buddySideSessions?: readonly {
+    sessionId: string;
+    title: string;
+    status?: string;
+    active?: boolean;
+  }[];
+  onOpenBuddySideSession?: (sessionId: string) => void;
+}
+export interface ProjectSidebarProps extends BuddyNavigationProps {
+  buddyActive?: boolean;
+  buddyOpening?: boolean;
+  buddyUnread?: boolean;
   workspacePath: string;
   workspaceIdentity?: string;
   workspaceRemoteSessionId?: string;

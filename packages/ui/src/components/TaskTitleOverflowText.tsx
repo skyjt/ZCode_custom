@@ -1,3 +1,6 @@
+import { isBuddyWorkSessionId } from "@aibuddy/shared";
+import { Bot } from "lucide-react";
+import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import {
   useEffect,
   useRef,
@@ -217,5 +220,19 @@ export function TaskTitleOverflowText({
         ) : null}
       </span>
     </Component>
+  );
+}
+
+/** 固定在标题之前，滚动、运行中和未读提示均不占用此位置。 */
+export function BuddyTaskIcon({ taskId }: { taskId: string }) {
+  return isBuddyWorkSessionId(taskId) ? <BuddyWorkMark /> : null;
+}
+function BuddyWorkMark() {
+  const { intl } = useAIbuddyIntl();
+  const label = intl.formatMessage({ id: "buddy.readOnly" });
+  return (
+    <span className="inline-flex shrink-0 text-foreground-subtle" title={label}>
+      <Bot aria-label={label} role="img" className="size-3.5" />
+    </span>
   );
 }

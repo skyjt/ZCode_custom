@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { isBuddyMainSessionId, type IPlatformService } from "@aibuddy/shared";
+import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
+import { toast } from "@/components/ui/toast.js";
+import { useAIbuddyStore } from "@/store/StoreProvider.js";
+import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
+import type {
+  OpenScopedSubagentSideTabRequest,
+  SyncSubagentSessionTabsRequest,
+} from "@/lib/workspaceSidePane.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AIbuddySessionEndedSubagent, AIbuddySessionSubagentsResult } from "@aibuddy/shared";
 import { useServices } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
@@ -37,9 +46,7 @@ export function resolveEndedSubagentRefreshTargetCount(options: {
   requestedCount: number;
 }): number {
   if (options.loadedItemCount === 0) return options.requestedCount;
-  return (
-    options.requestedCount + Math.max(0, options.nextTotal - options.previousTotal)
-  );
+  return options.requestedCount + Math.max(0, options.nextTotal - options.previousTotal);
 }
 
 export function useSessionSubagents(options: {
@@ -204,4 +211,198 @@ export function useSessionSubagents(options: {
   }, [options.refreshKey, refresh]);
 
   return { ...state, loadMore, refresh };
+}
+
+interface BuddySelection {
+  taskId: string;
+  workspacePath: string;
+}
+
+type BuddyChild = Pick<AIbuddySessionEndedSubagent, "childSessionId" | "title" | "subagentType"> & {
+  status: string;
+};
+
+/** 目录仅在主会话发布分支变更时更新。切走后保留标题和 ID，不持有主会话 lease。 */
+export function useBuddyNavigation({
+  enabled,
+  currentId,
+  locationKey,
+  selectTask,
+  openChild,
+  syncTabs,
+  platform,
+}: {
+  enabled: boolean;
+  currentId: string | null;
+  locationKey: string;
+  selectTask: (workspacePath: string, id: string) => void;
+  openChild: (request: OpenScopedSubagentSideTabRequest) => void;
+  syncTabs: (request: SyncSubagentSessionTabsRequest) => void;
+  platform?: Pick<IPlatformService, "showTaskNotification" | "onTaskNotificationClick"> | null;
+}) {
+  const { aibuddyTaskService: tasks, aibuddyAgentService: agent } = useBaseWorkspaceServices();
+  const { intl } = useAIbuddyIntl();
+  const notifications = useAIbuddyStore((state) => state.notificationEnabled);
+  const [main, setMain] = useState<BuddySelection | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [children, setChildren] = useState<BuddyChild[]>([]);
+  const [pendingChild, setPendingChild] = useState<string | null>(null);
+  const requests = useRef({ activation: 0, directory: 0 });
+  const [opening, setOpening] = useState(false);
+  const location = useRef(locationKey);
+  location.current = locationKey;
+  const active = enabled && isBuddyMainSessionId(currentId);
+  const navigate = useCallback(
+    async (create: boolean, expectedId?: string) => {
+      if (!enabled || !tasks?.getBuddySession) return;
+      const request = ++requests.current.activation;
+      const origin = location.current;
+      if (create) setOpening(true);
+      try {
+        const target = await tasks.getBuddySession({ create });
+        if (request !== requests.current.activation) return;
+        if (
+          !target ||
+          !isBuddyMainSessionId(target.taskId) ||
+          target.workspaceIdentity ||
+          (expectedId && expectedId !== target.taskId)
+        ) {
+          if (create) throw Error("buddy.unavailable");
+          return;
+        }
+        setMain({ taskId: target.taskId, workspacePath: target.workspacePath });
+        setUnread(!create && !!target.unreadAt);
+        if (create && location.current === origin) selectTask(target.workspacePath, target.taskId);
+      } catch (error) {
+        if (request !== requests.current.activation) return;
+        logger.warn("[Buddy] 本地会话不可用", { error });
+        if (create) toast(intl.formatMessage({ id: "buddy.session.unavailable" }));
+      } finally {
+        if (create && request === requests.current.activation) setOpening(false);
+      }
+    },
+    [enabled, tasks, selectTask, intl],
+  );
+  const nav = useRef(navigate);
+  nav.current = navigate;
+  useEffect(() => {
+    setMain(null);
+    setChildren([]);
+    setPendingChild(null);
+    setUnread(false);
+    setOpening(false);
+    const owner = requests.current;
+    if (enabled) void nav.current(false);
+    return () => {
+      owner.activation++;
+      owner.directory++;
+    };
+  }, [enabled, tasks]);
+  const open = useCallback(() => {
+    setPendingChild(null);
+    void nav.current(true);
+  }, []);
+  useEffect(() => {
+    if (!enabled || !platform?.onTaskNotificationClick) return;
+    return platform.onTaskNotificationClick((id) => {
+      if (isBuddyMainSessionId(id)) void nav.current(true, id);
+    });
+  }, [enabled, platform]);
+  useEffect(() => {
+    if (active) setUnread(false);
+  }, [active, main]);
+  useEffect(() => {
+    if (!main || !tasks.onDynamicTaskTerminalOutcome) return;
+    const listener = tasks.onDynamicTaskTerminalOutcome(main.taskId)((event) => {
+      if (event.taskId !== main.taskId || event.outcome === "stopped") return;
+      if (!active) setUnread(true);
+      if (!platform || !notifications) return;
+      const failed = event.outcome === "failed";
+      platform.showTaskNotification({
+        taskId: event.taskId,
+        title: "Buddy",
+        status: failed ? "failed" : "completed",
+        body: intl.formatMessage({ id: failed ? "buddy.session.failed" : "buddy.session.result" }),
+      });
+    });
+    return () => listener.dispose();
+  }, [main, active, notifications, platform, tasks, intl]);
+
+  const sync = useCallback(
+    (request: SyncSubagentSessionTabsRequest) => {
+      syncTabs(request);
+      const snap = request.buddyProjection;
+      if (!main || request.parentSessionId !== main.taskId || !snap) return;
+      const version = ++requests.current.directory;
+      const valid = new Set(snap.childSessionIds);
+      const runningIds = new Set(snap.running.map((r) => r.childSessionId));
+      const rows = (ended: readonly BuddyChild[]) =>
+        [...snap.running, ...ended.filter((r) => !runningIds.has(r.childSessionId)).slice(0, 12)]
+          .filter((r) => valid.has(r.childSessionId))
+          .map(({ childSessionId, subagentType, title, status }) => ({
+            childSessionId,
+            subagentType,
+            title,
+            status,
+          }));
+      setChildren(rows(snap.ended ?? []));
+      if (!snap.endedTotal || (snap.ended?.length ?? 0) >= Math.min(snap.endedTotal, 12)) return;
+      void agent
+        .listSessionSubagents({
+          sessionId: main.taskId,
+          workspacePath: main.workspacePath,
+          endedLimit: 12,
+        })
+        .then((result) => {
+          if (version === requests.current.directory) setChildren(rows(result.ended.items));
+        })
+        .catch((error) => logger.warn("[Buddy] 无法读取已结束的分工", { error }));
+    },
+    [agent, main, syncTabs],
+  );
+  const showChild = useCallback(
+    (id: string) => {
+      if (!main || !children.some((row) => row.childSessionId === id)) return;
+      setPendingChild(id);
+      if (!active) selectTask(main.workspacePath, main.taskId);
+    },
+    [main, children, active, selectTask],
+  );
+  useEffect(() => {
+    if (!pendingChild || !main || currentId !== main.taskId) return;
+    setPendingChild(null);
+    const row = children.find((r) => r.childSessionId === pendingChild);
+    if (row)
+      openChild({
+        workspacePath: main.workspacePath,
+        rootSessionId: main.taskId,
+        parentSessionId: main.taskId,
+        childSessionId: row.childSessionId,
+        title: row.title,
+        subagentType: row.subagentType,
+      });
+  }, [main, currentId, children, pendingChild, openChild]);
+  const entries = useMemo(
+    () =>
+      children.map((r) => ({
+        sessionId: r.childSessionId,
+        title: r.title,
+        status: r.status === "success" ? "completed" : r.status,
+        active: ["running", "waiting", "blocked"].includes(r.status),
+      })),
+    [children],
+  );
+  return {
+    sync,
+    active,
+    unread,
+    navigation: enabled
+      ? {
+          buddyOpening: opening,
+          onOpenBuddy: open,
+          onOpenBuddySideSession: showChild,
+          buddySideSessions: entries,
+        }
+      : {},
+  };
 }

@@ -142,6 +142,21 @@ describe("Desktop Memory continuous 链路 WDIO", () => {
     expect(await readMemorySwitch()).toBe(false);
     expect((await readSettings()).memoryEnabled).toBe(false);
     expect(await hasTestId(TID_SETTINGS_MEMORY_REFRESH)).toBe(false);
+    const buddySwitch = "settings-buddy-memory-switch";
+    expect(await readMemorySwitch(buddySwitch)).toBe(true);
+    for (const enabled of [false, true]) {
+      await clickTestIdByDom(buddySwitch, {
+        timeout: 15_000,
+        timeoutMsg: "Buddy 记忆开关不可点击",
+      });
+      await browser.waitUntil(
+        async () =>
+          (await readSettings()).buddyMemoryEnabled === enabled &&
+          (await readMemorySwitch(buddySwitch)) === enabled,
+      );
+      expect(await readMemorySwitch()).toBe(false);
+      expect((await readSettings()).memoryEnabled).toBe(false);
+    }
     await closeSettings();
 
     await sendV4Prompt(DISABLED_PROMPT);
@@ -611,7 +626,7 @@ async function setMemoryEnabled(enabled: boolean, expectedSessionId?: string): P
   await closeSettings(expectedSessionId);
 }
 
-function readMemorySwitch(): Promise<boolean | null> {
+function readMemorySwitch(testId: string = TID_SETTINGS_MEMORY_SWITCH): Promise<boolean | null> {
   return browser.execute((switchTestId) => {
     const control = document.querySelector<HTMLElement>(`[data-testid="${switchTestId}"]`);
     if (!control) return null;
@@ -619,7 +634,7 @@ function readMemorySwitch(): Promise<boolean | null> {
       control.getAttribute("aria-checked") === "true" ||
       control.getAttribute("data-state") === "checked"
     );
-  }, TID_SETTINGS_MEMORY_SWITCH);
+  }, testId);
 }
 
 async function seedMemoryFixtures() {

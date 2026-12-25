@@ -121,3 +121,86 @@ test("广播回调中退订再订阅不会重复收到当前消息，关闭后�
   assert.equal(events.size, 0);
   assert.deepEqual(seen, [1, 2]);
 });
+
+test("Buddy 主会话和代开会话只按完整且有归属的 ID 识别", async () => {
+  const { isBuddyMainSessionId, isBuddyWorkSessionId, isBuddyWorkOwner, buddyWorkSessionId } =
+    await import("@aibuddy/shared");
+  const main = "sess_buddy_main_" + "a".repeat(32);
+  const other = "sess_buddy_main_" + "b".repeat(32);
+  const uuid = "88a82970-1600-4d3a-a6b1-590eb9538202";
+  const work = buddyWorkSessionId(main, uuid);
+  assert.equal(isBuddyMainSessionId(main), true);
+  assert.equal(isBuddyWorkSessionId(work), true);
+  assert.equal(isBuddyWorkOwner(main, work), true);
+  assert.equal(isBuddyWorkOwner(other, work), false);
+  assert.throws(() => buddyWorkSessionId("ordinary", uuid));
+  assert.throws(() => buddyWorkSessionId(main, "../filename"));
+  for (const id of [
+    null,
+    undefined,
+    "Buddy",
+    "sess_buddy_main_",
+    main + "x",
+    work + "x",
+    "sess_" + uuid,
+  ]) {
+    assert.equal(isBuddyMainSessionId(id), false);
+    assert.equal(isBuddyWorkSessionId(id), false);
+  }
+});
+
+test("Buddy 被动查询不建会话，并发打开合并，失败可重试，已持久化时不拉起 Agent", async (t) => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const dir = await mkdtemp((await import("node:os")).tmpdir() + "/buddy-host-");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const agentService = createAIbuddyAgentService();
+  const taskIndexRepo = new TaskIndexRepo();
+  const taskIndexSyncer = createAIbuddyTaskIndexSyncer({ agentService, taskIndexRepo });
+  const service = createAIbuddyTaskServiceAdapter({
+    aibuddyAgentService: agentService,
+    taskIndexRepo,
+    taskIndexSyncer,
+    buddyWorkspacePath: dir,
+  });
+  t.after(() => service.disposeAll());
+  let creates = 0;
+  let durable = false;
+  let id = "";
+  taskIndexRepo.getTaskMeta = async (params) => {
+    assert.equal(params.workspacePath, dir);
+    assert.match(params.taskId, /^sess_buddy_main_[a-f0-9]{32}$/);
+    id = params.taskId;
+    return durable
+      ? ({
+          ...params,
+          createdAt: 10,
+          updatedAt: 12,
+          title: "用户的第一句话",
+          mode: "build",
+          traceId: "test",
+        } as import("@aibuddy/shared").AIbuddyTaskMeta)
+      : null;
+  };
+  agentService.createSession = async (params) => {
+    assert.equal(params.workspacePath, dir);
+    assert.equal(params.sessionId, id);
+    creates++;
+    throw new Error("startup unavailable");
+  };
+  assert.equal(await service.getBuddySession!({ create: false }), null);
+  assert.equal(creates, 0);
+  await assert.rejects(
+    Promise.all([
+      service.getBuddySession!({ create: true }),
+      service.getBuddySession!({ create: true }),
+    ]),
+    /startup unavailable/,
+  );
+  assert.equal(creates, 1);
+  await assert.rejects(service.getBuddySession!({ create: true }), /startup unavailable/);
+  assert.equal(creates, 2);
+  durable = true;
+  assert.equal((await service.getBuddySession!({ create: true }))?.taskId, id);
+  assert.equal((await service.getBuddySession!({ create: false }))?.title, "Buddy");
+  assert.equal(creates, 2);
+});

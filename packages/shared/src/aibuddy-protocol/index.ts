@@ -163,6 +163,8 @@ export const aibuddyRuntimeCapabilitiesSchema = z.object({
    * （apps/aibuddy-cli/docs/design/v2/conversation-input-source.md §7）。
    */
   extensionInputSource: z.boolean().optional(),
+  /** 支持 Buddy 分派、分叉及工作会话只读准入。 */
+  buddyDelegation: z.boolean().optional(),
   /**
    * CLI 认识对话引用上的 comment / agent 字段（选区批注）。旧 CLI 的 quote schema 非 strict，
    * 会静默剥掉这两个字段：用户看到批注而模型收不到，所以 App 据此决定是否提供“批注”入口。

@@ -313,6 +313,7 @@ export interface V4CommandCoreHost {
       revisionAtDecision: number;
       /** 协议原样透传；校验（仅本地）与项目身份派生由宿主负责。 */
       targetCwd?: CommandPayloadMap["forkAssistant"]["targetCwd"];
+      buddyOwnerSessionId?: string;
     },
   ): Promise<{ forkedSessionId: string }>;
   /** @deprecated 仅旧宿主结构兼容；新 editUserQuery 永不调用，显式 forkAssistant 不受影响。 */

@@ -389,6 +389,8 @@ export interface AppSettings {
   agentAlwaysBackgroundEnabled?: boolean;
   /** 新建或冷恢复 Session 是否启用 Memory；默认关闭。 */
   memoryEnabled?: boolean;
+  /** 本地 Buddy 根会话独立的长期记忆开关，默认开启。 */
+  buddyMemoryEnabled?: boolean;
   /** Agent 回复语言（自由文本，未设置时跟随对话语言）；只由 Main 写入，见 docs/i18n/agent-reply-language.md。 */
   replyLanguage?: string;
   onboardingOccupation?:

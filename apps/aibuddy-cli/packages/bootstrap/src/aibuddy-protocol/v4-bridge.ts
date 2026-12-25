@@ -2,7 +2,13 @@ import { resolve } from "node:path";
 import { resolveStoredWorkspaceDirectories, workspaceRefWithCwd } from "./workspace.js";
 import { SessionLifecycleError } from "../session-lifecycle/index.js";
 import { closeSessionRuntime, getSessionLifecycle } from "./session-residency.js";
-import { isReadonlyAgentSessionKind } from "@aibuddy/shared";
+import {
+  buddyWorkSessionId,
+  isBuddyMainSessionId,
+  isBuddyWorkSessionId,
+  isReadonlyAgentSessionKind,
+} from "@aibuddy/shared";
+import { assertBuddyWorkCommand } from "@aibuddy/shared/aibuddy-protocol-v4";
 import { readBackgroundBashOutputFromOwner } from "./background-work-owner.js";
 // v4 网关 binder。
 // 定位：ConversationV4Gateway 是域无关的通道运行时，本文件把它绑到协议服务器上下文：
@@ -249,6 +255,33 @@ async function resolveConversationBackingRecord(
   const stored = await context.deps.sessionStore?.getSession(sessionId as SessionId);
   const parentSessionId = stored?.parentID ? String(stored.parentID) : null;
   return parentSessionId ? context.sessions.get(parentSessionId) : undefined;
+}
+
+/** 只沿子代理或工作流的父子关系查找，普通 fork 的历史来源不代表授权。 */
+async function assertSideSessionRewind(
+  context: AIbuddyProtocolAgentServerContext,
+  id: string,
+): Promise<void> {
+  const visited = new Set<string>();
+  let current: string | undefined = id;
+  while (current) {
+    if (
+      visited.has(current) ||
+      (isBuddyMainSessionId(current) && current !== id) ||
+      isBuddyWorkSessionId(current)
+    )
+      throw Object.assign(new Error("Buddy side sessions are read-only"), {
+        reasonCode: "guard.buddyReadOnly",
+      });
+    visited.add(current);
+    const record = context.sessions.get(current);
+    if (record && !isReadonlyAgentSessionKind(record.taskType)) return;
+    const stored: SessionInfo | null | undefined = record?.parentSessionId
+      ? undefined
+      : await context.deps.sessionStore?.getSession(current as SessionId);
+    if (!isReadonlyAgentSessionKind(record?.taskType ?? stored?.taskType)) return;
+    current = record?.parentSessionId ?? stored?.parentID;
+  }
 }
 
 async function previewConversationFileRewind(
@@ -1453,6 +1486,14 @@ export function createConversationV4Gateway(
         // Host 预分配的 childSessionId 作为 child ID。幂等仍以 (parent, sourceCommandId) 的
         // command fact 为准：同 commandId 重试由 commitForkBundle 返回已提交的同一 child。
         // child 留在同一 workspace 与进程，下面照常注册（cwd 取自持久化的子会话目录）。
+        ...(options.buddyOwnerSessionId
+          ? {
+              forkedSessionId: buddyWorkSessionId(
+                options.buddyOwnerSessionId,
+                crypto.randomUUID(),
+              ) as SessionId,
+            }
+          : {}),
         ...(targetCwd && options.targetCwd
           ? { forkedSessionId: options.targetCwd.childSessionId as SessionId, targetCwd }
           : {}),
@@ -1988,6 +2029,11 @@ export function createConversationV4Gateway(
         ? nativeExecutor.execute(envelope, admission)
         : Promise.reject(new V4CommandNotImplementedError(envelope.type)),
     admitCommandInput: async (envelope, admission) => {
+      assertBuddyWorkCommand(envelope);
+      if (envelope.type === "applyFileRewind" && envelope.sessionId) {
+        // 普通子代理仍允许原有的回滚操作。只收紧由 Buddy 负责的只读分支。
+        await assertSideSessionRewind(context, envelope.sessionId);
+      }
       // 仅隐藏 composer 不能阻止旧 child 标签页续聊。类型准入必须早于
       // ledger/输入历史写入；detached child 没有 record 时只查元数据，不激活第二个 runtime。
       if (

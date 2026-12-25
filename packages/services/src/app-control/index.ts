@@ -20,7 +20,7 @@ import {
   bindAppDiscoverySources,
   createAppDiscoveryPorts,
 } from "#src/app-control/discovery.js";
-import { aibuddyProtocolErrorCodes } from "@aibuddy/shared";
+import { aibuddyProtocolErrorCodes, isBuddyWorkSessionId } from "@aibuddy/shared";
 import { AIBUDDY_AGENT_RUNTIME_UNAVAILABLE_CODE } from "#src/aibuddy-agent/aibuddyAgent.js";
 import { observeAppOperation, readAppLiveSummary } from "#src/app-control/observation.js";
 export type {
@@ -39,9 +39,11 @@ export type {
 
 import {
   appControlBindingKey,
+  allowsBuddyAction,
   getAppControlBinding,
   type BoundAppContext,
 } from "#src/app-control/context.js";
+export { authorizeBuddyCommand, requireOrdinarySession } from "./buddyCommand.js";
 export { createAppControlReverseRpc } from "#src/app-control/reverseRpc.js";
 const workspaceKey = (value: { workspacePath: string; workspaceIdentity?: string }) =>
   value.workspaceIdentity?.trim() || value.workspacePath;
@@ -159,6 +161,11 @@ export function createAppControlService(deps: AppControlServiceDependencies): Ap
           binding.sourceServerId !== deps.sourceServerId
         )
           throw new SessionControlError("forbidden", "App source does not match the active Host");
+        if (
+          request.session &&
+          !allowsBuddyAction(context, request.session.sessionId, request.action)
+        )
+          throw new SessionControlError("forbidden", "Buddy work sessions are read-only");
         if (request.session) await requireTarget(context, request.session);
         else if (request.scope.scope === "project") {
           const id = request.scope.projectId;
@@ -186,10 +193,17 @@ export function createAppControlService(deps: AppControlServiceDependencies): Ap
         getAppControlBinding(context);
         return task ? ref(task) : undefined;
       },
-      listSessions(context, input, grants) {
-        return input.searchIn === "messages"
-          ? searchHistory(context, input, grants)
-          : discovery.listSessions(context, input, grants);
+      async listSessions(context, input, grants) {
+        const result = await (
+          input.searchIn === "messages" ? searchHistory : discovery.listSessions
+        )(context, input, grants);
+        for (const row of result.sessions) {
+          if (isBuddyWorkSessionId(row.session.sessionId))
+            row.availableActions = row.availableActions.filter((action) =>
+              allowsBuddyAction(context, row.session.sessionId, action),
+            );
+        }
+        return result;
       },
       async readSession(context, input, grant) {
         const task = await requireTarget(context, input.session, grant);
@@ -197,6 +211,10 @@ export function createAppControlService(deps: AppControlServiceDependencies): Ap
           const live = await readAppLiveSummary(deps.agent, ref(task));
           const value = { ...summary(task), ...live };
           if (live?.executionId) value.availableActions.push("interruptSession");
+          if (isBuddyWorkSessionId(task.taskId))
+            value.availableActions = value.availableActions.filter((action) =>
+              allowsBuddyAction(context, task.taskId, action),
+            );
           getAppControlBinding(context);
           return { view: "summary", summary: value };
         }
@@ -312,6 +330,11 @@ export function createAppControlService(deps: AppControlServiceDependencies): Ap
     control,
     async bind(binding) {
       binding.assertCurrent();
+      if (isBuddyWorkSessionId(binding.callerSessionId))
+        throw new SessionControlError(
+          "forbidden",
+          "Buddy work sessions cannot delegate session control",
+        );
       if (binding.sourceServerId !== deps.sourceServerId)
         throw new SessionControlError("forbidden", "Caller source is not this Host");
       const task = await readTask({

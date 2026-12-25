@@ -135,3 +135,5 @@ Composer 头部通过 `ProjectComposerMenu.showEditProject` 启用当前项目 P
 新建补全 tab 分类不能重建项目操作；远端同步菜单只订阅 identity 到本地目录的映射，映射变更仍刷新目标。
 单行读取同一 session store 中自身的选中布尔值，保持 workspace 身份隔离，不增加选中态副本。
 导航状态变化不能传播到全部项目内容，真实文件回调和连接身份变化仍需生效。见 `docs/performance/ui-render-stability.md` 的 SPT08。
+
+本地 Buddy 的主入口和只读侧聊由 Shell 注入。主会话仅从可见任务行排除，Host 目录仍保留原始记录。代开项目会话留在项目树，图标只依照共享 ID 判定，不解析标题。侧聊使用 Shell 交付的目录与打开命令，不复制执行状态。见 [Buddy 侧栏与自动化](../../../../specs/buddy-navigation.md)。

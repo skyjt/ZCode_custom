@@ -5,6 +5,8 @@ import { subscribeSessionContextComposition } from "./context-composition/index.
 
 import {
   isAuxiliarySessionKind,
+  isBuddyMainSessionId,
+  isBuddyWorkSessionId,
   isReadonlyAgentSessionKind,
   OFF_PEAK_EXECUTION_TOOL_DENYLIST,
 } from "@aibuddy/shared";
@@ -1424,6 +1426,14 @@ async function materializeCreatedSession<T>(
       });
       await record.app.resume();
       record.stateRevision++;
+    }
+    if (isBuddyMainSessionId(sessionId)) {
+      // Buddy 在首次打开时就是可恢复的根会话。旧的空 session/create 只建立了运行时，
+      // 后续 V4 首发却会先写带外键的 session_input。必须在索引和首屏快照发布前提交主记录。
+      await record.app.runtime.ensureSessionPersistedForExternalActivity("Buddy", {
+        traceContext: record.traceContext,
+      });
+      record.persistence = "immediate";
     }
     const snapshotStartedAt = Date.now();
     const createdSnapshotResult = await project(record);
@@ -3947,6 +3957,7 @@ async function createRecord(
     permissionBroker: createProtocolInteractionBroker(context),
     // fork 的 parentID 记录历史来源，仍是独立根会话；不能把 lineage 当作子代理继承权限。
     ...(startupPreferences.appControlEnabled === true &&
+    !isBuddyWorkSessionId(sessionId) &&
     (taskType === "fork" ||
       (!parentSessionId && (taskType === "interactive" || taskType === "workflow_parent")))
       ? {

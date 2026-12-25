@@ -493,7 +493,11 @@ import type { PluginUserOptionsReader } from "./aibuddy-agent/pluginHostQueriesC
 import type { AIbuddyAgentCommandResolver } from "./aibuddy-agent/aibuddyAgentProcessManager.js";
 import { buildAgentTelemetrySpawnEnv } from "./aibuddy-agent/agentTelemetryEnv.js";
 import { resolveAIbuddyAgentPresentationSurface } from "./aibuddy-agent/aibuddyAgentPresentationSurface.js";
-import { createAIbuddyTaskServiceAdapter } from "./aibuddy-agent/aibuddyTaskServiceAdapter.js";
+import {
+  createAIbuddyTaskServiceAdapter,
+  isLocalBuddyCreation,
+} from "./aibuddy-agent/aibuddyTaskServiceAdapter.js";
+import { isBuddyMainSessionId } from "@aibuddy/shared";
 import { createAIbuddySessionService } from "./aibuddy-session/aibuddySessionService.js";
 import { createAIbuddyTaskIndexSyncer } from "./aibuddy-agent/aibuddyTaskIndexSyncer.js";
 import { TaskIndexRepo } from "./session/taskIndexRepo.js";
@@ -1827,7 +1831,8 @@ export function createLocalServices(options: {
     listMcpResourceTemplatesForUi: (params) =>
       aibuddyAgentService.listMcpResourceTemplatesForUi(params),
     subscribeMcpResourceForUi: (params) => aibuddyAgentService.subscribeMcpResourceForUi(params),
-    unsubscribeMcpResourceForUi: (params) => aibuddyAgentService.unsubscribeMcpResourceForUi(params),
+    unsubscribeMcpResourceForUi: (params) =>
+      aibuddyAgentService.unsubscribeMcpResourceForUi(params),
     listPluginUiSurfaces: (params) => aibuddyAgentService.listPluginUiSurfaces(params),
     registerSandbox: options?.registerPluginSandbox,
   });
@@ -2342,7 +2347,8 @@ export function createLocalServices(options: {
       port: createProjectDataPort({
         agent: {
           measure: (params) => {
-            if (!aibuddyAgentService.measureSessionData) throw new Error("project.data-unavailable");
+            if (!aibuddyAgentService.measureSessionData)
+              throw new Error("project.data-unavailable");
             return aibuddyAgentService.measureSessionData(params);
           },
           purge: (params) => {
@@ -2393,6 +2399,10 @@ export function createLocalServices(options: {
   // primaryWindowCoordinator 创建并复用已有窗口，renderer 刷新复用原 Host。以后支持多个主窗口时，
   // 删除需要改由 main 跨 Host 协调（docs/git/worktree.md §8.3）。
   const worktreeRemovalGate = createWorktreeRemovalGate();
+  const buddyWorkspacePath =
+    !options?.projectStorageHostId || options.projectStorageHostId === "local"
+      ? join(projectDataRoot(), "workspace", "buddy")
+      : undefined;
   const aibuddyAgentService = createAIbuddyAgentService({
     credentialCipherProvider,
     reportPluginTelemetryEvent: options?.reportPluginTelemetryEvent,
@@ -2420,12 +2430,24 @@ export function createLocalServices(options: {
     },
     prepareProjectExecution,
     prepareForkCreation: async (target) => {
+      if (isBuddyMainSessionId(target.sessionId.trim()))
+        throw new Error("buddy.invalid-main-creation");
       (await taskIndexRepo.getProjectRepository()).reserveCreatedTask({
         task: { ...target, taskId: target.sessionId },
         parentTaskId: target.parentSessionId,
       });
     },
     prepareSessionCreation: async (target) => {
+      if (
+        isBuddyMainSessionId(target.sessionId?.trim()) &&
+        (!isLocalBuddyCreation(target) ||
+          !buddyWorkspacePath ||
+          target.workspacePath !== buddyWorkspacePath ||
+          target.workspaceIdentity ||
+          target.projectId)
+      ) {
+        throw new Error("buddy.invalid-main-creation");
+      }
       const prepared = (await taskIndexRepo.getProjectRepository()).reserveCreatedTask({
         task: { ...target, taskId: target.sessionId },
         projectId: target.projectId,
@@ -2642,7 +2664,7 @@ export function createLocalServices(options: {
       ? { sessionRuntimePreferencesAuthority: "external" as const }
       : {
           sessionRuntimePreferencesAuthority: "local" as const,
-          resolveSessionRuntimePreferences: async (scope) => {
+          resolveSessionRuntimePreferences: async (scope, localBuddy) => {
             // 预算已统一，不能把可选远端配置作为本地/手机 shared-host 建会话的前置条件。
             const settings = await settingService.get();
             const modelContextBudgetStrategy = DEFAULT_AIBUDDY_MODEL_CONTEXT_BUDGET_STRATEGY;
@@ -2653,7 +2675,9 @@ export function createLocalServices(options: {
               toolSearchMode: settings.toolSearchMode ?? DEFAULT_APP_TOOL_SEARCH_MODE,
               totalTokensReminderEnabled: settings.totalTokensReminderEnabled === true,
               agentAlwaysBackgroundEnabled: settings.agentAlwaysBackgroundEnabled !== false,
-              memoryEnabled: settings.memoryEnabled === true,
+              memoryEnabled: localBuddy
+                ? settings.buddyMemoryEnabled !== false
+                : settings.memoryEnabled === true,
               modelContextBudgetStrategy,
               // user-execution 只消费 Shell；共享默认策略是统一 result schema 的兼容占位，
               // 不会覆盖 runtime-materialization 阶段已经固定的 strategy。
@@ -2790,7 +2814,10 @@ export function createLocalServices(options: {
         (await aibuddyAgentService.supportsWorktreeCwd?.(target)) ?? false,
       // HOST_WORKTREE_COMMAND 只有本服务能设置，渲染进程经 RPC 无法携带（§5.1）。
       sendCommand: (command) =>
-        aibuddyAgentService.sendConversationCommandV4({ ...command, [HOST_WORKTREE_COMMAND]: true }),
+        aibuddyAgentService.sendConversationCommandV4({
+          ...command,
+          [HOST_WORKTREE_COMMAND]: true,
+        }),
       queryCommandResult: async (target) => {
         if (!aibuddyAgentService.queryCommandResult) throw new Error("worktree.query-unsupported");
         return await aibuddyAgentService.queryCommandResult(target);
@@ -2802,6 +2829,7 @@ export function createLocalServices(options: {
   });
   // task wrapper 由 AIbuddy task service adapter 提供；核心 session 状态由 AIbuddy agent server 维护。
   const aibuddyTaskService = createAIbuddyTaskServiceAdapter({
+    buddyWorkspacePath,
     aibuddyAgentService,
     taskIndexRepo,
     taskIndexSyncer: aibuddyTaskIndexSyncer,

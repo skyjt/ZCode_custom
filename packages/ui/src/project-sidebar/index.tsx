@@ -6,6 +6,7 @@ export { useWebRemoteControlRendererActions } from "@/project-sidebar/useWebRemo
 export { ProjectManagement } from "@/project-sidebar/ProjectManagement.js";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ScrollFadeViewport } from "@/components/ui/scroll-fade-viewport.js";
+import { selectBuddySidebarTree } from "./buddyWorkRows.js";
 import { TID_SIDEBAR } from "@aibuddy/shared/test-ids";
 import { remoteHostIdFromWorkspaceIdentity } from "@/project-sidebar/contract.js";
 import type {
@@ -53,7 +54,11 @@ import { ProjectEditor } from "@/project-sidebar/ProjectEditor.js";
 import { RemoteProjectPicker } from "@/project-sidebar/RemoteProjectPicker.js";
 import { ProjectSections } from "@/project-sidebar/ProjectSections.js";
 import { ProjectSidebarListHeader } from "@/project-sidebar/ProjectSidebarListHeader.js";
-import { ProjectSidebarNavigation } from "@/project-sidebar/ProjectSidebarNavigation.js";
+import {
+  BuddySideSessions,
+  ProjectSidebarNavigation,
+  SidebarExtensions,
+} from "@/project-sidebar/ProjectSidebarNavigation.js";
 import { HomeOnlyWorkspaceRows } from "@/project-sidebar/HomeOnlyWorkspaceRows.js";
 import { WorkspaceSidebarFooter } from "@/WorkspaceSidebarFooter.js";
 import { SidebarBottomActivity } from "@/sidebar-activity/SidebarBottomActivity.js";
@@ -89,11 +94,16 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
     revealRequest,
     finishReveal,
   } = useProjectDirectory();
-  const { tree, pin } = useProjectPinIntent(authoritativeTree);
+  const hasBuddy = !!props.onOpenBuddy && !props.isWebRemoteControl;
+  const visibleTree = useMemo(
+    () => (hasBuddy ? selectBuddySidebarTree(authoritativeTree) : authoritativeTree),
+    [authoritativeTree, hasBuddy],
+  );
+  const { tree, pin } = useProjectPinIntent(visibleTree);
   const remoteSync = useProjectRemoteSync(directory);
   const diagnostics = useProjectConnectionDiagnostics(directory, props, hostReadErrors);
-  const navigateToTask = useProjectTaskNavigation(props, tree, remoteService);
-  useAppControlNavigation(props, tree, navigateToTask);
+  const navigateToTask = useProjectTaskNavigation(props, authoritativeTree, remoteService);
+  useAppControlNavigation(props, authoritativeTree, navigateToTask);
   const onSelectTask = useCallback<ProjectSidebarProps["onSelectTask"]>(
     (...args) => {
       void navigateToTask(...args);
@@ -272,7 +282,7 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
       diagnostics={diagnostics.get(project.hostId)}
       expanded={preferences.isExpanded(project)}
       onExpandedChange={preferences.setExpanded}
-      hasUnread={projectHasUnread(authoritativeTree, project)}
+      hasUnread={projectHasUnread(visibleTree, project)}
       availability={availability.get(projectKey(project))}
       tasks={selectProjectRows(tree, {
         kind: "project",
@@ -333,6 +343,7 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
                 className="flex min-h-0 flex-1 flex-col border-t border-border/50 pt-3 [anchor-name:--sidebar-task-list-divider]"
               >
                 <ProjectSidebarListHeader
+                  onCreate={hasBuddy ? props.onCreateTask : undefined}
                   onOpenCommandCenter={props.onOpenCommandCenter}
                   view={view}
                   onViewChange={setView}
@@ -344,6 +355,12 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
                   <div ref={setGroupedSticky} />
                   <ScrollFadeViewport ref={scrollRef} className="overflow-x-hidden">
                     <div className="flex flex-col gap-3 pb-3">
+                      {hasBuddy && (
+                        <BuddySideSessions
+                          buddySideSessions={props.buddySideSessions}
+                          onOpenBuddySideSession={props.onOpenBuddySideSession}
+                        />
+                      )}
                       {homeOnlySwitcher ? (
                         <HomeOnlyWorkspaceRows switcher={homeOnlySwitcher} />
                       ) : view === "projects" ? (
@@ -404,7 +421,7 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
                         <ProjectTaskRows
                           key={view}
                           kind={view}
-                          tasks={selectProjectRows(view === "unread" ? authoritativeTree : tree, {
+                          tasks={selectProjectRows(view === "unread" ? visibleTree : tree, {
                             kind: view,
                           })}
                           onSelect={onSelectTask}
@@ -425,6 +442,11 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
                   </ScrollFadeViewport>
                 </div>
               </div>
+              {hasBuddy && (
+                <div className="mx-2 flex max-h-1/4 shrink-0 flex-col gap-1 overflow-y-auto border-t border-border/50 py-1">
+                  <SidebarExtensions props={props} />
+                </div>
+              )}
               <WorkspaceSidebarFooter
                 className="pr-3"
                 theme={props.theme}
@@ -500,3 +522,4 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
 export { ComposerSubmissionPendingContext } from "@/project-sidebar/ComposerSubmissionPendingContext.js";
 
 export { ProjectFolderIcon } from "./ProjectFolderIcon.js";
+export { BuddyAutomationOverview } from "./BuddyAutomationOverview.js";

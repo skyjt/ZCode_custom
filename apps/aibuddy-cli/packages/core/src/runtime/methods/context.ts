@@ -33,7 +33,8 @@ import {
 } from "../../tool/read-file-state.js";
 import type { ReadFileStateEntry } from "../../tool/types.js";
 import type { ResolvedUserInstructions } from "../../context/types.js";
-import { resolveEnabledProjectMemoryRoot } from "../helpers/project-memory.js";
+import { buildBuddyGuidance } from "../../context/sections/memory.js";
+import { isLocalBuddy, resolveEnabledProjectMemoryRoot } from "../helpers/project-memory.js";
 import { shouldUseMidConversationSystem } from "../helpers/runtime-provider-request-messages.js";
 import { buildContextHistoryEntries } from "./context-history-entries.js";
 import { resolveRuntimeEmbeddedSearchEnabled } from "./embedded-search-branch.js";
@@ -189,14 +190,23 @@ export function createContextBuilderFromSnapshot(
     totalTokensReminder,
   };
 
-  return createContextBuilder(contextConfig).setToolRegistry(this.registry);
+  const builder = createContextBuilder(contextConfig).setToolRegistry(this.registry);
+  if (isLocalBuddy(this)) {
+    builder.addSection({
+      name: "Buddy",
+      source: "session_guidance",
+      content: buildBuddyGuidance(Boolean(memoryRoot)),
+      preview: "Buddy",
+    });
+  }
+  return builder;
 }
 
 export async function loadProjectMemoryRoot(
   this: AgentRuntimeInternal,
   traceContext: TraceContext,
 ): Promise<string | undefined> {
-  const memoryRoot = resolveEnabledProjectMemoryRoot(this.config, this.workspaceRoot);
+  const memoryRoot = resolveEnabledProjectMemoryRoot(this);
   if (!memoryRoot) {
     this.logMemorySkipped(traceContext, "disabled_or_excluded", {
       taskType: this.config.taskType,
@@ -239,7 +249,8 @@ async function readProjectMemoryIndex(
   memoryRoot: string | undefined,
   retrievalBranch: ProjectMemoryRetrievalBranch,
 ): Promise<ProjectMemoryIndexRead> {
-  if (retrievalBranch !== "default-index") return {};
+  // Buddy 每轮读取当前索引并回查匹配原文，冻结在历史里的旧索引会在用户纠正后继续生效。
+  if (retrievalBranch !== "default-index" || isLocalBuddy(runtime)) return {};
   const fileSystemPort = runtime.fileSystemPort;
   if (!fileSystemPort || !memoryRoot) return {};
   const indexPath = join(memoryRoot, MEMORY_INDEX_FILE_NAME);

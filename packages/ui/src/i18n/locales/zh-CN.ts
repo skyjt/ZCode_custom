@@ -19,6 +19,10 @@ const zhCN: Record<string, string> = {
   "codingPlan.credits.purchaseNoProducts": "当前没有可购买的加油包。",
   "codingPlan.credits.purchaseUnsupportedVersion": "当前套餐版本不支持购买加油包。",
 
+  "buddy.session.readOnly": "Buddy 创建的会话，只读。需要调整时，请回到 Buddy 主对话。",
+  "buddy.session.unavailable": "无法打开 Buddy。请检查本地 Agent 是否可用，然后重试。",
+  "buddy.session.result": "Buddy 有新的回复，点击查看。",
+  "buddy.session.failed": "Buddy 未能完成本次工作，点击查看。",
   "newTab.unavailable": "当前环境暂不支持",
   "newTab.open": "打开",
   "newTab.recent": "最近打开",
@@ -3843,6 +3847,9 @@ const zhCN: Record<string, string> = {
   "settings.memory.pinned.failed": "无法读写固定要求，请检查本机目录权限后重试。",
   "settings.memory.pinned.stale": "其他窗口已更新。请先复制需要保留的内容，再刷新。",
   "settings.memory.workspaceMemory": "工作区记忆",
+  "settings.memory.buddy": "Buddy 长期记忆",
+  "settings.memory.buddyDescription":
+    "在本机单独保存偏好和工作经验。可以直接让 Buddy 查看、修正或忘记。重启后生效，关闭会保留已有记忆。",
   "settings.memoryDescription":
     "在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。",
   "settings.memory.viewer.remoteUnavailable": "暂不支持查看远程设备的记忆详情。",
@@ -8273,6 +8280,24 @@ const zhCN: Record<string, string> = {
 
   // ---- 自动化 / Automations ----
   // Automations 同时包含定时任务和闲时任务，顶层入口不能误用其中一个子类型的名称。
+  "buddy.unread": "Buddy 有未读消息",
+  "buddy.readOnly": "Buddy 创建，只读",
+  "buddy.side": "Buddy 侧聊",
+  "buddy.work": "Buddy 项目会话",
+  "buddy.lost": "连接中断",
+  "buddy.unknown": "暂无状态",
+  "buddy.claimed": "正在派发",
+  "buddy.dispatched": "已派发",
+  "buddy.background": "后台",
+  "buddy.scheduled": "定时",
+  "buddy.manage": "管理",
+  "buddy.overview": "返回自动化",
+  "buddy.listError": "部分状态未能更新，请刷新后重试。",
+  "buddy.noSchedule": "还没有定时安排。告诉 Buddy 什么时候需要提醒你。",
+  "buddy.noBackground": "暂无后台工作。",
+  "buddy.open": "去找 Buddy",
+  "buddy.more": "查看全部",
+  "buddy.less": "收起",
   "workspace.openScheduledSettings": "自动化",
   "settings.automations.title": "自动化",
   "automations.breadcrumbLabel": "自动化路径",

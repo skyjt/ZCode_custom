@@ -1,10 +1,15 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   completeNewModelSelection,
   validateModelSelectionOptions,
   type ModelSelectionView,
 } from "@aibuddy/provider";
-import { AIBUDDY_MODEL_REASONING_SEPARATOR } from "@aibuddy/shared";
+import {
+  AIBUDDY_MODEL_REASONING_SEPARATOR,
+  buddyWorkSessionId,
+  isBuddyWorkSessionId,
+  isBuddyWorkOwner,
+} from "@aibuddy/shared";
 import {
   SessionControlError,
   type AccessGrant,
@@ -22,7 +27,8 @@ import {
 } from "@aibuddy/shared/aibuddy-protocol-v4";
 import type { ProjectDirectories, ProjectTask } from "#src/project/contract.js";
 import type { AppControlServiceDependencies } from "#src/app-control/contract.js";
-import { getAppControlBinding } from "#src/app-control/context.js";
+import { withBuddyOwner } from "./buddyCommand.js";
+import { buddyRoot, getAppControlBinding } from "#src/app-control/context.js";
 import { observeAppConversation } from "#src/app-control/observation.js";
 import { withTrustedAIbuddyAgentV4Connection } from "#src/aibuddy-agent/aibuddyAgentConnectionScope.js";
 
@@ -261,11 +267,17 @@ export function createAppExecutionPorts(
     projectId?: string | null,
   ) {
     const binding = getAppControlBinding(context);
+    const params = withTrustedAIbuddyAgentV4Connection(
+      { ...target, ...(projectId !== undefined ? { projectId } : {}), envelope },
+      { connectionId: binding.connectionId, clientMode: "desktop-continuous" },
+    );
+    const owner = buddyRoot(context);
+    const delegated =
+      envelope.type === "createSession" ||
+      envelope.type === "forkAssistant" ||
+      isBuddyWorkSessionId(envelope.sessionId);
     return deps.agent.sendConversationCommandV4(
-      withTrustedAIbuddyAgentV4Connection(
-        { ...target, ...(projectId !== undefined ? { projectId } : {}), envelope },
-        { connectionId: binding.connectionId, clientMode: "desktop-continuous" },
-      ),
+      owner && delegated ? withBuddyOwner(params, owner) : params,
     );
   }
   function envelope(
@@ -393,10 +405,19 @@ export function createAppExecutionPorts(
         planEnabled: false,
       };
       // 客户端类（扩展）的首条输入带它的来源（§17.8）；会话类沿用原行为。
-      const source =
-        context.caller === "client" ? await clientInputSource(context, directories) : undefined;
+      const owner = buddyRoot(context);
+      if (owner && receipt && !isBuddyWorkOwner(owner, receipt.sessionId))
+        throw new SessionControlError("conflict", "Creation receipt does not belong to this Buddy");
+      const source = owner
+        ? { kind: "session" as const, sessionId: owner }
+        : context.caller === "client"
+          ? await clientInputSource(context, directories)
+          : undefined;
       const request = envelope(context, input.requestId, null, "createSession", {
         workspaceId: directories.workspaceIdentity?.trim() || directories.workspacePath,
+        ...(owner
+          ? { sessionId: receipt?.sessionId ?? buddyWorkSessionId(owner, randomUUID()) }
+          : {}),
         config: submission,
         firstInput: { text: input.prompt, ...submission, ...(source ? { source } : {}) },
       } satisfies CommandPayloadMap["createSession"]);
@@ -410,7 +431,7 @@ export function createAppExecutionPorts(
         sessionId,
         project: input.project,
       });
-      // 合并 staging 后会话 ID 改由 Host 预留按 (workspace, clientId, commandId) 分配并持久回执；
+      // Host 按 (workspace, clientId, commandId) 预留并持久化 ID，包括由 Buddy 首次提交的专属 ID。
       // 原先在此派生 session_app_ 哈希，会与该唯一分配点重复。ACK 丢失时只读回执，不再预测 ID。
       const createdSession = async () => {
         const [created, ...others] = await receipts();
@@ -451,6 +472,8 @@ export function createAppExecutionPorts(
           reason: ack.reasonCode,
         };
       }
+      if (owner && !isBuddyWorkOwner(owner, result.sessionId))
+        throw new SessionControlError("conflict", "Unexpected Buddy work receipt");
       const session = sessionRef(result.sessionId);
       return {
         requestId: input.requestId,
@@ -581,6 +604,9 @@ export function createAppExecutionPorts(
               : "unknown",
           reason: ack.reasonCode,
         };
+      const owner = buddyRoot(context);
+      if (owner && !isBuddyWorkOwner(owner, ack.result.sessionId))
+        throw new SessionControlError("conflict", "Unexpected Buddy fork receipt");
       const session = { ...ref(task), sessionId: ack.result.sessionId };
       try {
         if (!deps.reserveFork)

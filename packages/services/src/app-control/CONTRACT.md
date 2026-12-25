@@ -23,3 +23,5 @@ Host dispatch 授权点为最后一次读取同一项目树快照、核对 calle
 `bindClient`（§17.2）为 Host 进程内的可信非会话客户端构造客户端类上下文：callerId 是 `<sourceServerId>:client:<clientId>`（clientId 跨连接代际不变，是幂等键的一部分），fence 是 `connectionId`，范围与会话类相同（写只到本 Host，发现仍经 `bindAppDiscoverySources`）。每次端口调用都经 binding 的 `assertCurrent`（代际、释放与授权由构造方判断）。发现端口与导航端口只依赖两类共有的连接事实 `AppControlCallerConnection`。`AppControlService` 由 `createLocalServices` 的 `onAppControlServiceCreated` 回调交给进程内的扩展网关，不注册进 ServiceCollection，不出现在 RPC 上。
 
 当且仅当 App 主会话显式指定 searchIn=messages，Host 用当前项目或未分类工作区的正文读取授权查询既有任务索引。取样前后校验根会话和任务真实归属。只返回有界的历史片段，绝不调用恢复、导航或消息执行接口。详见会话工具设计 0.15。
+
+[Buddy 委派](../../../../specs/buddy-work.md)只由本机可信主根经既有执行端口发起。项目归属、回执和跟进复用原 owner，目标 ID 记录创建者。Host 注入受信任来源，CLI 对应校验。能力缺失时拒绝，不新建无标识的工作。只读详情和普通用户主对话不因此获得命令权限。

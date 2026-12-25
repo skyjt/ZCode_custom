@@ -188,6 +188,8 @@ export interface AIbuddyTaskReadyOutcome {
  * AIbuddy Agent server 维护，新功能应优先走 IAIbuddySessionService。
  */
 export interface IAIbuddyTaskService {
+  /** 本机 Host 选择 Buddy 工作目录和唯一主会话。被动查询不创建目录或唤醒运行时。 */
+  getBuddySession?(params: { create: boolean }): Promise<AIbuddyTaskMeta | null>;
   // ---- 生命周期 ----
 
   /** 检查 agent runtime 是否可用 */

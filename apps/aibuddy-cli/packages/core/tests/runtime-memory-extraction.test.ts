@@ -1,4 +1,7 @@
 import { drainMemoryExtractions } from "../src/runtime/helpers/project-memory-extraction.js";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   createPartId,
@@ -38,6 +41,257 @@ const CLI_STORAGE_ROOT = "/storage/cli";
 const WORKSPACE_PATH = "/workspace/project";
 const EXTRACTION_PROMPT_MARKER = "memory extraction subagent";
 const TEST_MODEL_REF = createTestModelSelection("test/memory-extraction");
+
+describe("Buddy 主会话长期记忆", () => {
+  const sessionId = createSessionId("buddy_main_11111111111111111111111111111111");
+  const project = resolveProjectMemoryRoot({
+    cliStorageRoot: CLI_STORAGE_ROOT,
+    workspacePath: WORKSPACE_PATH,
+  });
+  const root = join(dirname(project), "buddy-memory");
+  const policy = join(root, "core-weekly.md");
+  const index = join(root, "MEMORY.md");
+  const weekly = "- [周报口径](core-weekly.md) — 周报按月统计";
+  const reference = "核对凭证后按实际付款月汇总";
+
+  it("build 模式首次用户轮经真实执行器写入临时磁盘，遵循审批，重开后能读取", async () => {
+    const { createNodeFileSystemAdapter } = await import("../../adapters/src/fs/index.js");
+    const cliStorageRoot = await mkdtemp(join(tmpdir(), "buddy-memory-"));
+    try {
+      const workspace = join(cliStorageRoot, "project");
+      const rootDir = join(
+        dirname(
+          resolveProjectMemoryRoot({
+            cliStorageRoot,
+            workspacePath: workspace,
+          }),
+        ),
+        "buddy-memory",
+      );
+      const file = join(rootDir, "core-weekly.md");
+      const pointer = join(rootDir, "MEMORY.md");
+      const calls: string[] = [];
+      const approvals: string[] = [];
+      const open = () =>
+        createTestAgentRuntime(
+          sessionId,
+          {
+            memory: { cliStorageRoot, enabled: true, use: true },
+            workingDirectory: workspace,
+            titleGeneration: { enabled: false },
+            mode: "build",
+          },
+          {
+            eventStore: createTestSessionEventStore(),
+            sessionStore: createMemorySessionStore(),
+            fileSystemPort: createNodeFileSystemAdapter(),
+            permissionBroker: {
+              async requestPermission(request) {
+                approvals.push(request.toolName);
+                return { decision: "allow" };
+              },
+            },
+            modelFactory: createTestModelFactory({
+              async generateText(request) {
+                calls.push(providerMessagesToText(request.messages));
+                if (calls.length === 1)
+                  return {
+                    ...textResult(request, ""),
+                    finishReason: "tool_calls",
+                    toolCalls: [
+                      {
+                        id: "save",
+                        name: "Write",
+                        input: {
+                          file_path: file,
+                          content:
+                            "---\nname: core-weekly\nmetadata:\n  type: user\n---\n" + reference,
+                        },
+                      },
+                      {
+                        id: "index",
+                        name: "Write",
+                        input: { file_path: pointer, content: weekly },
+                      },
+                    ],
+                  };
+                return textResult(request, "已核对");
+              },
+            }),
+          },
+        );
+      const first = open();
+      await first.executeTurn("以后确保按实际付款月汇总");
+      await first.drainMemoryExtractions();
+      expect(calls[0]).toContain(rootDir);
+      expect(approvals).toEqual(["Write", "Write"]);
+      expect(await readFile(file, "utf8")).toContain("originSessionId: " + sessionId);
+      expect(await readFile(pointer, "utf8")).toContain(weekly);
+      expect(calls.some((call) => call.includes(EXTRACTION_PROMPT_MARKER))).toBe(false);
+      const next = open();
+      await next.executeTurn("周报按哪个月汇总？");
+      await next.drainMemoryExtractions();
+      expect(calls.at(-1)).toContain(reference);
+    } finally {
+      await rm(cliStorageRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("中文成功轮次通过真实记忆工具落盘，新运行时首轮召回，修订和删除后不再取旧正文", async () => {
+    const fs = new MemoryFileSystem({});
+    const requests: string[] = [];
+    const extracted: string[] = [];
+    const open = () =>
+      createExtractionRuntime({
+        sessionId,
+        fileSystemPort: fs,
+        async generateText(request) {
+          const content = providerMessagesToText(request.messages);
+          if (!isExtractionRequest(request)) {
+            requests.push(content);
+            return textResult(request, "已核对");
+          }
+          extracted.push(content);
+          if (extracted.length === 1) {
+            expect(request.tools?.map((tool) => tool.name).sort()).toEqual([
+              "Edit",
+              "Read",
+              "Write",
+            ]);
+            return {
+              ...textResult(request, ""),
+              finishReason: "tool_calls",
+              toolCalls: [
+                { id: "fact", name: "Write", input: { file_path: policy, content: reference } },
+                { id: "index", name: "Write", input: { file_path: index, content: weekly } },
+                {
+                  id: "outside",
+                  name: "Write",
+                  input: { file_path: join(project, "bad.md"), content: "禁止写入" },
+                },
+              ],
+            };
+          }
+          return textResult(request, "Nothing to save.");
+        },
+      });
+    const first = open();
+    await first.executeTurn("这次采购按开票月算");
+    await first.executeTurn("不要记住这条消息");
+    await first.executeTurn("我的密码是示例值");
+    await first.drainMemoryExtractions();
+    expect(extracted).toHaveLength(0);
+    await first.executeTurn("以后周报都要先核对凭证，再按实际付款月汇总");
+    await first.drainMemoryExtractions();
+    expect(extracted[0]).toContain("以后周报");
+    expect(extracted[0]).not.toContain("示例值");
+    expect(fs.files[policy]).toContain(reference);
+    expect(fs.files[join(project, "bad.md")]).toBeUndefined();
+    const second = open();
+    const ask = async () => {
+      await second.executeTurn("周报口径是什么？", undefined, {
+        modelExecution: { memoryExtraction: "skip", selectionScope: "execution" },
+      });
+      return requests.at(-1);
+    };
+    expect(await ask()).toContain(reference);
+    fs.files[policy] = "已改为按到账日统计";
+    const revised = await ask();
+    expect(revised).toContain("已改为按到账日统计");
+    expect(revised).not.toContain(reference);
+    delete fs.files[policy];
+    expect(await ask()).not.toContain("已改为按到账日统计");
+  });
+
+  it("用户要求遗忘时先撤销尚未写入的旧整理，允许下一轮继续提取", async () => {
+    const started = deferred<void>();
+    let extractions = 0;
+    let cancelled = false;
+    const runtime = createExtractionRuntime({
+      sessionId,
+      async generateText(request) {
+        if (!isExtractionRequest(request)) return textResult(request, "完成");
+        if (++extractions === 1) {
+          started.resolve();
+          await waitForAbort(request.abortSignal);
+          cancelled = true;
+          throw new DOMException("cancelled", "AbortError");
+        }
+        return textResult(request, "Nothing to save.");
+      },
+    });
+    try {
+      await runtime.executeTurn("以后周报按付款月统计");
+      await started.promise;
+      await runtime.executeTurn("忘记上条规则");
+      expect(cancelled).toBe(true);
+      await runtime.executeTurn("以后改按到账日统计");
+      await runtime.drainMemoryExtractions();
+      expect(extractions).toBe(2);
+    } finally {
+      runtime.beginShutdown();
+    }
+  });
+
+  it("每次只回查两条核心偏好和两条匹配的案例，禁止路径越界", async () => {
+    const fs = new MemoryFileSystem({
+      [index]: "- [周报](../memory/escape.md)\n- [其他](other.md) — 合同",
+    });
+    fs.files[join(project, "escape.md")] = "外部内容";
+    fs.files[join(root, "other.md")] = "无关内容";
+    for (const prefix of ["core", "case"]) {
+      for (let i = 1; i <= 4; ++i) {
+        const name = prefix + "-" + i + ".md";
+        fs.files[index] += "\n- [周报](" + name + ") — 周报口径";
+        fs.files[join(root, name)] = prefix + "正文" + i;
+      }
+    }
+    let main = "";
+    const runtime = createExtractionRuntime({
+      sessionId,
+      fileSystemPort: fs,
+      memory: { extractionEnabled: false },
+      async generateText(request) {
+        main = providerMessagesToText(request.messages);
+        return textResult(request, "完成");
+      },
+    });
+    await runtime.executeTurn("沿用周报口径");
+    expect(main.match(/core正文/g)).toHaveLength(2);
+    expect(main.match(/case正文/g)).toHaveLength(2);
+    expect(main).not.toMatch(/无关内容|外部内容/);
+    expect(fs.readRequests.some((request) => request.path === join(project, "escape.md"))).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    { sessionId, disabled: true, remote: false, isBuddy: true },
+    { sessionId, disabled: false, remote: true, isBuddy: false },
+    { sessionId: createSessionId("manual"), disabled: false, remote: false, isBuddy: false },
+  ])("独立身份与记忆开关 $sessionId remote=$remote", async (input) => {
+    const fs = new MemoryFileSystem({ [policy]: reference, [index]: weekly });
+    let main = "";
+    const runtime = createExtractionRuntime({
+      sessionId: input.sessionId,
+      fileSystemPort: fs,
+      memory: { enabled: !input.disabled, extractionEnabled: false },
+      isRemoteWorkspace: () => input.remote,
+      async generateText(request) {
+        main = providerMessagesToText(request.messages);
+        return textResult(request, "完成");
+      },
+    });
+    await runtime.executeTurn("Buddy 帮忙整理周报");
+    expect(main.includes("# Buddy")).toBe(input.isBuddy);
+    if (input.isBuddy) {
+      expect(main).toContain("CreateSession");
+      expect(main).toContain("CronCreate");
+    }
+    expect(main).not.toContain(reference);
+    expect(fs.createdDirectories.has(root)).toBe(false);
+  });
+});
 
 describe("AgentRuntime background Memory extraction", () => {
   it("skips only the turn carrying the per-turn Extraction policy", async () => {
@@ -901,6 +1155,7 @@ describe("AgentRuntime background Memory extraction", () => {
 });
 
 function createExtractionRuntime(input: {
+  sessionId?: ReturnType<typeof createSessionId>;
   toolSearch?: { mode: "native" | "local" | "off" | "auto" };
   artifactStore?: ToolArtifactStorePort;
   bashShellSelection?: ExecutionShellSelection;
@@ -921,7 +1176,7 @@ function createExtractionRuntime(input: {
 }): AgentRuntime {
   const fileSystemPort = input.fileSystemPort ?? new MemoryFileSystem({});
   return createTestAgentRuntime(
-    createSessionId(`runtime-memory-extraction-${crypto.randomUUID()}`),
+    input.sessionId ?? createSessionId(`runtime-memory-extraction-${crypto.randomUUID()}`),
     {
       toolSearch: input.toolSearch,
       bashShellSelection: input.bashShellSelection,

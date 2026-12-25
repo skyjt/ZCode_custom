@@ -14,6 +14,7 @@ import {
   Settings,
   Trash2,
   MessageCirclePlus,
+  SquarePen,
 } from "lucide-react";
 import { ProjectFolderIcon } from "@/project-sidebar/ProjectFolderIcon.js";
 import { sourceServerConnectionStateSchema } from "@aibuddy/shared";
@@ -332,7 +333,7 @@ export const ProjectNodeContent = memo(function ProjectNodeContent({
               </span>
               <div
                 data-testid="virtual-project-actions"
-                className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover/project-row:opacity-100 group-focus-within/project-row:opacity-100 [&:has([data-state=open])]:opacity-100 [@media(hover:none)]:opacity-100"
+                className="flex shrink-0 items-center gap-1 [&>*:not(:last-child)]:opacity-0 group-hover/project-row:[&>*]:opacity-100 group-focus-within/project-row:[&>*]:opacity-100 [&:has([data-state=open])>*]:opacity-100 [@media(hover:none)]:[&>*]:opacity-100"
               >
                 <DropdownMenu modal={false}>
                   <ControlHintTooltip title={more}>
@@ -401,7 +402,7 @@ export const ProjectNodeContent = memo(function ProjectNodeContent({
                       className="text-foreground-subtle hover:text-foreground"
                       onClick={onCreate}
                     >
-                      <MessageCirclePlus className="size-3.5" />
+                      <SquarePen className="size-3.5" />
                     </TaskRowActionButton>
                   </>
                 ) : null}

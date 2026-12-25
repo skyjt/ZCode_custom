@@ -44,6 +44,7 @@ export function captureProjectMemoryAgentContext(
   runtime: AgentRuntimeInternal,
   input: {
     memoryRoot: string;
+    isolatedSummary?: boolean;
     /** Extraction 继承产生该工作的 Turn Model。 */
     model?: Model;
     operation: ModelApiOperation;
@@ -78,15 +79,21 @@ export function captureProjectMemoryAgentContext(
     // Extraction 会跨异步边界消费这份成员浅快照；它依赖 RuntimeMessageEntry
     // 进入 MessageHistory 后保持不可变。后续只能 append、整体 replace 或 copy-on-write，
     // 禁止原地修改共享的 entry/message/content，否则会污染已调度的 Memory 上下文。
-    providerEntries: [...runtime.messageHistory.borrowReadOnlyRuntimeEntries()],
+    providerEntries: input.isolatedSummary
+      ? []
+      : [...runtime.messageHistory.borrowReadOnlyRuntimeEntries()],
     midConversationSystem: runtime.config.midConversationSystem,
     model,
     operation: input.operation,
-    readFileState: new Map(runtime.readFileState),
+    readFileState: input.isolatedSummary ? new Map() : new Map(runtime.readFileState),
     // Memory 的既有执行策略不允许 ToolSearch；历史引用只在此请求投影中降级。
     tools: runtime
       .getTools(model)
-      .filter((tool) => tool.name !== "ToolSearch")
+      .filter((tool) =>
+        input.isolatedSummary
+          ? ["Read", "Write", "Edit"].includes(tool.name)
+          : tool.name !== "ToolSearch",
+      )
       .map((tool) => ({ ...tool })),
     traceContext: input.traceContext,
     workingDirectory: runtime.workingDirectory,

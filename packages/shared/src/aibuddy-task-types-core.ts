@@ -1226,3 +1226,30 @@ export interface TaskStreamWatermark {
   runId: string;
   opSeq: number;
 }
+
+/** Buddy 身份随持久 session ID 传递。标识只用于归属，Host 另行校验可信命令来源。 */
+const buddyMainPattern = /^sess_buddy_main_([0-9a-f]{32})$/;
+const buddyWorkPattern =
+  /^sess_buddy_work_([0-9a-f]{32})_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+
+export function isBuddyMainSessionId(id?: string | null): boolean {
+  return typeof id === "string" && buddyMainPattern.test(id);
+}
+
+export function isBuddyWorkSessionId(id?: string | null): boolean {
+  return typeof id === "string" && buddyWorkPattern.test(id);
+}
+
+export function isBuddyWorkOwner(
+  mainSessionId?: string | null,
+  workSessionId?: string | null,
+): boolean {
+  const owner = buddyMainPattern.exec(mainSessionId ?? "")?.[1];
+  return !!owner && buddyWorkPattern.exec(workSessionId ?? "")?.[1] === owner;
+}
+
+export function buddyWorkSessionId(mainSessionId: string, uuid: string): string {
+  const id = "sess_buddy_work_" + buddyMainPattern.exec(mainSessionId)?.[1] + "_" + uuid;
+  if (!isBuddyWorkOwner(mainSessionId, id)) throw new Error("buddy.invalid-session-identity");
+  return id;
+}

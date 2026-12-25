@@ -1,3 +1,4 @@
+import { isBuddyMainSessionId } from "@aibuddy/shared";
 import { useEffect, useRef, useState } from "react";
 import type { AIbuddyProvider, AIbuddyTaskMeta } from "@aibuddy/shared";
 import { useAIbuddyTaskService } from "@/hooks/useAIbuddyTaskService.js";
@@ -6,7 +7,10 @@ import { useTaskNativeSessionLogFile } from "@/hooks/useTaskNativeSessionLogFile
 import { useTaskSessionFilePath } from "@/hooks/useTaskSessionFilePath.js";
 import { logger } from "@/logger.js";
 import { resolveWorkspaceHeaderProvider } from "@/lib/workspaceHeaderProvider.js";
-import { selectWorkspaceAIbuddyState, useAIbuddySessionStore } from "@/store/aibuddySessionStore.js";
+import {
+  selectWorkspaceAIbuddyState,
+  useAIbuddySessionStore,
+} from "@/store/aibuddySessionStore.js";
 
 interface UseWorkspaceActiveTaskStateParams {
   workspaceAbsPath: string;
@@ -180,11 +184,13 @@ export function useWorkspaceActiveTaskState({
   );
   // 切换任务后 Host 元数据异步返回；用“新建任务”填补空标题会先闪占位再跳成真标题。
   // 等待时保持标题为空，不保留上个任务的标题，也不增加另一份标题缓存。
-  const activeTaskTitle = resolvedActiveTaskMeta?.title?.trim()
-    ? resolvedActiveTaskMeta.title
-    : resolvedActiveTaskMeta?.forkedFromTaskId
-      ? intl.formatMessage({ id: "taskList.forkedUntitled" })
-      : "";
+  const activeTaskTitle = isBuddyMainSessionId(activeTaskId)
+    ? "Buddy"
+    : resolvedActiveTaskMeta?.title?.trim()
+      ? resolvedActiveTaskMeta.title
+      : resolvedActiveTaskMeta?.forkedFromTaskId
+        ? intl.formatMessage({ id: "taskList.forkedUntitled" })
+        : "";
   const taskNativeSessionLogFile = useTaskNativeSessionLogFile(
     workspaceAbsPath,
     activeTaskId,

@@ -1,3 +1,4 @@
+import { useBuddyNavigation } from "@/hooks/useSessionSubagents.js";
 import type { DraftPluginUiOpenRequest } from "@/plugin-ui/contract.js";
 import { usePaneLayoutStore } from "@/v4/paneLayoutStore.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
@@ -1410,6 +1411,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     },
     [handleSelectTask, intl, isWebRemoteControlShell, showChatMainView, tabStoreApi],
   );
+  const buddy = useBuddyNavigation({
+    enabled: Boolean(isDesktop && !isWebRemoteControlShell),
+    currentId: workspaceMainView === "chat" ? activeTaskId : null,
+    locationKey: JSON.stringify([workspaceKey, workspaceMainView, activeTaskId]),
+    selectTask: handleSelectTaskInChat,
+    openChild: handleOpenSubagentSession,
+    syncTabs: handleSyncSubagentSessionTabs,
+    platform,
+  });
   // 中枢直接启动 accepted 后切到新会话（run 卡已在顶部）：复用运行历史那条导航，
   // target 恒带工作流所属项目坐标（不变式 7），remoteSessionId 决定连接 endpoint。
   // 「已保存」芯片的落点：交给 App 切主视图并设深链（与「自动化」入口同一条导航历史）。
@@ -2148,6 +2158,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     setSwitching(switching: boolean): void;
   }) => (
     <WorkspaceSidebar
+      {...buddy.navigation}
+      buddyActive={buddy.active}
+      buddyUnread={buddy.unread}
       workspacePath={workspaceAbsPath}
       workspaceIdentity={workspaceIdentity}
       workspaceRemoteSessionId={workspaceRemoteSessionId}
@@ -2336,6 +2349,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                   >
                     <div className="mx-auto flex w-full max-w-5xl flex-col px-4 py-4 md:px-6 md:py-6">
                       <AutomationsSection
+                        {...buddy.navigation}
                         workspacePath={workspaceAbsPath}
                         workspaceIdentity={workspaceIdentity}
                         onCreateViaChat={handleCreateAutomationInChat}
@@ -2436,7 +2450,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                   onOpenBackgroundBash={handleOpenBackgroundBash}
                   onOpenSubagentSession={handleOpenSubagentSession}
                   onOpenSubagentDirectory={handleOpenSubagentDirectory}
-                  onSyncSubagentSessionTabs={handleSyncSubagentSessionTabs}
+                  onSyncSubagentSessionTabs={buddy.sync}
                   onOpenPlanDetail={handleOpenPlanDetail}
                   onOpenWorkflowRun={handleOpenWorkflowRun}
                   onOpenWorkflowArtifact={handleOpenWorkflowArtifact}
@@ -2781,6 +2795,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                 >
                                   <div className="mx-auto flex w-full max-w-5xl flex-col px-4 py-4 md:px-6 md:py-6">
                                     <AutomationsSection
+                                      {...buddy.navigation}
                                       workspacePath={workspaceAbsPath}
                                       workspaceIdentity={workspaceIdentity}
                                       onCreateViaChat={handleCreateAutomationInChat}
@@ -2906,7 +2921,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   onOpenBackgroundBash={handleOpenBackgroundBash}
                                   onOpenSubagentSession={handleOpenSubagentSession}
                                   onOpenSubagentDirectory={handleOpenSubagentDirectory}
-                                  onSyncSubagentSessionTabs={handleSyncSubagentSessionTabs}
+                                  onSyncSubagentSessionTabs={buddy.sync}
                                   onOpenSelectionSideChat={handleOpenSelectionSideChat}
                                   onOpenPlanDetail={handleOpenPlanDetail}
                                   onOpenWorkflowRun={handleOpenWorkflowRun}

@@ -40,7 +40,7 @@ import { TaskWorkflowRunLines } from "@/components/workflow-run-line/TaskWorkflo
 import { useTaskInteractionAutoResolutionSnooze } from "@/hooks/useTaskInteractionAutoResolutionSnooze.js";
 import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
 import { isWorkspaceReadOnly } from "@/store/tabStore.js";
-import { TaskTitleOverflowText } from "@/components/TaskTitleOverflowText.js";
+import { BuddyTaskIcon, TaskTitleOverflowText } from "@/components/TaskTitleOverflowText.js";
 
 function GroupedTaskRowComponent({
   task,
@@ -172,6 +172,7 @@ function GroupedTaskRowComponent({
       )}
     >
       <span className={TASK_GROUP_ROW_LINE_CLASS}>
+        <BuddyTaskIcon taskId={task.taskId} />
         <TaskTitleOverflowText
           as="span"
           className="text-foreground"
@@ -399,6 +400,7 @@ function GroupedTaskRowComponent({
       )}
     >
       <span className={TASK_GROUP_ROW_LINE_CLASS}>
+        <BuddyTaskIcon taskId={task.taskId} />
         <TaskTitleOverflowText as="span" className="text-foreground" title={taskTitle}>
           {/* Bugfix: grouped task 标题超出时不要显示省略号，右侧渐隐能保留标题连续性，避免和右侧状态元信息挤在一起。 */}
           {taskTitle}

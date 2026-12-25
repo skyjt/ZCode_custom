@@ -1014,6 +1014,20 @@ export async function executeTurnCommand(
         if (options?.modelExecution?.memoryExtraction !== "skip") {
           scheduleProjectMemoryExtraction(this, {
             model: loopState.model,
+            ...(options?.skipInputRecord ||
+            options?.inputVisibility === "model-only" ||
+            options?.inputPresentation ||
+            options?.automationId ||
+            options?.backgroundSubagentResultConsumed ||
+            options?.workflowResultConsumed
+              ? {}
+              : {
+                  visibleTurn: {
+                    request: displayInput,
+                    response: loopState.modelResponse,
+                    usedTools: loopState.toolCallCount > 0,
+                  },
+                }),
             traceContext: turnTraceContext,
           });
         }

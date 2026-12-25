@@ -23,6 +23,11 @@ const enUS: Record<string, string> = {
   "codingPlan.credits.purchaseUnsupportedVersion":
     "This plan version does not support buying credits packs.",
 
+  "buddy.session.readOnly":
+    "This session was created by Buddy and is read-only. Continue in Buddy to request changes.",
+  "buddy.session.unavailable": "Could not open Buddy. Check the local agent and try again.",
+  "buddy.session.result": "Buddy has a new reply. Click to view.",
+  "buddy.session.failed": "Buddy could not finish this work. Click for details.",
   "newTab.unavailable": "Unavailable in this environment",
   "newTab.open": "Open",
   "newTab.recent": "Recently opened",
@@ -1203,7 +1208,8 @@ const enUS: Record<string, string> = {
   "conversationShare.error.preparationExpired": "Share preparation expired. Generate a new link.",
   "conversationShare.import.notAllowed":
     "This share is view-only. Ask the author to enable importing.",
-  "conversationShare.import.unsupportedVersion": "This share format is unsupported. Update AIbuddy.",
+  "conversationShare.import.unsupportedVersion":
+    "This share format is unsupported. Update AIbuddy.",
   "conversationShare.issue.ruleLabel": "Validation rule",
   "conversationShare.issue.pathLabel": "Field path",
   "conversationShare.issue.fieldLabel": "Field",
@@ -3352,7 +3358,8 @@ const enUS: Record<string, string> = {
   "webRemoteControl.triggerStatus.connected": "Phone connected",
   "webRemoteControl.triggerStatus.error": "Remote control failed",
   "webRemoteControl.authRequired.title": "Product account required",
-  "webRemoteControl.authRequired.description": "AIbuddy uses direct API access and cannot pair devices through a product account.",
+  "webRemoteControl.authRequired.description":
+    "AIbuddy uses direct API access and cannot pair devices through a product account.",
   "webRemoteControl.authRequired.login": "Sign in",
   "webRemoteControl.title": "Mobile remote control",
   "webRemoteControl.description":
@@ -4130,6 +4137,9 @@ const enUS: Record<string, string> = {
   "settings.memory.pinned.stale":
     "Another window saved changes. Copy any text to keep before refreshing.",
   "settings.memory.workspaceMemory": "Workspace Memory",
+  "settings.memory.buddy": "Buddy memory",
+  "settings.memory.buddyDescription":
+    "Keep preferences and work history separately on this device. Ask Buddy to show, correct or forget them. Changes apply after restart. Turning this off keeps saved memories.",
   "settings.memoryDescription":
     "Save and reuse long-term context in workspaces. Applies to new sessions and may increase model requests and token costs.",
   "settings.memory.viewer.disabled": "Enable Workspace Memory to view saved memories.",
@@ -8769,6 +8779,24 @@ const enUS: Record<string, string> = {
   "taskList.workflowRun.moreStations": "+{count}",
   "taskList.workflowRun.liveCount": "{count} workflows running",
   "taskGroup.cronGroupName": "Scheduled tasks",
+  "buddy.unread": "Unread Buddy messages",
+  "buddy.readOnly": "Created by Buddy, read-only",
+  "buddy.side": "Buddy side chats",
+  "buddy.work": "Buddy project session",
+  "buddy.lost": "Disconnected",
+  "buddy.unknown": "Status unavailable",
+  "buddy.claimed": "Dispatching",
+  "buddy.dispatched": "Dispatched",
+  "buddy.background": "Background",
+  "buddy.scheduled": "Scheduled",
+  "buddy.manage": "Manage",
+  "buddy.overview": "Back to automations",
+  "buddy.listError": "Some updates failed. Refresh to try again.",
+  "buddy.noSchedule": "No schedules yet. Tell Buddy when you need a reminder.",
+  "buddy.noBackground": "No background work yet.",
+  "buddy.open": "Open Buddy",
+  "buddy.more": "Show all",
+  "buddy.less": "Show less",
   "workspace.openScheduledSettings": "Automations",
   "settings.automations.title": "Automations",
   "automations.breadcrumbLabel": "Automation path",
@@ -8895,7 +8923,8 @@ const enUS: Record<string, string> = {
   "offPeak.create.remaining.hours": "{hours} hr",
   "offPeak.create.remaining.minutes": "{minutes} min",
   "offPeak.create.remaining.lessThanMinute": "less than 1 min",
-  "offPeak.create.codingPlanToast": "Off-peak tasks require the retired account service. Use regular tasks or scheduled automations.",
+  "offPeak.create.codingPlanToast":
+    "Off-peak tasks require the retired account service. Use regular tasks or scheduled automations.",
   "automations.moreIdeas": "Scheduled task template",
   "automations.templates.unavailable": "No templates available",
   "automations.runNow": "Run now",

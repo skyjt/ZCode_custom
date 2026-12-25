@@ -2,6 +2,8 @@
 
 ## 1. 文档定位
 
+本地主 Buddy 会话的开关、记忆目录、按轮召回与后台整理遵循 [Buddy 本地记忆与主会话](../../../../../../specs/buddy-memory.md)。以下规则继续适用于普通项目会话。
+
 本文定义 AIbuddy CLI Memory 的目标行为，验收对象是 Anthropic Messages 请求（含
 `mid-conversation-system-2026-04-07` 分支）最终 provider request 中的 Memory 内容。
 

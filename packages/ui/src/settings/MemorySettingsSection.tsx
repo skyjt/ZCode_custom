@@ -131,7 +131,7 @@ function MemoryDeviceSettings({
   const [saveError, setSaveError] = useState<string | null>(null);
   const isLocal = device.kind === "local";
   const onMemoryEnabledChange = useCallback(
-    async (enabled: boolean) => {
+    async (enabled: boolean, target: "project" | "buddy" = "project") => {
       setSaving(true);
       setSaveError(null);
       try {
@@ -141,9 +141,10 @@ function MemoryDeviceSettings({
             // 原先开关固定写 base Host，远端因此无效。整次写入绑定所选设备，不同步本机设置。
             await updateSettingsAndRefreshSnapshot({
               settingService: services.settingService,
-              patch: { memoryEnabled: enabled },
+              patch:
+                target === "buddy" ? { buddyMemoryEnabled: enabled } : { memoryEnabled: enabled },
             });
-            if (isLocal) {
+            if (isLocal && target === "project") {
               await services.onboardingRecordService
                 ?.updateRecordPreferences({ memoryEnabled: enabled })
                 .catch((cause: unknown) =>
@@ -184,15 +185,34 @@ function MemoryDeviceSettings({
       {!settings && !readError ? (
         <SettingsScopeBlockedNotice state="connecting" device={device} />
       ) : settings ? (
-        <MemorySettingsSection
-          memoryEnabled={settings.memoryEnabled === true}
-          memoryService={services.memoryService}
-          onMemoryEnabledChange={onMemoryEnabledChange}
-          disabled={loading || saving || Boolean(readError)}
-          projectMemoryViewerAvailable={isDesktop && isLocal}
-          remoteDevice={!isLocal}
-          workspaceDisplayNames={workspaceDisplayNames}
-        />
+        <>
+          {isDesktop && isLocal ? (
+            <SettingsGroupCard>
+              <SettingsRow
+                label={intl.formatMessage({ id: "settings.memory.buddy" })}
+                description={intl.formatMessage({ id: "settings.memory.buddyDescription" })}
+                control={
+                  <Switch
+                    aria-label={intl.formatMessage({ id: "settings.memory.buddy" })}
+                    checked={settings.buddyMemoryEnabled !== false}
+                    disabled={loading || saving || Boolean(readError)}
+                    data-testid="settings-buddy-memory-switch"
+                    onCheckedChange={(checked) => void onMemoryEnabledChange(checked, "buddy")}
+                  />
+                }
+              />
+            </SettingsGroupCard>
+          ) : null}
+          <MemorySettingsSection
+            memoryEnabled={settings.memoryEnabled === true}
+            memoryService={services.memoryService}
+            onMemoryEnabledChange={onMemoryEnabledChange}
+            disabled={loading || saving || Boolean(readError)}
+            projectMemoryViewerAvailable={isDesktop && isLocal}
+            remoteDevice={!isLocal}
+            workspaceDisplayNames={workspaceDisplayNames}
+          />
+        </>
       ) : null}
     </div>
   );

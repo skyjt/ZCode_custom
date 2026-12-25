@@ -189,3 +189,44 @@ function emptySelectorResult(): MemorySelectorResult {
     selectedMemories: [...EMPTY_SELECTOR_RESULT.selectedMemories],
   };
 }
+
+const BUDDY_QUERY_LIMIT = 512;
+const BUDDY_POINTER_LIMIT = 200;
+const BUDDY_MATCHES_PER_KIND = 2;
+const POINTER = /^\s*[-*]\s+\[([^\]]+)\]\(([^()]+)\)(.*)$/u;
+
+function buddyTerms(value: string): Set<string> {
+  const terms = new Set<string>();
+  // 中文输入经常没有空格，按双字相邻片段匹配标题与索引说明，不把正文先读进内存。
+  for (const part of value.toLowerCase().match(/\p{Script=Han}+|[\p{L}\p{N}]+/gu) ?? []) {
+    if (/\p{Script=Han}/u.test(part)) {
+      for (let i = 1; i < part.length; ++i) terms.add(part.slice(i - 1, i + 1));
+    } else if (part.length > 1) {
+      terms.add(part);
+    }
+  }
+  return terms;
+}
+
+export function selectBuddyMemoryFiles(
+  query: string,
+  index: string,
+  available: ReadonlySet<string>,
+): string[] {
+  const terms = buddyTerms(query.slice(0, BUDDY_QUERY_LIMIT));
+  const scores = new Map<string, number>();
+  for (const line of index.split(/\r?\n/u, BUDDY_POINTER_LIMIT)) {
+    const match = POINTER.exec(line);
+    const file = match?.[2];
+    if (!file || !available.has(file)) continue;
+    const keywords = buddyTerms(match[1] + " " + match[3]);
+    let score = 0;
+    for (const keyword of keywords) if (terms.has(keyword)) ++score;
+    if (score > 0 || file.startsWith("core-")) scores.set(file, score);
+  }
+  const ranked = [...scores.keys()].sort((a, b) => scores.get(b)! - scores.get(a)!);
+  return [
+    ...ranked.filter((file) => file.startsWith("core-")).slice(0, BUDDY_MATCHES_PER_KIND),
+    ...ranked.filter((file) => !file.startsWith("core-")).slice(0, BUDDY_MATCHES_PER_KIND),
+  ];
+}

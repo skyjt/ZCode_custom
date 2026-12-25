@@ -267,8 +267,7 @@ function createRuntimeToolExecutor(
     remoteSessionId: runtime.config.remoteSessionId,
     clientMode: runtime.config.clientMode,
     deliveryKind: runtime.config.deliveryKind,
-    getMemoryRoot: () =>
-      deps.memoryRoot ?? resolveEnabledProjectMemoryRoot(runtime.config, runtime.workspaceRoot),
+    getMemoryRoot: () => deps.memoryRoot ?? resolveEnabledProjectMemoryRoot(runtime),
     runtimeScope: runtime.config.taskType === "subagent_child" ? "subagent" : "main",
     syncSubagent:
       runtime.config.taskType === "subagent_child" &&

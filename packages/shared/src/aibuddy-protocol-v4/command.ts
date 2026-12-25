@@ -1,3 +1,8 @@
+import {
+  isBuddyMainSessionId,
+  isBuddyWorkOwner,
+  isBuddyWorkSessionId,
+} from "../aibuddy-task-types-core.js";
 import { genUiModelContextSchema } from "../gen-ui/contract.js";
 import { createSessionRequestedConfigSchema } from "./create-session-config.js";
 import { localTtftContextSchema, localTtftClockSchema } from "../local-ttft/contract.js";
@@ -438,6 +443,8 @@ export const ROW_TARGETING_COMMANDS: ReadonlySet<CommandType> = new Set([
 
 // ── 信封 ──
 export const commandEnvelopeSchema = z.object({
+  /** 仅本机 Host 在验证 App Control 的连接和根会话后发送。 */
+  buddyOwnerSessionId: z.string().refine(isBuddyMainSessionId).optional(),
   workspace: v4ColdResumeWorkspaceSchema,
   /** 仅 Host 根据当前附件握手注入；未知 CLI 不发送。 */
   pluginDiscoveryUi: z.literal(true).optional(),
@@ -457,6 +464,52 @@ export const commandEnvelopeSchema = z.object({
   issuedAt: timestampSchema,
 });
 export type CommandEnvelope = z.infer<typeof commandEnvelopeSchema>;
+
+/** Host 和 CLI 在命令准入前使用同一条写入规则。展示来源、clientId 和命令名称均不能代替授权。 */
+export function assertBuddyWorkCommand(envelope: CommandEnvelope): void {
+  const { buddyOwnerSessionId: owner, sessionId, type, payload } = envelope;
+  const deny = (): never => {
+    throw Object.assign(new Error("guard.buddyReadOnly"), { reasonCode: "guard.buddyReadOnly" });
+  };
+  if (type === "createSession") {
+    const { sessionId: created, firstInput } = payload as CommandPayloadMap["createSession"];
+    if (owner || (typeof created === "string" && isBuddyWorkSessionId(created.trim()))) {
+      if (
+        !isBuddyWorkOwner(owner, created) ||
+        firstInput?.source?.kind !== "session" ||
+        firstInput.source.sessionId !== owner
+      )
+        deny();
+    }
+    return;
+  }
+  const work = typeof sessionId === "string" && isBuddyWorkSessionId(sessionId.trim());
+  if (!work && !owner) return;
+  if (work && !owner && type === "resolveInteraction") {
+    // 原生权限卡仍可批准或拒绝，不允许把自由文本当成另一条对话入口。
+    const { answer } = payload as CommandPayloadMap["resolveInteraction"];
+    if (
+      answer &&
+      (answer.optionId === "allowOnce" ||
+        answer.optionId === "allowAlways" ||
+        answer.optionId === "allowSession" ||
+        answer.optionId === "deny") &&
+      !answer.freeText &&
+      !answer.content &&
+      !answer.action
+    )
+      return;
+  }
+  if (!isBuddyMainSessionId(owner) || (work && !isBuddyWorkOwner(owner, sessionId))) deny();
+  if (type === "forkAssistant" && !(payload as CommandPayloadMap["forkAssistant"]).targetCwd)
+    return;
+  if (work && type === "stop") return;
+  if (work && type === "sendText") {
+    const { source } = payload as CommandPayloadMap["sendText"];
+    if (source?.kind === "session" && source.sessionId === owner) return;
+  }
+  deny();
+}
 
 /** 校验信封并按 type 校验 payload（信封 schema 无法静态关联 payload，收口在这里）。 */
 export function parseCommandEnvelope(

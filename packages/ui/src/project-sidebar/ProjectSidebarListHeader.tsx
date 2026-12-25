@@ -1,3 +1,4 @@
+import { NewTaskButtonGroup } from "@/NewTaskButtonGroup.js";
 import { memo, type Ref } from "react";
 import { Bell, Clock, Folder, Hash, ListFilter, Search } from "lucide-react";
 import type { ProjectSidebarProps, ProjectSidebarView } from "@/project-sidebar/contract.js";
@@ -17,10 +18,12 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 // 项目展开不改变搜索或视图；memo 只隔离父更新，真实视图与语言变化仍正常传播。
 export const ProjectSidebarListHeader = memo(function ProjectSidebarListHeader({
   onOpenCommandCenter,
+  onCreate,
   view,
   onViewChange,
   groupedActionsRef,
 }: {
+  onCreate?: () => void;
   onOpenCommandCenter: ProjectSidebarProps["onOpenCommandCenter"];
   view: ProjectSidebarView;
   onViewChange(view: ProjectSidebarView): void;
@@ -42,6 +45,7 @@ export const ProjectSidebarListHeader = memo(function ProjectSidebarListHeader({
         ref={groupedActionsRef}
         className={view === "grouped" ? "flex items-center gap-1" : "hidden"}
       />
+      {onCreate && <NewTaskButtonGroup compact onCreateTask={onCreate} />}
       <ControlHintTooltip
         // 原因：快捷键拼入标题会继承标题样式；用独立 shortcut 复用标准键帽。
         title={intl.formatMessage({ id: "commandCenter.open" })}

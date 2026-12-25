@@ -1,3 +1,4 @@
+import { isBuddyMainSessionId, isBuddyWorkSessionId } from "@aibuddy/shared";
 import { completeNewModelSelection } from "@aibuddy/provider";
 import { useSubagents } from "@/hooks/useSubagents.js";
 import { ToolPresentationCapabilitiesProvider } from "@/ToolCallBlocks/presentationCapabilities.js";
@@ -766,9 +767,11 @@ export function SessionPane({
     remoteSessionId,
     sessionId,
   });
-  const readOnly = workspaceReadOnly || !worktreeAvailable;
+  const buddyWork = isBuddyWorkSessionId(sessionId);
+  const readOnly = workspaceReadOnly || !worktreeAvailable || buddyWork;
   const readOnlyReason =
     workspaceReadOnlyReason ??
+    (buddyWork ? intl.formatMessage({ id: "buddy.session.readOnly" }) : undefined) ??
     (worktreeAvailable
       ? undefined
       : intl.formatMessage({ id: "workspaceSidebar.unavailableLocalDirectory" }));
@@ -2433,8 +2436,9 @@ export function SessionPane({
                       .getWorkspaceState(workspacePath, workspaceIdentity).draftTaskGroupId,
               sessionCreateSource:
                 sessionCreateSource ??
-                useAIbuddySessionStore.getState().getWorkspaceState(workspacePath, workspaceIdentity)
-                  .draftCreateSource,
+                useAIbuddySessionStore
+                  .getState()
+                  .getWorkspaceState(workspacePath, workspaceIdentity).draftCreateSource,
             }
           : recentReceipt
             ? {
@@ -3256,7 +3260,12 @@ export function SessionPane({
   // canRewindFiles 只表达该轮能否撤销（02-projection「会话锁与行级资格」）。旧 CLI 不下发该键、
   // 锁仍写在行上，所以缺失按允许处理。
   const fileRewindLocked = snapshot?.availability.rewindFiles?.allowed === false;
-  const fileRewindAllowedByPane = !readOnly || allowWorkspaceFileRewind;
+  const fileRewindAllowedByPane =
+    !readOnly ||
+    (allowWorkspaceFileRewind &&
+      !buddyWork &&
+      !isBuddyMainSessionId(rootSessionId) &&
+      !isBuddyWorkSessionId(rootSessionId));
   const workspaceFileRewindEnabled = fileRewindAllowedByPane && !fileRewindLocked;
   // 锁定提示只给“锁一解除就能撤销”的场景；只读 pane、运行时未就绪时不提示
   // （docs/ui/task-file-change-summary.md）。
@@ -5979,12 +5988,15 @@ export function SessionPane({
       ),
     [pendingSubagentStops, sessionId, subagents.running],
   );
+  const subagentDirectory = useRef(subagents);
+  subagentDirectory.current = subagents;
   useEffect(() => {
     if (!sessionId || subagents.revision === 0 || !onSyncSubagentSessionTabs) return;
     onSyncSubagentSessionTabs({
       rootSessionId: rootSessionId ?? sessionId,
       parentSessionId: sessionId,
       validChildSessionIds: subagents.childSessionIds,
+      ...(isBuddyMainSessionId(sessionId) ? { buddyProjection: subagentDirectory.current } : {}),
     });
   }, [
     onSyncSubagentSessionTabs,

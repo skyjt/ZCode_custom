@@ -56,7 +56,7 @@ import {
 } from "@/v4/workbenchDragDrop.js";
 import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
 import { isWorkspaceReadOnly } from "@/store/tabStore.js";
-import { TaskTitleOverflowText } from "@/components/TaskTitleOverflowText.js";
+import { BuddyTaskIcon, TaskTitleOverflowText } from "@/components/TaskTitleOverflowText.js";
 import { createTaskWorkbenchDragPreview } from "@/lib/taskWorkbenchDragPreview.js";
 import { resolveTaskSourceLabel } from "@/lib/taskSourceAttribution.js";
 import { logger } from "@/logger.js";
@@ -109,7 +109,9 @@ function areJsonFieldsEqual(left: unknown, right: unknown) {
 }
 
 function getTaskAutomationIdentity(task: AIbuddyTaskMeta): string | undefined {
-  return task.cronAutomationId ?? (task as AIbuddyTaskMeta & { automationId?: string }).automationId;
+  return (
+    task.cronAutomationId ?? (task as AIbuddyTaskMeta & { automationId?: string }).automationId
+  );
 }
 
 function areTaskListItemTaskFieldsEqual(left: AIbuddyTaskMeta, right: AIbuddyTaskMeta) {
@@ -705,6 +707,7 @@ export const MemoTaskItem = memo(function TaskListItem({
               </ControlHintTooltip>
             ) : null}
             {remoteConnectionBadge}
+            <BuddyTaskIcon taskId={task.taskId} />
             <TaskTitleOverflowText
               className="text-ui-base text-foreground"
               title={taskTitleWithChanges}
@@ -812,6 +815,7 @@ export const MemoTaskItem = memo(function TaskListItem({
               ) : null}
               {/* 默认行与 timeline 共用远程断连投影，工作流多行布局不改变连接状态。 */}
               {remoteConnectionBadge}
+              <BuddyTaskIcon taskId={task.taskId} />
               <TaskTitleOverflowText
                 className="text-ui-base text-foreground"
                 title={taskTitleWithChanges}

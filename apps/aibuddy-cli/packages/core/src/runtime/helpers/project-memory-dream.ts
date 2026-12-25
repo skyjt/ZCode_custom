@@ -57,7 +57,7 @@ export async function runProjectMemoryDream(
   runtime: AgentRuntimeInternal,
   input: { traceContext: TraceContext },
 ): Promise<void> {
-  const memoryRoot = resolveEnabledProjectMemoryRoot(runtime.config, runtime.workspaceRoot);
+  const memoryRoot = resolveEnabledProjectMemoryRoot(runtime);
   if (!memoryRoot) return;
   if (runtime.isRemoteWorkspace()) return;
   if (!runtime.sessionStore || !runtime.fileSystemPort) return;

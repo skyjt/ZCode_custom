@@ -1,3 +1,4 @@
+import { isBuddyMainSessionId } from "@aibuddy/shared";
 /* oxlint-disable eslint(max-lines) -- 平台事件和分享导入共用同一生命周期。 */
 import { getConversationShareErrorDetails } from "@/lib/conversationShareError.js";
 import { useEffect, useRef, useState } from "react";
@@ -266,6 +267,8 @@ export function useRootPlatformEffects({
         })
       : () => {};
     const disposeNotificationClick = platform.onTaskNotificationClick((taskId: string) => {
+      // Buddy 可能不在当前项目目录中，由本机专属会话入口恢复。
+      if (isBuddyMainSessionId(taskId)) return;
       logger.info("[Root] onTaskNotificationClick:", taskId);
       // 遍历所有 workspace 找到 taskId 所属的 workspace，然后激活对应 tab 并切换任务
       const workspaces = useAIbuddySessionStore.getState().workspaces;

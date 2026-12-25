@@ -7,7 +7,7 @@ describe("桌面侧栏主导航", () => {
     await prepareV4ConversationE2E({ skipProvider: true });
   });
 
-  it("SNAV01：桌面保留自动化和插件市场入口及导航", async () => {
+  it("SNAV01：桌面首行提供 Buddy 和自动化，保留手动新会话和插件市场", async () => {
     for (const theme of ["zai-light", "zai-dark"]) {
       for (const locale of ["zh-CN", "en-US"]) {
         await browser.execute(
@@ -30,10 +30,14 @@ describe("桌面侧栏主导航", () => {
         const navigation = $('[data-testid="sidebar-primary-navigation"]');
         await navigation.waitForDisplayed();
         const automation = navigation.$(`[data-testid="${TID_AUTOMATIONS_OPEN}"]`);
-        const plugins = navigation.$('[data-testid="plugin-store-sidebar-open"]');
+        const buddy = navigation.$('[data-testid="buddy-open"]');
+        await buddy.waitForDisplayed();
+        await buddy.$("svg.lucide-bot").waitForDisplayed();
+        expect(await navigation.$$("button").length).toBe(2);
+        const plugins = $('[data-testid="plugin-store-sidebar-open"]');
         await automation.waitForDisplayed();
         await plugins.waitForDisplayed();
-        const create = navigation.$(`[data-testid="${TID_TASK_NEW_BUTTON}"]`);
+        const create = $(`[data-testid="${TID_TASK_NEW_BUTTON}"]`);
         await create.waitForDisplayed();
         expect(await create.getTagName()).toBe("button");
         expect(await create.getAttribute("type")).toBe("button");
@@ -51,6 +55,14 @@ describe("桌面侧栏主导航", () => {
         await browser.waitUntil(
           async () => (await automation.getAttribute("aria-pressed")) === "true",
         );
+        const background = $('[data-testid="buddy-background"]');
+        const scheduled = $('[data-testid="buddy-scheduled"]');
+        await background.waitForDisplayed();
+        expect(await background.getAttribute("aria-pressed")).toBe("true");
+        await scheduled.click();
+        expect(await scheduled.getAttribute("aria-pressed")).toBe("true");
+        await background.click();
+        expect(await background.getAttribute("aria-pressed")).toBe("true");
         await plugins.click();
         await browser.waitUntil(
           async () => (await plugins.getAttribute("aria-pressed")) === "true",

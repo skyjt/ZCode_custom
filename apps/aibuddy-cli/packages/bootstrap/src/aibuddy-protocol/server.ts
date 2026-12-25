@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { resolveWorkspaceHookTrustIdentityForWorkspace } from "@aibuddy/adapters/config";
 import type { SessionId } from "@aibuddy/contracts";
 import {
+  isBuddyWorkSessionId,
   sessionLifecycleActivationParamsSchema,
   sessionLifecycleParamsSchema,
   sessionLifecycleSnapshotSchema,
@@ -178,6 +179,19 @@ import { createInMemorySessionEventStore } from "@aibuddy/contracts";
 export type { AIbuddyProtocolAgentDependencies, AIbuddyProtocolSessionRecord };
 
 import { closeMcpUiInstance, openMcpUiInstance, validateMcpUiInstance } from "./mcp-ui/index.js";
+const legacySessionMutations = new Set<string>([
+  aibuddyProtocolMethods.sessionCreate,
+  aibuddyProtocolMethods.sessionSend,
+  aibuddyProtocolMethods.sessionStop,
+  aibuddyProtocolMethods.sessionCancelBackgroundTask,
+  aibuddyProtocolMethods.sessionFork,
+  aibuddyProtocolMethods.sessionCompact,
+  aibuddyProtocolMethods.sessionGoal,
+  aibuddyProtocolMethods.sessionSetModel,
+  aibuddyProtocolMethods.sessionSetThoughtLevel,
+  aibuddyProtocolMethods.sessionSetMode,
+]);
+
 const PLUGIN_PREPARATION_MUTATION_METHODS = new Set<string>([
   aibuddyProtocolMethods.pluginsSetEnabled,
   aibuddyProtocolMethods.pluginsInstall,
@@ -655,6 +669,17 @@ export class AIbuddyProtocolAgentServer {
   }
 
   private async dispatchRequest(request: AIbuddyProtocolRequest) {
+    // 旧 session/* 不携带 Host 委派来源。已有会话仍能读取、恢复和释放。
+    const target = (request.params as { sessionId?: unknown } | undefined)?.sessionId;
+    if (
+      legacySessionMutations.has(request.method) &&
+      typeof target === "string" &&
+      isBuddyWorkSessionId(target.trim())
+    ) {
+      throw new ProtocolRequestError(-32010, "Buddy work sessions are read-only", {
+        reasonCode: "guard.buddyReadOnly",
+      });
+    }
     switch (request.method) {
       // ── v4 conversation 通道（竖切，与旧 session/* 并存）──
       case V4_METHODS.connectionFlow: {
@@ -991,6 +1016,7 @@ export class AIbuddyProtocolAgentServer {
           // 认识 {kind:"extension"} 输入来源（sendText / createSession.firstInput）。旧 CLI 会拒绝或
           // 静默剥掉它，Host 据此决定能否代扩展发消息（docs/design/v2/conversation-input-source.md §7）。
           extensionInputSource: true,
+          buddyDelegation: true,
           // 对话引用的 comment / agent 字段会进入模型输入（选区批注）；旧 CLI 会静默剥掉。
           conversationQuoteComment: true,
           // plugins/overview 认识 includeExtensionSummary，并按它在商店信息里带扩展摘要

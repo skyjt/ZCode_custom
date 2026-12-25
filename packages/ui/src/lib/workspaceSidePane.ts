@@ -566,6 +566,8 @@ export interface SyncSubagentSessionTabsRequest {
   rootSessionId: string;
   parentSessionId: string;
   validChildSessionIds: readonly string[];
+  /** 仅传递父会话已提交的子分支摘要，不订阅第二份运行时。 */
+  buddyProjection?: import("@aibuddy/shared/aibuddy-protocol-v4").SubagentProjectionState;
 }
 
 export interface OpenScopedSubagentSideTabRequest extends OpenSubagentSideTabRequest {

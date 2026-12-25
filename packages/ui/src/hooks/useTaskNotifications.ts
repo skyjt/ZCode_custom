@@ -1,3 +1,4 @@
+import { isBuddyMainSessionId } from "@aibuddy/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IPlatformService, TaskNotificationPayload } from "@aibuddy/shared";
 import type { ConversationSnapshot, SessionSummary } from "@aibuddy/shared/aibuddy-protocol-v4";
@@ -185,6 +186,8 @@ export function useWorkspaceTerminalTaskNotifications({
       formatMessage,
     });
     for (const payload of payloads) {
+      // Buddy 由跨项目的 Host 终态事件通知，避免当前工作区再发带有标题的通知。
+      if (isBuddyMainSessionId(payload.taskId)) continue;
       showTaskNotification(platform, payload);
     }
     previousBySessionIdRef.current = nextBySessionId;

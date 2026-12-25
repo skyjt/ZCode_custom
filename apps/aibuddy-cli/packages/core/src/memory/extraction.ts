@@ -10,6 +10,8 @@ const MINIMUM_USER_WORDS = 3;
 export type MemoryExtractionExecutionStatus = "success" | "no-op" | "error" | "aborted";
 
 export interface MemoryExtractionSnapshot {
+  /** Buddy 只持有本轮可见摘要，避免把数百轮工具结果复制进后台任务。 */
+  buddyTurn?: { request: string; response: string; allowCore: boolean };
   boundaryMessageId: MessageId;
   durableMessages: readonly MessageWithParts[];
   memoryRoot: string;
@@ -71,6 +73,7 @@ export function evaluateMemoryExtraction(
   snapshot: MemoryExtractionSnapshot,
   cursor: MessageId | undefined,
 ): MemoryExtractionDecision {
+  if (snapshot.buddyTurn) return { decision: "run", messageCount: 2 };
   const messageCount = countMessagesAfterCursor(snapshot.durableMessages, cursor);
 
   if (containsDirectMemoryWrite(snapshot, cursor)) {

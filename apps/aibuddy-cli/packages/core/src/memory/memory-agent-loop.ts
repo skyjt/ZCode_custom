@@ -1,4 +1,4 @@
-import { isAbsolute } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 
 import type {
   ExecutionShellSelection,
@@ -45,6 +45,7 @@ export interface MemoryAgentLoopResult {
 }
 
 export interface MemoryAgentToolPolicyInput {
+  buddy?: { allowCore: boolean };
   /**
    * Memory executor 实际执行 Bash 用的 shell；Bash 判定按它的语法。必须显式传入（未初始化时传 undefined），
    * 漏传会让判定静默退回 Bash 语法，而 Windows 执行端可能是 cmd.exe。
@@ -69,6 +70,7 @@ const MEMORY_AGENT_MISSING_RESULT = "Tool call returned no result";
  */
 export async function runMemoryAgentLoop(input: {
   abortSignal?: AbortSignal;
+  buddy?: { allowCore: boolean };
   /** executeToolCalls 执行 Bash 用的 shell，必须与执行方是同一份。 */
   bashShellSelection: ExecutionShellSelection | undefined;
   /** 初始 entries：Main 的 provider entries 加 prompt。 */
@@ -122,6 +124,7 @@ export async function runMemoryAgentLoop(input: {
     const allowedCalls: ExecutableToolCall[] = [];
     for (const toolCall of toolCalls) {
       const decision = evaluateMemoryAgentToolPolicy({
+        buddy: input.buddy,
         bashShellSelection: input.bashShellSelection,
         rootDir: input.rootDir,
         toolCall,
@@ -179,6 +182,28 @@ export function evaluateMemoryAgentToolPolicy(
     contract.sideEffectScope === "network"
   )
     return denyMemoryAgentTool(input.rootDir);
+
+  if (input.buddy) {
+    const path = stringProperty(input.toolCall.input, "file_path");
+    const file = path && basename(path);
+    const name = input.toolCall.name;
+    if (
+      path &&
+      file &&
+      isAbsolute(path) &&
+      path === resolve(path) &&
+      dirname(path) === resolve(input.rootDir) &&
+      /^[\p{L}\p{N}_ .-]+\.md$/u.test(file) &&
+      (name === "Read" || name === "Write" || name === "Edit") &&
+      isContainedMarkdownMutation(input) &&
+      (file === "MEMORY.md" ||
+        file.startsWith("case-") ||
+        (input.buddy.allowCore && file.startsWith("core-")))
+    ) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Only direct Buddy Markdown files may be read or updated." };
+  }
 
   if (input.toolCall.name === "Write" || input.toolCall.name === "Edit") {
     return isContainedMarkdownMutation(input)

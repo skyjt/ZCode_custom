@@ -7,7 +7,9 @@ import {
   type ComponentType,
   type SVGProps,
 } from "react";
-import { CircleCheck, RotateCcw, TriangleAlert } from "lucide-react";
+import { BuddyAutomationOverview } from "@/project-sidebar/index.js";
+import type { BuddyNavigationProps } from "@/project-sidebar/contract.js";
+import { ChevronLeft, CircleCheck, RotateCcw, TriangleAlert } from "lucide-react";
 import {
   AUTOMATION_CREATE_LIMIT,
   isAutomationCreateLimitError,
@@ -138,7 +140,7 @@ import {
 } from "@/settings/saved-workflows/SavedWorkflowsSection.js";
 import { AutomationTemplateSkeletonGrid } from "@/settings/AutomationTemplateSkeletonGrid.js";
 
-interface AutomationsSectionProps {
+interface AutomationsSectionProps extends BuddyNavigationProps {
   workspacePath?: string | null;
   workspaceIdentity?: string;
   /** 「Create via chat」:切到会话让 agent 用 CronCreate 创建;缺省则回退到手动创建整页。
@@ -311,7 +313,9 @@ export function canRestartAutomation(
   return automation.lifecycleStatus === "failed";
 }
 
-export function canToggleAutomation(automation: Pick<AIbuddyAutomation, "lifecycleStatus">): boolean {
+export function canToggleAutomation(
+  automation: Pick<AIbuddyAutomation, "lifecycleStatus">,
+): boolean {
   return automation.lifecycleStatus !== "completed" && automation.lifecycleStatus !== "failed";
 }
 
@@ -512,7 +516,47 @@ function AutomationStatusFilterEmpty() {
   );
 }
 
-export function AutomationsSection({
+/** 先展示执行事实。仅从“管理”或既有深链进入完整的编辑、工作流与运行历史页。 */
+export function AutomationsSection(props: AutomationsSectionProps) {
+  const [destination, setDestination] = useState<{ id?: string; detail: boolean } | null>(null);
+  if (!props.onOpenBuddy || !props.workspacePath) return <AutomationManager {...props} />;
+  const requested = Boolean(
+    props.openAutomationId || props.openAutomationTab || props.openWorkflow,
+  );
+  if (!destination && !requested) {
+    return (
+      <BuddyAutomationOverview
+        workspacePath={props.workspacePath}
+        workspaceIdentity={props.workspaceIdentity}
+        buddySideSessions={props.buddySideSessions}
+        onOpenBuddySideSession={props.onOpenBuddySideSession}
+        onOpenBuddy={props.onOpenBuddy}
+        onOpenSession={props.onOpenSession}
+        onManage={(id) => setDestination({ id, detail: Boolean(id) })}
+      />
+    );
+  }
+  return (
+    <AutomationManager
+      {...props}
+      openAutomationId={props.openAutomationId ?? destination?.id}
+      onOpenAutomationConsumed={() => {
+        setDestination({ detail: Boolean(props.openAutomationId) || !!destination?.detail });
+        if (requested) props.onOpenAutomationConsumed?.();
+      }}
+      onOpenWorkflowConsumed={() => {
+        setDestination({ detail: false });
+        props.onOpenWorkflowConsumed?.();
+      }}
+      onOverview={() => setDestination(null)}
+      fromOverviewDetail={!!destination?.detail}
+    />
+  );
+}
+
+function AutomationManager({
+  onOverview,
+  fromOverviewDetail,
   workspacePath,
   workspaceIdentity,
   onCreateViaChat,
@@ -525,7 +569,7 @@ export function AutomationsSection({
   openWorkflow,
   onOpenWorkflowConsumed,
   onOpenSession,
-}: AutomationsSectionProps) {
+}: AutomationsSectionProps & { onOverview?: () => void; fromOverviewDetail?: boolean }) {
   const { intl, locale } = useAIbuddyIntl();
   const platform = usePlatform();
   const { clientScenesService, offPeakTaskService, aibuddyAgentService } = useServices();
@@ -1361,7 +1405,9 @@ export function AutomationsSection({
           }
           createBlocked={view.mode === "offpeak-create" && offPeakCreateGrey.reason !== null}
           createBlockedTooltip={offPeakCreateGrey.tooltip}
-          onBack={() => setView({ mode: "list" })}
+          onBack={() =>
+            fromOverviewDetail && onOverview ? onOverview() : setView({ mode: "list" })
+          }
           onSubmit={handleOffPeakSubmit}
           onOpenSession={onOpenSession}
           onDelete={(task) => void handleOffPeakDelete(task)}
@@ -1388,7 +1434,9 @@ export function AutomationsSection({
             operationId?.startsWith("automation:update") ||
             false
           }
-          onBack={() => setView({ mode: "list" })}
+          onBack={() =>
+            fromOverviewDetail && onOverview ? onOverview() : setView({ mode: "list" })
+          }
           onSubmit={handleEditSubmit}
           onRunNow={(automation) => handleRunNow(automation, "editor")}
           onToggle={handleToggle}
@@ -1425,6 +1473,18 @@ export function AutomationsSection({
   // 并排，30/34 沿用 h1 的页面标题层级；副标题随标签换。
   const pageHeader = (
     <div className="flex flex-col gap-3">
+      {onOverview && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start text-foreground-subtle"
+          data-testid="buddy-overview"
+          onClick={onOverview}
+        >
+          <ChevronLeft aria-hidden />
+          {intl.formatMessage({ id: "buddy.overview" })}
+        </Button>
+      )}
       <AutomationsPageTitle
         workflowTabEnabled={dynamicWorkflowEnabled}
         value={pageTab}

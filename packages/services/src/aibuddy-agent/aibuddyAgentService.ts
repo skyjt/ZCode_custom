@@ -1,5 +1,6 @@
 import {
   V4_SESSION_DELETION_PREVIEW_BATCH_MAX,
+  assertBuddyWorkCommand,
   v4SessionDeletionPreviewSchema,
   v4SessionDeletionPreviewBatchResultSchema,
   v4SessionDeletionResultSchema,
@@ -29,7 +30,11 @@ import {
 } from "@aibuddy/shared/conversation-telemetry";
 import { resolveWorkspaceTelemetryDetail, type RendererTelemetryEventPayload } from "@aibuddy/shared";
 import { isAuxiliarySessionKind } from "@aibuddy/shared";
-import { createAppControlReverseRpc } from "#src/app-control/index.js";
+import {
+  createAppControlReverseRpc,
+  authorizeBuddyCommand,
+  requireOrdinarySession,
+} from "#src/app-control/index.js";
 import type { AppControlService } from "#src/app-control/contract.js";
 import { SessionControlError } from "@aibuddy/session-control/contracts";
 import {
@@ -107,6 +112,7 @@ import {
   AIBUDDY_AGENT_PROVIDER_NOT_READY_REASON,
   AIBUDDY_MODEL_REASONING_SEPARATOR,
   isRemoteWorkspaceIdentity,
+  isBuddyMainSessionId,
   AIBUDDY_PROTOCOL_NAME,
   AIBUDDY_PROTOCOL_VERSION,
   aibuddyMcpListResultSchema,
@@ -1202,6 +1208,7 @@ interface CreateAIbuddyAgentServiceBaseOptions extends Omit<
   ) => Promise<T>;
   resolveSessionRuntimePreferences?: (
     scope: AIbuddySessionRuntimePreferencesScope,
+    localBuddy: boolean,
   ) => Promise<AIbuddySessionRuntimePreferencesResult>;
   /** manual run 落库后由当前 host 直接派发；返回时 prompt 必须已被 session 接受。 */
   onAutomationManualRunRequested?: (params: {
@@ -1719,6 +1726,7 @@ export function createAIbuddyAgentService(
    * （apps/aibuddy-cli/docs/design/v2/conversation-input-source.md §7）。
    */
   const extensionInputSourceClients = new WeakSet<AIbuddyProtocolClient>();
+  const buddyDelegationClients = new WeakSet<AIbuddyProtocolClient>();
   /** 在 runtime/capabilities 中声明 conversationQuoteComment 的 CLI 连接（选区批注）。 */
   const conversationQuoteCommentClients = new WeakSet<AIbuddyProtocolClient>();
   function cancelWaitingWorkspaceStartup(workspaceKey: string): void {
@@ -3071,7 +3079,12 @@ export function createAIbuddyAgentService(
                 preferences = aibuddySessionRuntimePreferencesResultSchema.parse(
                   // 同一 RPC 承载 runtime 创建与首次执行两个时机；必须继续传递
                   // 已校验的 scope，避免首次执行为了 Shell 再次等待远端 client config。
-                  (await resolveSessionRuntimePreferences?.(parsed.data.scope)) ?? {
+                  (await resolveSessionRuntimePreferences?.(
+                    parsed.data.scope,
+                    isBuddyMainSessionId(parsed.data.sessionId) &&
+                      !workspace.remoteSessionId &&
+                      !isRemoteWorkspaceIdentity(workspace.workspaceIdentity ?? ""),
+                  )) ?? {
                     askUserQuestionAutoResolutionEnabled: true,
                     nativeSearchEnhancementsEnabled: true,
                     memoryEnabled: false,
@@ -4057,6 +4070,7 @@ export function createAIbuddyAgentService(
         // 扩展来源只发给声明该能力的 CLI：旧 CLI 对 sendText 整条拒绝，对 createSession.firstInput
         // 静默剥掉来源，消息会被当成用户亲自输入。
         if (capabilities.extensionInputSource === true) extensionInputSourceClients.add(client);
+        if (capabilities.buddyDelegation === true) buddyDelegationClients.add(client);
         // 旧 CLI 会静默剥掉引用上的 comment / agent：用户看到批注而模型收不到，入口只对声明者开放。
         if (capabilities.conversationQuoteComment === true) {
           conversationQuoteCommentClients.add(client);
@@ -4505,6 +4519,9 @@ export function createAIbuddyAgentService(
         additionalDirectories: payload.additionalDirectories,
       });
       const sessionId = prepared?.sessionId ?? payload.sessionId;
+      // 创建命令可从旧回执补齐 ID。即使调用方没有给 ID，也必须复验实际预留目标。
+      if (sessionId !== payload.sessionId)
+        assertBuddyWorkCommand({ ...envelope, payload: { ...payload, sessionId } });
       const additionalDirectories =
         prepared?.additionalDirectories ?? payload.additionalDirectories;
       const offPeakToolEnabled = isOffPeakToolSupported(params);
@@ -4660,6 +4677,7 @@ export function createAIbuddyAgentService(
     },
 
     async createSession(params: AIbuddyAgentCreateSessionParams) {
+      requireOrdinarySession(params.sessionId);
       if (options?.prepareSessionCreation) {
         const prepared = await options.prepareSessionCreation({
           ...params,
@@ -6185,6 +6203,7 @@ export function createAIbuddyAgentService(
     },
 
     async sendPrompt(params: AIbuddyAgentSendPromptParams) {
+      requireOrdinarySession(params.sessionId);
       const startedAt = Date.now();
       const client = await getClient(params);
       await ensureAccountProviderConfigSynced({
@@ -6275,6 +6294,7 @@ export function createAIbuddyAgentService(
     },
 
     async compactSession(params: AIbuddyAgentCompactParams) {
+      requireOrdinarySession(params.sessionId);
       const startedAt = Date.now();
       const client = await getClient(params);
       const sessionTraceId = getSessionTraceId(params);
@@ -6317,6 +6337,7 @@ export function createAIbuddyAgentService(
     },
 
     async goalSession(params: AIbuddyAgentGoalParams) {
+      requireOrdinarySession(params.sessionId);
       const startedAt = Date.now();
       const client = await getClient(params);
       logger.info(params.inputId, "开始请求 AIbuddy Protocol session/goal", {
@@ -6413,6 +6434,7 @@ export function createAIbuddyAgentService(
     },
 
     async setModel(params: AIbuddyAgentSetModelParams) {
+      requireOrdinarySession(params.sessionId);
       const startedAt = Date.now();
       const client = await getClient(params);
       logger.info(undefined, "开始请求 AIbuddy Protocol session/setModel", {
@@ -6457,6 +6479,7 @@ export function createAIbuddyAgentService(
     },
 
     async setThoughtLevel(params: AIbuddyAgentSetThoughtLevelParams) {
+      requireOrdinarySession(params.sessionId);
       const client = await getClient(params);
       const snapshot = await client.request(
         aibuddyProtocolMethods.sessionSetThoughtLevel,
@@ -6472,6 +6495,7 @@ export function createAIbuddyAgentService(
     },
 
     async setMode(params: AIbuddyAgentSetModeParams) {
+      requireOrdinarySession(params.sessionId);
       const client = await getClient(params);
       return client.request(
         aibuddyProtocolMethods.sessionSetMode,
@@ -7016,6 +7040,7 @@ export function createAIbuddyAgentService(
     },
 
     async sendConversationCommandV4(params: AIbuddyAgentConversationCommandParams) {
+      const authorized = authorizeBuddyCommand(params);
       const ttft =
         !params.workspaceIdentity?.trim() &&
         !params.remoteSessionId &&
@@ -7059,6 +7084,11 @@ export function createAIbuddyAgentService(
         }
       };
       const client = await measure("host.runtime", () => getClient(params));
+      if (authorized.buddyOwnerSessionId && !buddyDelegationClients.has(client))
+        throw new SessionControlError(
+          "unavailable",
+          "Target CLI does not support Buddy delegation",
+        );
       // 新 Host 可能连接旧 CLI；先检查执行端，避免 z.object 静默丢弃状态后仍执行用户输入。
       const genUiContext = (params.envelope.payload as { genUiContext?: unknown } | null)
         ?.genUiContext;
@@ -7088,7 +7118,9 @@ export function createAIbuddyAgentService(
         params.clientMode ??
         "desktop-continuous";
       let envelope = {
-        ...(await measure("host.envelope", () => buildConversationCommandEnvelope(params, client))),
+        ...(await measure("host.envelope", () =>
+          buildConversationCommandEnvelope({ ...params, envelope: authorized }, client),
+        )),
         inputOrigin:
           commandClientMode === "web-remote-replayable"
             ? ("mobile" as const)

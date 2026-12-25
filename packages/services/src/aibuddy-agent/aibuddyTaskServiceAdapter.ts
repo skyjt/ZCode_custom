@@ -9,6 +9,7 @@ import { uploadBotGroupAttachments } from "./groupAttachmentUpload.js";
 /* oxlint-disable eslint(max-lines) -- 迁移期需要在一个门面里集中维护旧 task projection 到 AIbuddy session 的协议适配。 */
 import { createHash, randomUUID } from "node:crypto";
 import { createAIbuddyAgentConnectionScope } from "#src/aibuddy-agent/aibuddyAgentConnectionScope.js";
+import { mkdir } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -185,7 +186,24 @@ import {
 import type { CuaProductMcpServerResolver } from "#src/cua-permission-broker/index.js";
 import { registerMemoryDiagnosticsProvider } from "#src/memoryDiagnostics.js";
 
+// Symbol 不随 RPC 序列化，普通 createTask / session/create 不能指定保留身份。
+const buddyCreation = Symbol("buddy.main");
+function buddyMainId(workspacePath: string): string {
+  return "sess_buddy_main_" + createHash("sha256").update(workspacePath).digest("hex").slice(0, 32);
+}
+export function isLocalBuddyCreation(target: {
+  sessionId?: string;
+  workspacePath: string;
+}): boolean {
+  return (
+    buddyCreation in target &&
+    target[buddyCreation] === true &&
+    target.sessionId === buddyMainId(target.workspacePath)
+  );
+}
+
 interface CreateAIbuddyTaskServiceAdapterOptions {
+  buddyWorkspacePath?: string;
   aibuddyAgentService: IAIbuddyAgentService;
   taskIndexRepo?: TaskIndexRepo;
   // syncer 现在持有 workspace emitter 和 broadcast 入口，adapter 必须共用同一实例，
@@ -260,7 +278,10 @@ export function createAIbuddyTaskServiceAdapter(
 ): AIbuddyTaskServiceAdapter {
   // Bot 原来绕过连接 facade，导致真实附件 admission 缺少可信身份；复用既有 scope，
   // 同一 Bot 接入的附件、命令及对账共用连接，不改变桌面与手机各自的传输模式。
-  const botConnectionScopes = new Map<string, ReturnType<typeof createAIbuddyAgentConnectionScope>>();
+  const botConnectionScopes = new Map<
+    string,
+    ReturnType<typeof createAIbuddyAgentConnectionScope>
+  >();
   function botAgent(workspace: AIbuddyAgentWorkspaceTarget) {
     const key = JSON.stringify([resolveWorkspaceKey(workspace), workspace.remoteSessionId ?? ""]);
     let scope = botConnectionScopes.get(key);
@@ -1723,7 +1744,33 @@ export function createAIbuddyTaskServiceAdapter(
     agentService.disposeAll();
   }
 
+  let openingBuddy: Promise<AIbuddyTaskMeta | null> | undefined;
+  async function resolveBuddySession(
+    workspacePath: string,
+    create: boolean,
+  ): Promise<AIbuddyTaskMeta | null> {
+    const taskId = buddyMainId(workspacePath);
+    const meta = await taskIndexRepo.getTaskMeta({ workspacePath, taskId });
+    // 项目归属的预留行没有 CLI 时间戳，创建中断后只能重试原 ID。
+    if (meta && meta.createdAt > 0) return { ...meta, title: "Buddy" };
+    if (!create) return null;
+    await mkdir(workspacePath, { recursive: true, mode: 0o700 });
+    const request = { workspacePath, projectId: null, [buddyCreation]: taskId };
+    const created = await service.createTask(request);
+    if (created.taskId !== taskId) throw new Error("buddy.unexpected-session-id");
+    return { ...created, title: "Buddy" };
+  }
+
   const service: AIbuddyTaskServiceAdapter = {
+    async getBuddySession({ create }) {
+      const workspacePath = options.buddyWorkspacePath;
+      if (!workspacePath) return null;
+      if (create !== true) return resolveBuddySession(workspacePath, false);
+      openingBuddy ??= resolveBuddySession(workspacePath, true).finally(() => {
+        openingBuddy = undefined;
+      });
+      return openingBuddy;
+    },
     async initialize(params) {
       const result = await options.aibuddyAgentService.initialize(params);
       return {
@@ -1799,8 +1846,15 @@ export function createAIbuddyTaskServiceAdapter(
           sessionId,
         });
       } else {
+        const mainId =
+          buddyCreation in params && typeof params[buddyCreation] === "string"
+            ? params[buddyCreation]
+            : undefined;
         snapshot = await options.aibuddyAgentService.createSession({
           ...target,
+          ...(mainId
+            ? { sessionId: mainId, [buddyCreation]: true, titleGenerationEnabled: false }
+            : {}),
           projectId: params.projectId ?? null,
           additionalDirectories: params.additionalDirectories,
           sessionTraceId: createSessionTraceId(),
@@ -3906,7 +3960,8 @@ function textFromParts(parts: readonly AIbuddyMessagePart[]): string {
 function reasoningFromParts(parts: readonly AIbuddyMessagePart[]): string | undefined {
   const text = parts
     .filter(
-      (part): part is Extract<AIbuddyMessagePart, { type: "reasoning" }> => part.type === "reasoning",
+      (part): part is Extract<AIbuddyMessagePart, { type: "reasoning" }> =>
+        part.type === "reasoning",
     )
     .map((part) => part.text)
     .join("");
@@ -5538,7 +5593,9 @@ function apiRetryFromSessionInfoPayload(
     return runtimeRetry;
   }
 
-  const metaRetry = normalizeAIbuddyApiRetryStatus(asRecord(asRecord(payload._meta).aibuddy).apiRetry);
+  const metaRetry = normalizeAIbuddyApiRetryStatus(
+    asRecord(asRecord(payload._meta).aibuddy).apiRetry,
+  );
   if (metaRetry !== undefined) {
     return metaRetry;
   }
