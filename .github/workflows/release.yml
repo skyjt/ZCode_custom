@@ -58,7 +58,12 @@ jobs:
           cache: pnpm
       - name: Install pinned dependencies and Electron
         run: |
-          pnpm install --frozen-lockfile --ignore-scripts
+          log=$(mktemp)
+          # 仅重试 hoisted 安装期间临时目录消失的错误，保留锁文件校验。
+          if ! pnpm install --frozen-lockfile --ignore-scripts 2>&1 | tee "$log"; then
+            grep -Eq 'ERR_PNPM_ENOENT.*rename.*_tmp_' "$log" || exit 1
+            pnpm install --frozen-lockfile --ignore-scripts
+          fi
           node node_modules/electron/install.js
       - name: Prepare local runtime
         run: pnpm --filter @aibuddy/desktop prepare:runtime-assets

@@ -10,7 +10,7 @@ import { access, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "nod
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import { downloadPrebuiltArchive } from "../../../scripts/prebuilt-binary-download.mjs";
-import { extractPrebuiltArchive } from "../../../scripts/prebuilt-binary-extract.mjs";
+import { extract as extractTar } from "tar";
 
 // engines.node 必须接受 Electron 自带的 Node（Electron 44 = Node 24.21）；升级时同步更新摘要。
 export const BUNDLED_NPM_VERSION = "12.2.0";
@@ -59,7 +59,8 @@ export function bundledNpmTarballUrl(version) {
 export async function stageBundledNpm({
   cacheDir,
   download = downloadPrebuiltArchive,
-  extract = extractPrebuiltArchive,
+  extract = ({ archivePath, extractDir }) =>
+    extractTar({ file: archivePath, cwd: extractDir, strict: true }),
   glmDir,
   integrity = BUNDLED_NPM_INTEGRITY,
   version = BUNDLED_NPM_VERSION,
@@ -67,7 +68,14 @@ export async function stageBundledNpm({
   const tarballPath = await ensureVerifiedTarball({ cacheDir, download, integrity, version });
   const workDir = await mkdtemp(join(tmpdir(), "aibuddy-bundled-npm-"));
   try {
-    extract({ archiveExt: "tgz", archivePath: tarballPath, cwd: workDir, extractDir: workDir });
+    // Windows 上缓存与临时目录可能跨盘，GNU tar 会把 D: 当成远端主机。
+    // 用现有的 Node tar 直接打开已验真的文件，解包完成后才能检查入口。
+    await extract({
+      archiveExt: "tgz",
+      archivePath: tarballPath,
+      cwd: workDir,
+      extractDir: workDir,
+    });
     const packageRoot = join(workDir, NPM_TARBALL_PACKAGE_DIR);
     await assertNpmEntries(packageRoot);
     await patchNpmRunScriptWindowsHide(packageRoot);

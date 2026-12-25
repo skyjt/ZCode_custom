@@ -10,6 +10,7 @@
 - 复用现有 runtime 准备、生产构建及 electron-builder 配置。每个阶段只运行一次；本地 runtime 准备只处理本机资源，远端资源由 `pnpm prepare:remote-assets` 单独生成，桌面内置 Agent、插件与搜索工具完整打包。
 - 先准备本地 runtime、生成 CLI workspace 包的 dist，再执行品牌及 API 回归检查；全新 checkout 不得依赖开发机已有构建缓存。
 - 安装依赖时禁用自动生命周期脚本；显式安装 Electron，使用仓库已提供的 N-API prebuild。Linux node-pty 仍由既有 beforePack 恢复。这避免宿主 Ubuntu 的临时原生编译物进入 Debian 10 包；所需原生绑定必须通过成包测试。
+- 正式版安装锁定依赖时，若 pnpm 在重命名暂存目录时遇到 ENOENT，沿用同一锁文件重试一次。其他错误或再次失败直接停止。随包 npm 在摘要校验后由桌面构建依赖 tar 解包，支持归档与临时目录位于不同 Windows 盘符，不依赖 Git Bash 对盘符的解释。
 - afterPack 完成 ASAR 重打包后负责恢复 macOS node-pty `spawn-helper` 的执行权限；ASAR 解包不保留 unpacked 文件的可执行位，必须在最终产物上修复。成包终端测试必须执行真实 shell 并收到输出。
 - Debian 包声明 glibc 2.28 及桌面运行依赖。检查最终 deb（包括 app.asar 解包内容）内每个 ELF 的架构和所需 GLIBC、GLIBCXX、CXXABI 版本；不能仅检查 deb 的 Depends。
 - 两种 deb 均放入对应架构的 Debian 10 Buster 容器安装，在 Xvfb 下启动真实成包应用，并验证首页、node:sqlite 及 node-pty。macOS/Windows 也启动各自成包应用验证相同基础能力。

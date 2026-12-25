@@ -208,19 +208,24 @@ describe("stageBundledNpm", () => {
   it("reuses a verified cached tarball without downloading", async () => {
     const root = await makeRoot();
     const fake = await createFakeNpmTarball(root);
-    const cacheDir = join(root, "cache");
+    // Windows 缓存常在 D:，临时目录在 C:。在 Linux 上也覆盖含冒号的归档参数。
+    const cacheDir = join(root, process.platform === "win32" ? "npm cache" : "D: npm cache");
     await mkdir(cacheDir, { recursive: true });
     await copyFile(fake.tarballPath, join(cacheDir, "npm-1.2.3.tgz"));
     const download = vi.fn();
-
-    await stageBundledNpm({
-      cacheDir,
-      download,
-      glmDir: join(root, "glm"),
-      integrity: fake.integrity,
-      version: "1.2.3",
-    });
-
+    // 仅用 Node 已安装的构建依赖，不依赖 PATH 中提供某一版系统 tar。
+    vi.stubEnv("PATH", "");
+    try {
+      await stageBundledNpm({
+        cacheDir,
+        download,
+        glmDir: join(root, "glm"),
+        integrity: fake.integrity,
+        version: "1.2.3",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(download).not.toHaveBeenCalled();
   });
 

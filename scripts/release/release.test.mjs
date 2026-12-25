@@ -62,6 +62,52 @@ test("release workflow covers the five requested targets and gates publication",
   assert.match(commands[smoke].run, /AIBUDDY_BUDDY_SMOKE=.*matrix.arch == 'x64' && '1' \|\| '0'/);
 });
 
+test(
+  "only retry a missing pnpm staging directory once",
+  { skip: process.platform !== "linux" },
+  async () => {
+    const workflow = parse(await readFile(".github/workflows/release.yml", "utf8"));
+    const step = workflow.jobs.build.steps.find((s) => s.name?.startsWith("Install pinned"));
+    const cwd = await mkdtemp(join(tmpdir(), "aibuddy-retry-"));
+    const missing = "ERR_PNPM_ENOENT rename node_modules/_tmp_123";
+    try {
+      for (const [message, again, attempts, success] of [
+        ["ok", 0, 1, true],
+        [missing, 0, 2, true],
+        [missing, 1, 2, false],
+        ["ERR_PNPM_OUTDATED_LOCKFILE", 0, 1, false],
+        ["ERR_PNPM_ENOENT other", 0, 1, false],
+      ]) {
+        const stubs = `
+        pnpm() {
+          echo "attempt $*"
+          echo "$MSG"
+          if [[ $MSG == ok ]]; then return 0; fi
+          if ! test -e "$log.once"; then touch "$log.once"; return 2; fi
+          return "$AGAIN"
+        }
+        node() { echo "install electron"; }
+      `;
+        const result = await promisify(execFile)(
+          "bash",
+          ["-eo", "pipefail", "-c", stubs + step.run],
+          {
+            env: { ...process.env, MSG: message, AGAIN: String(again), TMPDIR: cwd },
+          },
+        ).catch((error) => error);
+        assert.equal(!result.code, success);
+        assert.equal(result.stdout.includes("install electron"), success);
+        assert.equal(
+          result.stdout.split("attempt install --frozen-lockfile --ignore-scripts").length - 1,
+          attempts,
+        );
+      }
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
+
 test("desktop packaging retains strict dependency collection without the shadcn CLI", async () => {
   const ui = JSON.parse(await readFile("packages/ui/package.json", "utf8"));
   assert.equal(ui.dependencies.shadcn, undefined);
