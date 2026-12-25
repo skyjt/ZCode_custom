@@ -51,6 +51,12 @@ export const appListSessionsInputSchema = z.strictObject({
     .optional()
     .describe("A project from ListProjects, replayed exactly as that result returned it."),
   archived: z.enum(["exclude", "include", "only"]).default("exclude"),
+  searchIn: z
+    .enum(["title", "messages"])
+    .optional()
+    .describe(
+      "messages searches indexed conversation text only in the current project. Provide a short literal query.",
+    ),
   ...queryShape,
 });
 // 省略过滤条件时搜索发现范围。
@@ -121,7 +127,12 @@ export const listProjectsResultSchema = z.strictObject({
 });
 // App 列表必须解释真实搜索范围；CLI 继续使用原有列表 schema。
 export const appListSessionsResultSchema = listSessionsResultSchema.extend({
-  sessions: z.array(sessionSummarySchema.extend({ session: appSessionRefSchema })),
+  sessions: z.array(
+    sessionSummarySchema.extend({
+      session: appSessionRefSchema,
+      matchedText: z.string().min(1).max(140).optional(),
+    }),
+  ),
   searchScope: appSearchScopeSchema,
 });
 export type AppListSessionsResult = z.infer<typeof appListSessionsResultSchema>;

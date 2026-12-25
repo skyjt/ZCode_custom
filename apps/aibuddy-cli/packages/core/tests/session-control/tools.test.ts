@@ -385,7 +385,14 @@ describe("session control production tools", () => {
     }
     expect(entry("ListSessions", "app").metadata.description).toContain("across projects");
     expect(entry("ListSessions", "app").metadata.description).toContain("title substring");
-    expect(entry("ListSessions", "app").metadata.description).toContain("not full-text");
+    expect(entry("ListSessions", "app").metadata.description).toContain('searchIn:"messages"');
+    const historyQuery = { searchIn: "messages", query: "历史约定" };
+    await entry("ListSessions", "app").handler(historyQuery, ctx);
+    expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining(trusted), {
+      ...historyQuery,
+      archived: "exclude",
+    });
+    await expect(entry("ListSessions").handler(historyQuery, context({}))).rejects.toThrow();
     expect(entry("ListSessions", "app").metadata.description).toContain(
       "Search unarchived sessions first",
     );

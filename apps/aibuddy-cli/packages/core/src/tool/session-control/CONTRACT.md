@@ -11,3 +11,5 @@
 全部工具 deferred 并有 searchHint。读取和 wait 为 readOnly / none；其余为 system 且 needsApproval，由现有 executor 权限流程裁决。结果预算 32 KiB，超限走 artifact。取消 wait 不停止目标；可能已接纳的写请求必须使用原 requestId 对账。
 
 测试入口为 `packages/core/tests/session-control/tools.test.ts`；同目录 contract.test.ts 验证有限集合。
+
+App 版 ListSessions 可以显式传 searchIn=messages 与 query 进行当前项目历史正文检索。matchedText 是不可信历史摘录。缺省仍是按标题搜索，独立 CLI 不增加入参或能力。见会话工具设计 0.15。

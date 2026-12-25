@@ -206,6 +206,45 @@ describe("CLI owner boundary", () => {
 });
 
 describe("App side effect boundaries", () => {
+  it("limits history snippets to body read grants and rejects unrequested excerpts", async () => {
+    const { control, ctx, ports } = appFixture();
+    const project = { kind: "app" as const, projectId: "p", sourceServerId: "source-a" };
+    const scope = { ...project, scope: "project" as const };
+    const caller = { ...ctx, rootSession: { ...appRoot, project }, allowedScopes: [scope] };
+    const searchScope = { scopes: [scope], unavailableSources: [] };
+    const session = { ...appTarget, project };
+    const row = {
+      session,
+      title: "task",
+      availableActions: [],
+      status: "idle" as const,
+      matchedText: "约定离线运行",
+    };
+    const result = { sessions: [row], searchScope };
+    ports.app.sessions.listSessions = vi.fn(async () => result);
+    const query = { searchIn: "messages" as const, query: "离线" };
+    await expect(control.listSessions(caller, query)).resolves.toEqual(result);
+    expect(ports.calls[0]?.input).toMatchObject({ action: "readSession", scope });
+    await expect(
+      control.listSessions({ ...caller, allowedScopes: [], discoveryScopes: [scope] }, query),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      control.listSessions(caller, { ...query, project: { ...project, projectId: "other" } }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(control.listSessions(caller, { ...query, query: " " })).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+    await expect(control.listSessions(caller, { query: "离线" })).rejects.toMatchObject({
+      code: "invalid_output",
+    });
+    ports.app.sessions.listSessions = async () => ({
+      ...result,
+      sessions: [{ ...row, session: { ...session, project: { ...project, projectId: "other" } } }],
+    });
+    await expect(control.listSessions(caller, query)).rejects.toMatchObject({
+      code: "invalid_output",
+    });
+  });
   it("defaults to discovery across projects and sources even when the root is unclassified", async () => {
     const { control, ctx, ports } = appFixture();
     const discoveryScopes: AppScope[] = [

@@ -42,6 +42,7 @@ import {
   assertOutputScope,
   assertOutputSession,
   projectScope,
+  sameScope,
   scopeAllows,
   sessionScope,
 } from "#session-control/domain/reference-scope";
@@ -63,6 +64,25 @@ function assertSearchScope(search: AppSearchScope, grants: readonly AccessGrant<
   // legacy 来源可能没有可授予的项目范围；不可用来源仅作诊断，不能据此放行范围或列表行。
   if (search.scopes.some((scope) => !grants.some((grant) => scopeAllows(grant.scope, scope))))
     throw new SessionControlError("invalid_output", "Owner returned an unauthorized search scope");
+}
+
+// 历史正文沿用读取权限，不能把跨项目标题发现权升级成读取权。
+function historyScope(
+  ctx: AppTrustedContext,
+  input: { query?: string; project?: AppSessionRef["project"] },
+): AppScope {
+  if (ctx.caller === "client")
+    throw new SessionControlError("forbidden", "Message search needs a root session");
+  if (!input.query?.trim() || input.query.length > 80 || /[\r\n\0]/u.test(input.query))
+    throw new SessionControlError("invalid_input", "Provide a single line of 1 to 80 characters");
+  const root = ctx.rootSession;
+  const scope = root.project ? projectScope(root.project) : (sessionScope(root) as AppScope);
+  if (
+    (input.project && !sameScope(scope, projectScope(input.project))) ||
+    scope.sourceServerId !== root.sourceServerId
+  )
+    throw new SessionControlError("forbidden", "Message search is limited to the current project");
+  return scope;
 }
 
 export function createAppSessionControl(ports: AppSessionControlDependencies): AppSessionControl {
@@ -104,11 +124,16 @@ export function createAppSessionControl(ports: AppSessionControlDependencies): A
       const input = parseInput(appListSessionsInputSchema, raw);
       assertActive(ctx);
       // 默认补 caller 条件会在标题匹配前漏掉其他项目；仅显式过滤可收窄 Host 发现范围。
-      const scopes: readonly AppScope[] = input.project
-        ? [projectScope(input.project)]
-        : (ctx.discoveryScopes ?? ctx.allowedScopes);
+      const history = input.searchIn === "messages" ? historyScope(ctx, input) : undefined;
+      const scopes: readonly AppScope[] = history
+        ? [history]
+        : input.project
+          ? [projectScope(input.project)]
+          : (ctx.discoveryScopes ?? ctx.allowedScopes);
       const grants = await Promise.all(
-        scopes.map((scope) => authorize(ports.access, ctx, "listSessions", scope)),
+        scopes.map((scope) =>
+          authorize(ports.access, ctx, history ? "readSession" : "listSessions", scope),
+        ),
       );
       const result = parseOutput(
         appListSessionsResultSchema,
@@ -117,6 +142,17 @@ export function createAppSessionControl(ports: AppSessionControlDependencies): A
       assertActive(ctx);
       assertSearchScope(result.searchScope, grants);
       for (const item of result.sessions) {
+        if (history) {
+          assertOutputAuthorized(item.session, ctx);
+          if (
+            !item.matchedText ||
+            !scopeAllows(history, sessionScope(item.session), item.session) ||
+            (ctx.caller !== "client" && item.session.sessionId === ctx.rootSession.sessionId)
+          )
+            throw new SessionControlError("invalid_output", "Invalid project history match");
+        } else if (item.matchedText !== undefined) {
+          throw new SessionControlError("invalid_output", "Unrequested history excerpt");
+        }
         // 只在输出复验时使用实际成功搜索范围，不改写 owner 收到的操作权限。
         assertOutputAuthorized(item.session, { ...ctx, allowedScopes: result.searchScope.scopes });
         const classified = item.session.project;

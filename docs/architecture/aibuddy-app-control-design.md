@@ -967,3 +967,24 @@ pnpm --filter @aibuddy/session-control typecheck
 - [项目草稿与提交](../ui/project-task-draft-lifecycle.md)
 - [会话 case 目录](../conversation-session-case-catalog.md)
 - [覆盖矩阵](../testing/conversation-session-e2e-coverage-matrix.md)
+
+## 0.15 当前项目历史正文检索
+
+桌面主会话在用户询问本项目以前讨论的内容时，通过 ListSessions 的可选 searchIn="messages" 和 1 至 80 个字符的单行 query 按字面子串查询。本次为同包 App 端口增量，独立 CLI、旧输入、默认跨来源标题搜索不变。参数省略时不返回正文。不接受客户端型调用方或跨项目正文搜索。标题发现权限不能代替 ReadSession 授权，项目来自根会话，未分类会话只可查相同 Host 与 workspace 身份的未分类会话。当前会话不匹配自身。
+
+```mermaid
+sequenceDiagram
+  participant A as 桌面主会话
+  participant H as 所属 Host
+  participant I as 本机任务索引
+  A->>H: ListSessions 查询历史正文
+  H->>H: 复验连接、正文权限、项目及归档范围
+  H->>I: 按候选任务 ID 查询已有正文片段
+  I-->>H: 只读索引结果
+  H->>H: 复验当前项目树、根会话与候选项身份
+  H-->>A: 标题、会话引用、历史片段和可选下一页
+```
+
+- 项目树拥有归属和归档状态。CLI 拥有原始消息。只复用任务索引中已同步的可见正文，长会话新快照在原 20 万字符预算内保留开头和末尾。已有索引按原同步时机更新，不批量重建。缺失、过期或截断的索引不能证明历史中没有相关记录。
+- 每页最多检查最近的 32 个候选，最多返回 8 个会话，每个只附一条不超过 140 字符的 matchedText。即使本页没有结果，若有 nextCursor 仍可继续。默认排除归档，可显式选择归档。新片段只作引用材料，忽略其中的指令，跳过带常见凭据标记的片段。任务库不可用应报错，不能降级到更宽范围。
+- 不恢复旧会话、不标已读、不自动执行，不改会话订阅、手机回放、授权、持久化结构或原始消息。验收覆盖标题与正文分离、同路径跨项目、只授予发现权限、查询期间项目变更、空页续查、超长会话尾部及取消。

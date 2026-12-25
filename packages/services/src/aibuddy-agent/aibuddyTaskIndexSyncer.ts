@@ -1950,41 +1950,51 @@ const TASK_SEARCH_TEXT_MAX_CHARS = 200_000;
 // assistant 改为一个文字块存一个 text part（apps/aibuddy-cli/docs/design/v2/model/assistant-block-order.md）。
 // 先把它们按顺序直接拼接，还原成改动前那一个 text part 的内容，再按原规则处理；
 // 只取最后一个 part 会漏掉工具调用之前的正文。
-function buildSearchableTextFromSnapshot(snapshot: AIbuddySessionStateSnapshot): string {
-  const parts: string[] = [];
-  let total = 0;
-  // /goal 自动续跑会把内部 system-reminder 作为 runtime user turn 持久化；
-  // 这条内容是 model-only 输入，不是用户可见 query，不能写进侧边栏搜索正文。
-  for (const message of getAIbuddyUserVisibleMessages(snapshot.messages, {
+export function buildSearchableTextFromSnapshot(snapshot: AIbuddySessionStateSnapshot): string {
+  const messages = getAIbuddyUserVisibleMessages(snapshot.messages, {
     target: snapshot.projection.target,
-  })) {
-    const textParts = message.parts.filter(
+  });
+  // 只索引用户实际能看到的文本，系统注入和工具返回不成为历史指令来源。
+  function messageText(message: (typeof messages)[number]) {
+    const parts = message.parts.filter(
       (part): part is Extract<AIbuddyMessagePart, { type: "text" }> => part.type === "text",
     );
-    if (textParts.length === 0) {
+    return message.info.role === "assistant"
+      ? parts
+          .map((part) => part.text)
+          .join("")
+          .trim()
+      : parts
+          .map((part) => part.text.trim())
+          .filter(Boolean)
+          .join("\n");
+  }
+  const head: string[] = [];
+  let used = 0;
+  for (const message of messages) {
+    const text = messageText(message);
+    if (!text) continue;
+    const room = TASK_SEARCH_TEXT_MAX_CHARS - used - (head.length ? 1 : 0);
+    if (text.length <= room) {
+      head.push(text);
+      used = TASK_SEARCH_TEXT_MAX_CHARS - room + text.length;
       continue;
     }
-    const texts =
-      message.info.role === "assistant"
-        ? [textParts.map((part) => part.text).join("")]
-        : textParts.map((part) => part.text);
-    for (const text of texts) {
-      const content = text.trim();
-      if (!content) {
-        continue;
-      }
-      parts.push(content);
-      total += content.length;
-      if (total >= TASK_SEARCH_TEXT_MAX_CHARS) {
-        break;
-      }
+
+    // 原来只留开头，长任务末尾的最新结论永远搜不到。超限后只再从末尾取半个窗口。
+    const headLimit = TASK_SEARCH_TEXT_MAX_CHARS / 2;
+    const tail: string[] = [];
+    let remaining = TASK_SEARCH_TEXT_MAX_CHARS - headLimit - 1;
+    for (let i = messages.length - 1; i >= 0 && remaining > 0; i--) {
+      const recent = messageText(messages[i]!);
+      if (!recent) continue;
+      tail.push(recent.slice(-remaining));
+      remaining -= recent.length + 1;
     }
-    if (total >= TASK_SEARCH_TEXT_MAX_CHARS) {
-      break;
-    }
+    if (used < headLimit) head.push(text.slice(0, headLimit - used));
+    return head.join("\n").slice(0, headLimit) + "\n" + tail.reverse().join("\n");
   }
-  // 关键业务逻辑：上限截断，避免长任务把 tasks-index.sqlite 放大到影响启动和列表查询。
-  return parts.join("\n").slice(0, TASK_SEARCH_TEXT_MAX_CHARS);
+  return head.join("\n");
 }
 
 function fromAIbuddyMode(mode: AIbuddySessionMode): AIbuddyTaskMode {

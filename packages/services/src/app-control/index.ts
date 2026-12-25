@@ -13,6 +13,7 @@ import type {
   AppControlService,
   AppControlServiceDependencies,
 } from "#src/app-control/contract.js";
+import { createProjectHistorySearch } from "./history.js";
 import { createAppExecutionPorts } from "#src/app-control/execution.js";
 import {
   appScopeContains,
@@ -136,6 +137,7 @@ export function createAppControlService(deps: AppControlServiceDependencies): Ap
     ...(task.updatedAt ? { updatedAt: new Date(task.updatedAt).toISOString() } : {}),
   });
   const discovery = createAppDiscoveryPorts(summary);
+  const searchHistory = createProjectHistorySearch(deps, summary);
   const control = createAppSessionControl({
     access: {
       async authorize(context, request) {
@@ -184,7 +186,11 @@ export function createAppControlService(deps: AppControlServiceDependencies): Ap
         getAppControlBinding(context);
         return task ? ref(task) : undefined;
       },
-      listSessions: discovery.listSessions,
+      listSessions(context, input, grants) {
+        return input.searchIn === "messages"
+          ? searchHistory(context, input, grants)
+          : discovery.listSessions(context, input, grants);
+      },
       async readSession(context, input, grant) {
         const task = await requireTarget(context, input.session, grant);
         if (input.view === "summary") {
