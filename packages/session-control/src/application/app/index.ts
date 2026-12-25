@@ -73,7 +73,12 @@ function historyScope(
 ): AppScope {
   if (ctx.caller === "client")
     throw new SessionControlError("forbidden", "Message search needs a root session");
-  if (!input.query?.trim() || input.query.length > 80 || /[\r\n\0]/u.test(input.query))
+  if (
+    !input.query?.trim() ||
+    input.query.length > 80 ||
+    input.query.includes("\0") ||
+    /[\r\n]/u.test(input.query)
+  )
     throw new SessionControlError("invalid_input", "Provide a single line of 1 to 80 characters");
   const root = ctx.rootSession;
   const scope = root.project ? projectScope(root.project) : (sessionScope(root) as AppScope);

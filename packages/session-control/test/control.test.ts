@@ -231,9 +231,11 @@ describe("App side effect boundaries", () => {
     await expect(
       control.listSessions(caller, { ...query, project: { ...project, projectId: "other" } }),
     ).rejects.toMatchObject({ code: "forbidden" });
-    await expect(control.listSessions(caller, { ...query, query: " " })).rejects.toMatchObject({
-      code: "invalid_input",
-    });
+    for (const bad of [" ", "a\0b", "a\nb", "a\rb", "字".repeat(81)]) {
+      await expect(control.listSessions(caller, { ...query, query: bad })).rejects.toMatchObject({
+        code: "invalid_input",
+      });
+    }
     await expect(control.listSessions(caller, { query: "离线" })).rejects.toMatchObject({
       code: "invalid_output",
     });
