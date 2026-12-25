@@ -3663,6 +3663,15 @@ const ruRU: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "Содержимое превышает лимит 100 KB, который читает агент; всё сверх него игнорируется. Сократите перед сохранением.",
+  "settings.memory.pinned.title": "Инструкции проекта",
+  "settings.memory.pinned.description":
+    "Только для этого локального проекта. После сохранения инструкции передаются модели в новых сеансах, даже если автоматическая память отключена. Для удаления очистите поле и сохраните. Не вводите конфиденциальные данные.",
+  "settings.memory.pinned.invalid":
+    "Перед сохранением удалите конфиденциальные поля или недопустимые символы.",
+  "settings.memory.pinned.failed":
+    "Не удалось прочитать или сохранить инструкции. Проверьте права доступа к локальной папке.",
+  "settings.memory.pinned.stale":
+    "В другом окне сохранены изменения. Скопируйте нужный текст перед обновлением.",
   "settings.memory.workspaceMemory": "Память рабочего пространства",
   "settings.memoryDescription":
     "Сохранять и повторно использовать долгосрочный контекст в рабочих пространствах. Применяется к новым сеансам и может увеличить число запросов к модели и расход токенов.",
@@ -6473,6 +6482,14 @@ const ruRU: Record<string, string> = {
   "chat.goalVerification.complete": "Цель достигнута, завершаем задачу",
   "chat.goalVerification.pending": "Нужна проверка",
   "chat.goalVerification.recheck": "Проверить снова",
+  "chat.recovery.interrupted": "Задача прервана",
+  "chat.recovery.remaining": "Есть незавершённые шаги",
+  "chat.recovery.progress": "Выполнено {done}/{total}",
+  "chat.recovery.tool": "Последний завершённый вызов · {tool}",
+  "chat.recovery.task": "Продолжить задачу",
+  "chat.recovery.stale": "Проверьте ход выполнения и повторите попытку.",
+  "chat.recovery.prompt":
+    "Сначала проверь фактический ход задачи. Соблюдай исходные требования и разрешения, продолжай только незавершённые шаги. Не повторяй выполненные действия. Если проверка только для чтения не подтверждает результат записи, отправки или щелчка, сначала спроси меня. По завершении проверь результат.",
   "chat.goalVerification.cancelled": "Проверка цели прервана",
   "chat.goalVerification.openSummary": "Развернуть сводку",
   "chat.goalBanner.label": "Цель",

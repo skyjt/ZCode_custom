@@ -3977,6 +3977,12 @@ const hiIN: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "सामग्री 100 KB की सीमा से ज़्यादा है। एजेंट केवल पहले 100 KB पढ़ता है और बाकी सामग्री अनदेखी कर देता है। सहेजने से पहले सामग्री छोटी करें।",
+  "settings.memory.pinned.title": "प्रोजेक्ट के निर्देश",
+  "settings.memory.pinned.description":
+    "केवल इस स्थानीय प्रोजेक्ट के लिए। सेव करने के बाद नए सत्रों में निर्देश मॉडल को भेजे जाते हैं, भले ही स्वचालित मेमोरी बंद हो। हटाने के लिए टेक्स्ट मिटाकर सेव करें। संवेदनशील जानकारी न दें।",
+  "settings.memory.pinned.invalid": "सेव करने से पहले संवेदनशील फ़ील्ड या अमान्य वर्ण हटाएँ।",
+  "settings.memory.pinned.failed": "निर्देश पढ़े या सेव नहीं किए जा सके। स्थानीय फ़ोल्डर की अनुमतियाँ जाँचें।",
+  "settings.memory.pinned.stale": "दूसरी विंडो ने बदलाव सेव किए हैं। रीफ़्रेश करने से पहले ज़रूरी टेक्स्ट कॉपी करें।",
   "settings.memory.workspaceMemory": "वर्कस्पेस मेमोरी",
   "settings.memoryDescription":
     "वर्कस्पेस में लंबे समय का कॉन्टेक्स्ट सहेजें और उसका दोबारा इस्तेमाल करें। यह नए सेशन पर लागू होता है। इससे मॉडल अनुरोधों की संख्या और टोकन की लागत बढ़ सकती है।",
@@ -6715,6 +6721,14 @@ const hiIN: Record<string, string> = {
   "chat.goalVerification.complete": "लक्ष्य पूरा हो गया, टास्क समाप्त हो रहा है",
   "chat.goalVerification.pending": "जाँच बाकी है",
   "chat.goalVerification.recheck": "फिर जाँचें",
+  "chat.recovery.interrupted": "कार्य बाधित हुआ",
+  "chat.recovery.remaining": "अधूरे चरण",
+  "chat.recovery.progress": "{done}/{total} चरण पूरे",
+  "chat.recovery.tool": "पिछला पूरा हुआ टूल · {tool}",
+  "chat.recovery.task": "कार्य जारी रखें",
+  "chat.recovery.stale": "फिर से कोशिश करने से पहले प्रगति जाँचें।",
+  "chat.recovery.prompt":
+    "पहले वर्तमान कार्य की वास्तविक प्रगति जाँचें। मूल आवश्यकताओं और अनुमतियों के अनुसार केवल अधूरे चरण जारी रखें। पूरे हुए काम को न दोहराएँ। यदि केवल पढ़कर पिछले लेखन, भेजने या क्लिक का परिणाम पक्का नहीं कर सकते हैं, तो पहले मुझसे पूछें। अंत में परिणाम की पुष्टि करें।",
   "chat.goalVerification.cancelled": "लक्ष्य की पुष्टि बीच में रुक गई",
   "chat.goalVerification.openSummary": "सारांश का विस्तार करें",
   "chat.goalBanner.label": "लक्ष्य",

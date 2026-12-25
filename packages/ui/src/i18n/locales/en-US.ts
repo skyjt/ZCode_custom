@@ -4121,6 +4121,14 @@ const enUS: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "Content exceeds the 100 KB limit the Agent reads; anything beyond it is ignored. Trim before saving.",
+  "settings.memory.pinned.title": "Project instructions",
+  "settings.memory.pinned.description":
+    "Only for this local project. Saved instructions are sent to the model in new sessions, even with automatic memory off. Clear and save to remove them. Omit sensitive information.",
+  "settings.memory.pinned.invalid": "Remove sensitive fields or invalid characters before saving.",
+  "settings.memory.pinned.failed":
+    "Cannot read or save instructions. Check local folder permissions and try again.",
+  "settings.memory.pinned.stale":
+    "Another window saved changes. Copy any text to keep before refreshing.",
   "settings.memory.workspaceMemory": "Workspace Memory",
   "settings.memoryDescription":
     "Save and reuse long-term context in workspaces. Applies to new sessions and may increase model requests and token costs.",
@@ -6914,6 +6922,14 @@ const enUS: Record<string, string> = {
   "chat.goalVerification.complete": "Goal complete, ending task",
   "chat.goalVerification.pending": "Needs verification",
   "chat.goalVerification.recheck": "Verify again",
+  "chat.recovery.interrupted": "Task interrupted",
+  "chat.recovery.remaining": "Unfinished steps",
+  "chat.recovery.progress": "{done}/{total} steps done",
+  "chat.recovery.tool": "Last completed tool · {tool}",
+  "chat.recovery.task": "Continue task",
+  "chat.recovery.stale": "Check the latest progress before trying again.",
+  "chat.recovery.prompt":
+    "Check the actual progress of the current task first. Follow the original requirements and permissions and continue only unfinished steps. Do not repeat completed actions. If a read-only check cannot confirm a previous write, send or click, ask me first. Verify the result.",
   "chat.goalVerification.cancelled": "Goal verification interrupted",
   "chat.goalVerification.openSummary": "Expand summary",
   "chat.goalBanner.label": "Goal",

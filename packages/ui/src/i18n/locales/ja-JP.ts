@@ -3689,6 +3689,14 @@ const jaJP: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "内容がエージェントの読み込み上限 100 KB を超えています。超過分は無視されます。保存する前に削ってください。",
+  "settings.memory.pinned.title": "プロジェクトの固定指示",
+  "settings.memory.pinned.description":
+    "このローカルプロジェクト専用です。保存後は自動記憶がオフでも新しいセッションでモデルに送信されます。空にして保存すると削除できます。機密情報は含めないでください。",
+  "settings.memory.pinned.invalid": "機密項目や無効な文字を削除してから保存してください。",
+  "settings.memory.pinned.failed":
+    "指示を読み書きできません。ローカルフォルダーの権限を確認してください。",
+  "settings.memory.pinned.stale":
+    "別のウィンドウで変更が保存されました。必要な文章をコピーしてから更新してください。",
   "settings.memory.workspaceMemory": "ワークスペースメモリ",
   "settings.memoryDescription":
     "ワークスペースで長期的なコンテキストを保存して再利用します。新しいセッションに適用され、モデルへのリクエストとトークンのコストが増える場合があります。",
@@ -6491,6 +6499,14 @@ const jaJP: Record<string, string> = {
   "chat.goalVerification.complete": "ゴールを達成したため、タスクを終了します",
   "chat.goalVerification.pending": "要確認",
   "chat.goalVerification.recheck": "再確認",
+  "chat.recovery.interrupted": "タスクが中断されました",
+  "chat.recovery.remaining": "未完了の手順",
+  "chat.recovery.progress": "{done}/{total} 件完了",
+  "chat.recovery.tool": "最後に完了したツール · {tool}",
+  "chat.recovery.task": "タスクを続行",
+  "chat.recovery.stale": "最新の進捗を確認してから再試行してください。",
+  "chat.recovery.prompt":
+    "現在のタスクの進捗をまず確認し、元の要件と権限の範囲で未完了の手順だけを続けてください。完了済みの操作は繰り返さず、前回の書き込み、送信、クリックの結果を読み取り専用の確認で判断できなければ、先に私に聞いてください。完了後に結果を検証してください。",
   "chat.goalVerification.cancelled": "ゴールの検証が中断されました",
   "chat.goalVerification.openSummary": "概要を展開",
   "chat.goalBanner.label": "ゴール",

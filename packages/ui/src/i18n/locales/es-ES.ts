@@ -4174,6 +4174,15 @@ const esES: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "El contenido supera el límite de 100 KB que lee el agente; lo que exceda se ignorará. Redúcelo antes de guardar.",
+  "settings.memory.pinned.title": "Instrucciones del proyecto",
+  "settings.memory.pinned.description":
+    "Solo para este proyecto local. Al guardar, se enviarán al modelo en sesiones nuevas aunque la memoria automática esté desactivada. Borra el texto y guarda para eliminarlas. Evita datos sensibles.",
+  "settings.memory.pinned.invalid":
+    "Elimina los campos sensibles o caracteres no válidos antes de guardar.",
+  "settings.memory.pinned.failed":
+    "No se pueden leer o guardar las instrucciones. Revisa los permisos de la carpeta local.",
+  "settings.memory.pinned.stale":
+    "Otra ventana guardó cambios. Copia el texto que quieras conservar antes de actualizar.",
   "settings.memory.workspaceMemory": "Memoria del espacio de trabajo",
   "settings.memoryDescription":
     "Guarda y reutiliza contexto a largo plazo en los espacios de trabajo. Se aplica a las sesiones nuevas y puede aumentar las solicitudes al modelo y el coste en tokens.",
@@ -7050,6 +7059,14 @@ const esES: Record<string, string> = {
   "chat.goalVerification.complete": "Objetivo completado, finalizando tarea",
   "chat.goalVerification.pending": "Pendiente de verificación",
   "chat.goalVerification.recheck": "Volver a verificar",
+  "chat.recovery.interrupted": "Tarea interrumpida",
+  "chat.recovery.remaining": "Pasos pendientes",
+  "chat.recovery.progress": "{done}/{total} pasos completados",
+  "chat.recovery.tool": "Última herramienta completada · {tool}",
+  "chat.recovery.task": "Continuar tarea",
+  "chat.recovery.stale": "Comprueba el progreso antes de volver a intentarlo.",
+  "chat.recovery.prompt":
+    "Primero comprueba el estado real de la tarea. Respeta los requisitos y permisos originales y continúa solo los pasos pendientes. No repitas acciones realizadas. Si no puedes confirmar una escritura, un envío o un clic mediante una consulta de solo lectura, pregúntame antes de seguir. Verifica el resultado.",
   "chat.goalVerification.cancelled": "Verificación del objetivo interrumpida",
   "chat.goalVerification.openSummary": "Expandir resumen",
   "chat.goalBanner.label": "Objetivo",

@@ -3836,6 +3836,12 @@ const zhCN: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "内容超出 Agent 读取上限 100 KB，超出部分不会生效；请精简后再保存。",
+  "settings.memory.pinned.title": "项目固定要求",
+  "settings.memory.pinned.description":
+    "仅用于当前本机项目。保存后会随新会话发送给模型，无需开启自动记忆。清空并保存即可移除。请勿填写敏感信息。",
+  "settings.memory.pinned.invalid": "请移除敏感字段或无效字符后再保存。",
+  "settings.memory.pinned.failed": "无法读写固定要求，请检查本机目录权限后重试。",
+  "settings.memory.pinned.stale": "其他窗口已更新。请先复制需要保留的内容，再刷新。",
   "settings.memory.workspaceMemory": "工作区记忆",
   "settings.memoryDescription":
     "在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。",
@@ -6435,6 +6441,14 @@ const zhCN: Record<string, string> = {
   "chat.goalVerification.complete": "目标已完成，任务结束",
   "chat.goalVerification.pending": "待核验",
   "chat.goalVerification.recheck": "重新核验",
+  "chat.recovery.interrupted": "任务中断",
+  "chat.recovery.remaining": "有未完成的步骤",
+  "chat.recovery.progress": "已完成 {done}/{total} 项",
+  "chat.recovery.tool": "上次已完成 {tool}",
+  "chat.recovery.task": "继续任务",
+  "chat.recovery.stale": "任务状态已变化，请检查进度后再试。",
+  "chat.recovery.prompt":
+    "请先核对当前任务的实际进展，遵守原要求和授权范围，只继续未完成的步骤。不要重复已经执行的操作。若无法通过只读检查确认之前的写入、发送或点击结果，请先询问我。完成后验证结果。",
   "chat.goalVerification.cancelled": "目标校验已中断",
   "chat.goalVerification.openSummary": "展开摘要",
   "chat.goalBanner.label": "目标",

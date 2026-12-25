@@ -4101,6 +4101,15 @@ const idID: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "Konten melebihi batas baca Agent sebesar 100 KB. Bagian yang melampaui batas akan diabaikan. Persingkat konten sebelum menyimpan.",
+  "settings.memory.pinned.title": "Instruksi proyek",
+  "settings.memory.pinned.description":
+    "Hanya untuk proyek lokal ini. Setelah disimpan, instruksi dikirim ke model dalam sesi baru meski memori otomatis nonaktif. Kosongkan dan simpan untuk menghapus. Jangan masukkan informasi sensitif.",
+  "settings.memory.pinned.invalid":
+    "Hapus bidang sensitif atau karakter tidak valid sebelum menyimpan.",
+  "settings.memory.pinned.failed":
+    "Tidak dapat membaca atau menyimpan instruksi. Periksa izin folder lokal.",
+  "settings.memory.pinned.stale":
+    "Jendela lain menyimpan perubahan. Salin teks yang ingin disimpan sebelum memuat ulang.",
   "settings.memory.workspaceMemory": "Memori workspace",
   "settings.memoryDescription":
     "Simpan dan gunakan kembali konteks jangka panjang di workspace. Pengaturan ini berlaku untuk sesi baru dan dapat meningkatkan jumlah permintaan ke model serta biaya token.",
@@ -6937,6 +6946,14 @@ const idID: Record<string, string> = {
   "chat.goalVerification.complete": "Tujuan tercapai, mengakhiri tugas",
   "chat.goalVerification.pending": "Perlu verifikasi",
   "chat.goalVerification.recheck": "Verifikasi ulang",
+  "chat.recovery.interrupted": "Tugas terhenti",
+  "chat.recovery.remaining": "Langkah tertunda",
+  "chat.recovery.progress": "{done}/{total} langkah selesai",
+  "chat.recovery.tool": "Alat terakhir yang selesai · {tool}",
+  "chat.recovery.task": "Lanjutkan tugas",
+  "chat.recovery.stale": "Periksa kemajuan terbaru sebelum mencoba lagi.",
+  "chat.recovery.prompt":
+    "Periksa dahulu kemajuan aktual tugas ini. Patuhi persyaratan dan izin awal, lalu lanjutkan langkah yang belum selesai saja. Jangan ulangi tindakan yang sudah dilakukan. Jika pemeriksaan baca-saja tidak dapat memastikan hasil penulisan, pengiriman, atau klik sebelumnya, tanyakan dahulu kepada saya. Verifikasi hasilnya.",
   "chat.goalVerification.cancelled": "Verifikasi tujuan terputus",
   "chat.goalVerification.openSummary": "Perluas ringkasan",
   "chat.goalBanner.label": "Tujuan",

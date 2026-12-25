@@ -4135,6 +4135,15 @@ const ptBR: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "O conteúdo excede o limite de 100 KB que o Agent lê; o que passar disso será ignorado. Reduza o texto antes de salvar.",
+  "settings.memory.pinned.title": "Instruções do projeto",
+  "settings.memory.pinned.description":
+    "Apenas para este projeto local. Ao salvar, as instruções serão enviadas ao modelo em novas sessões, mesmo com a memória automática desativada. Para remover, apague o texto e salve. Evite dados confidenciais.",
+  "settings.memory.pinned.invalid":
+    "Remova campos confidenciais ou caracteres inválidos antes de salvar.",
+  "settings.memory.pinned.failed":
+    "Não é possível ler ou salvar as instruções. Verifique as permissões da pasta local.",
+  "settings.memory.pinned.stale":
+    "Outra janela salvou alterações. Copie o que quiser manter antes de atualizar.",
   "settings.memory.workspaceMemory": "Memória do espaço de trabalho",
   "settings.memoryDescription":
     "Salve e reutilize contexto de longo prazo nos espaços de trabalho. Aplica-se a novas sessões e pode aumentar as solicitações ao modelo e os custos de tokens.",
@@ -6993,6 +7002,14 @@ const ptBR: Record<string, string> = {
   "chat.goalVerification.complete": "Objetivo concluído, encerrando tarefa",
   "chat.goalVerification.pending": "Verificação pendente",
   "chat.goalVerification.recheck": "Verificar novamente",
+  "chat.recovery.interrupted": "Tarefa interrompida",
+  "chat.recovery.remaining": "Etapas pendentes",
+  "chat.recovery.progress": "{done}/{total} etapas concluídas",
+  "chat.recovery.tool": "Última ferramenta concluída · {tool}",
+  "chat.recovery.task": "Continuar tarefa",
+  "chat.recovery.stale": "Confira o progresso antes de tentar novamente.",
+  "chat.recovery.prompt":
+    "Confira primeiro o progresso real da tarefa. Respeite os requisitos e as permissões originais e continue apenas as etapas pendentes. Não repita ações já realizadas. Se não puder confirmar uma gravação, envio ou clique por meio de uma consulta somente leitura, pergunte antes de prosseguir. Verifique o resultado.",
   "chat.goalVerification.cancelled": "Verificação do objetivo interrompida",
   "chat.goalVerification.openSummary": "Expandir resumo",
   "chat.goalBanner.label": "Objetivo",

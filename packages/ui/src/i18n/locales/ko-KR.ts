@@ -3591,6 +3591,13 @@ const koKR: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "내용이 에이전트가 읽는 100 KB 한도를 초과합니다. 초과분은 무시됩니다. 저장하기 전에 줄이세요.",
+  "settings.memory.pinned.title": "프로젝트 고정 지침",
+  "settings.memory.pinned.description":
+    "현재 로컬 프로젝트에만 적용됩니다. 저장하면 자동 메모리가 꺼져 있어도 새 세션에서 모델에 전송됩니다. 지우고 저장하면 삭제됩니다. 민감한 정보는 입력하지 마세요.",
+  "settings.memory.pinned.invalid": "민감한 필드나 잘못된 문자를 삭제하고 저장하세요.",
+  "settings.memory.pinned.failed": "지침을 읽거나 쓸 수 없습니다. 로컬 폴더 권한을 확인하세요.",
+  "settings.memory.pinned.stale":
+    "다른 창에서 변경 사항을 저장했습니다. 필요한 내용을 복사한 후 새로 고치세요.",
   "settings.memory.workspaceMemory": "워크스페이스 메모리",
   "settings.memoryDescription":
     "워크스페이스에서 장기 컨텍스트를 저장하고 재사용합니다. 새 세션에 적용되며 모델 요청과 토큰 비용이 늘어날 수 있습니다.",
@@ -6330,6 +6337,14 @@ const koKR: Record<string, string> = {
   "chat.goalVerification.complete": "목표 완료, 작업 종료",
   "chat.goalVerification.pending": "확인 필요",
   "chat.goalVerification.recheck": "다시 확인",
+  "chat.recovery.interrupted": "작업 중단됨",
+  "chat.recovery.remaining": "남은 단계",
+  "chat.recovery.progress": "{done}/{total}단계 완료",
+  "chat.recovery.tool": "최근 완료한 도구 · {tool}",
+  "chat.recovery.task": "작업 계속",
+  "chat.recovery.stale": "현재 진행 상황을 확인하고 다시 시도하세요.",
+  "chat.recovery.prompt":
+    "먼저 현재 작업의 진행 상황을 확인하고 원래 요구 사항과 권한 범위 안에서 남은 단계만 진행하세요. 완료된 작업을 반복하지 마세요. 읽기 전용 확인으로 이전 쓰기, 전송 또는 클릭 결과를 확인할 수 없으면 먼저 물어보세요. 완료 후 결과를 검증하세요.",
   "chat.goalVerification.cancelled": "목표 검증이 중단되었습니다",
   "chat.goalVerification.openSummary": "요약 펼치기",
   "chat.goalBanner.label": "목표",

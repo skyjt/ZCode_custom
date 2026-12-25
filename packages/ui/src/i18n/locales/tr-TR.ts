@@ -4112,6 +4112,15 @@ const trTR: Record<string, string> = {
   "settings.personalization.sizeCount": "{used} / {limit}",
   "settings.personalization.sizeOverLimit":
     "İçerik, ajanın okuyabildiği 100 KB sınırını aşıyor. Sınırı aşan kısım yok sayılır. Kaydetmeden önce içeriği kısaltın.",
+  "settings.memory.pinned.title": "Proje talimatları",
+  "settings.memory.pinned.description":
+    "Yalnızca bu yerel proje için. Kaydedilen talimatlar otomatik bellek kapalı olsa bile yeni oturumlarda modele gönderilir. Kaldırmak için metni temizleyip kaydedin. Hassas bilgi girmeyin.",
+  "settings.memory.pinned.invalid":
+    "Kaydetmeden önce hassas alanları veya geçersiz karakterleri kaldırın.",
+  "settings.memory.pinned.failed":
+    "Talimatlar okunamadı veya kaydedilemedi. Yerel klasör izinlerini kontrol edin.",
+  "settings.memory.pinned.stale":
+    "Başka bir pencerede değişiklikler kaydedildi. Yenilemeden önce saklamak istediğiniz metni kopyalayın.",
   "settings.memory.workspaceMemory": "Çalışma alanı belleği",
   "settings.memoryDescription":
     "Uzun süreli bağlamı çalışma alanlarında kaydedip yeniden kullanın. Yeni oturumlarda geçerli olur. Modele gönderilen istek sayısını ve token maliyetlerini artırabilir.",
@@ -6970,6 +6979,14 @@ const trTR: Record<string, string> = {
   "chat.goalVerification.complete": "Hedefe ulaşıldı, görev sonlandırılıyor",
   "chat.goalVerification.pending": "Doğrulama bekleniyor",
   "chat.goalVerification.recheck": "Tekrar doğrula",
+  "chat.recovery.interrupted": "Görev kesintiye uğradı",
+  "chat.recovery.remaining": "Tamamlanmamış adımlar",
+  "chat.recovery.progress": "{done}/{total} adım tamamlandı",
+  "chat.recovery.tool": "Son tamamlanan araç · {tool}",
+  "chat.recovery.task": "Göreve devam et",
+  "chat.recovery.stale": "Tekrar denemeden önce ilerlemeyi kontrol edin.",
+  "chat.recovery.prompt":
+    "Önce görevin mevcut durumunu kontrol et. İlk gereksinimlere ve izinlere uyarak yalnızca kalan adımları sürdür. Tamamlanmış işlemleri tekrarlama. Önceki yazma, gönderme veya tıklamanın sonucunu salt okunur denetimle doğrulayamıyorsan önce bana sor. Sonucu doğrula.",
   "chat.goalVerification.cancelled": "Hedef doğrulaması kesintiye uğradı",
   "chat.goalVerification.openSummary": "Özeti genişlet",
   "chat.goalBanner.label": "Hedef",
