@@ -40,8 +40,8 @@ const runtimeModuleLookupRoots = [
   resolve(workspaceRoot, "node_modules", ".pnpm", "node_modules"),
 ];
 const pnpmCommand = "pnpm";
-const DEFAULT_TARGET_OS = "mac";
-const DEFAULT_TARGET_ARCH = "arm64";
+const DEFAULT_TARGET_OS = "linux";
+const DEFAULT_TARGET_ARCH = "x64";
 const desktopDistDir = process.env.AIBUDDY_DESKTOP_DIST_DIR || "dist";
 const desktopDistRoot = resolve(desktopRoot, desktopDistDir);
 const desktopProductIdentity = resolveDesktopProductIdentity(process.env);
@@ -288,12 +288,12 @@ function printHelp() {
 
 用法:
   pnpm bundle:desktop
-  pnpm bundle:desktop -- --os mac --arch x64
+  pnpm bundle:desktop -- --os linux --arch x64
   pnpm bundle:desktop -- linux arm64
 
 参数:
-  --os, -o <mac|win|linux>     目标操作系统，默认 mac
-  --arch, -a <x64|arm64>       目标 CPU 架构，默认 arm64
+  --os, -o <mac|win|linux>     目标操作系统，默认 linux
+  --arch, -a <x64|arm64>       目标 CPU 架构，默认 x64
   --skip-prepare               跳过 prepare:runtime-assets
   --skip-build                 跳过 pnpm build
   --dry-run                    只打印最终命令，不执行打包

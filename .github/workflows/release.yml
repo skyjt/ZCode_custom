@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish all five verified installers as a GitHub Release
+        description: Publish verified Linux x64 and arm64 packages as a GitHub Release
         type: boolean
         default: false
 
@@ -18,8 +18,6 @@ concurrency:
 env:
   AIBUDDY_ENV: production
   AIBUDDY_SKIP_REMOTE_ASSETS: "1"
-  AIBUDDY_ENABLE_MAC_SIGN: "0"
-  CSC_IDENTITY_AUTO_DISCOVERY: "false"
   AIBUDDY_ELECTRON_RUNTIME_MIRROR: https://github.com/electron/electron/releases/download/
   ELECTRON_BUILDER_BINARIES_MIRROR: https://github.com/electron-userland/electron-builder-binaries/releases/download/
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
@@ -36,9 +34,6 @@ jobs:
         include:
           - { platform: linux, arch: x64, runner: ubuntu-24.04, target: deb }
           - { platform: linux, arch: arm64, runner: ubuntu-24.04-arm, target: deb }
-          - { platform: win, arch: x64, runner: windows-2022, target: nsis }
-          - { platform: mac, arch: x64, runner: macos-15-intel, target: dmg }
-          - { platform: mac, arch: arm64, runner: macos-26, target: dmg }
     defaults:
       run:
         shell: bash
@@ -50,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
           # 仅 Linux x64 的源码检查需要 origin/main 和共同祖先。
-          fetch-depth: ${{ matrix.platform == 'linux' && matrix.arch == 'x64' && '0' || '1' }}
+          fetch-depth: ${{ matrix.arch == 'x64' && '0' || '1' }}
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -72,7 +67,7 @@ jobs:
       - name: Prepare local runtime
         run: pnpm --filter @aibuddy/desktop prepare:runtime-assets
       - name: Check source
-        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        if: matrix.arch == 'x64'
         run: |
           pnpm typecheck
           pnpm verify:pre-push
@@ -84,19 +79,18 @@ jobs:
       - name: Package
         run: pnpm --filter @aibuddy/desktop exec electron-builder --config electron-builder.config.js --${{ matrix.platform }} ${{ matrix.target }} --${{ matrix.arch }} --publish never
       - name: Verify x64 Debian ABI and package offline memory
-        if: matrix.platform == 'linux' && matrix.arch == 'x64'
+        if: matrix.arch == 'x64'
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends patchelf zstd
           bash scripts/release/buddy.sh package-stable
       - name: Collect installer and checksum
-        if: matrix.platform != 'linux' || matrix.arch != 'x64'
+        if: matrix.arch == 'arm64'
         run: node scripts/release/collect-artifacts.mjs ${{ matrix.platform }} ${{ matrix.arch }}
       - name: Inspect arm64 Debian ABI
-        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        if: matrix.arch == 'arm64'
         run: node scripts/release/verify-linux.mjs release/*.deb arm64 "$RUNNER_TEMP/aibuddy-deb"
       - name: Test final package on Debian 10
-        if: matrix.platform == 'linux'
         run: |
           docker run --rm --shm-size=1g \
             -e AIBUDDY_BUDDY_SMOKE=${{ matrix.arch == 'x64' && '1' || '0' }} \
@@ -104,9 +98,6 @@ jobs:
             -v "$PWD/release:/artifacts" \
             debian:buster \
             bash /workspace/scripts/release/debian10-smoke.sh
-      - name: Test packaged desktop
-        if: matrix.platform != 'linux'
-        run: node scripts/release/runtime-smoke.cjs ${{ matrix.platform }} ${{ matrix.arch }}
       - name: Upload installers and evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -129,7 +120,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: aibuddy-*
+          pattern: aibuddy-linux-*
           path: release
           merge-multiple: true
       - name: Verify checksums, tag and publish

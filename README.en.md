@@ -4,7 +4,7 @@ AIbuddy is a customized fork of [ZCode](https://github.com/zai-org/ZCode). Comma
 
 AIbuddy requires no product account. Open **Settings → Model settings → Add provider**, choose a template or a custom provider, and configure the Base URL, API format, API key and model ID. Test the model, then start chatting. Self-hosted and third-party APIs are supported; product account login and subscription purchase screens have been removed. See [API access mode](specs/api-only.md).
 
-This branch is based on [ZCode 4.2.0](https://github.com/zai-org/ZCode/commit/82a618d43999f50b22115cfba5d602ec2c6b9e8b). The macOS app requires macOS 13 or later. Quit AIbuddy and back up `~/.aibuddy` or your configured data directory before upgrading. The first launch migrates the database. Restore the backup if you roll back. See the [migration notes](specs/zcode-4.2-upgrade.md).
+This branch is based on [ZCode 4.2.0](https://github.com/zai-org/ZCode/commit/82a618d43999f50b22115cfba5d602ec2c6b9e8b). Quit AIbuddy and back up `~/.aibuddy` or your configured data directory before upgrading. The first launch migrates the database. Restore the backup if you roll back. See the [migration notes](specs/zcode-4.2-upgrade.md).
 
 <div align="center">
   <img src="public/logo/icons/1024x1024.png" alt="AIbuddy" width="128" height="128" />
@@ -27,9 +27,9 @@ AIbuddy is an AI coding workspace with desktop, browser, and terminal interfaces
 
 ## Downloads and releases
 
-Download desktop installers from [GitHub Releases](https://github.com/skyjt/ZCode_custom/releases/latest): `.deb` for Debian 10 x64/arm64, `.exe` for Windows x64, and `.dmg` for macOS Intel/Apple Silicon. Each release includes `SHA256SUMS`. Windows/macOS packages currently have no developer signing certificate or Apple notarization.
+Download the Linux x64 or arm64 `.deb` from [GitHub Releases](https://github.com/skyjt/ZCode_custom/releases/latest) and verify it with `SHA256SUMS`. The x64 package includes the offline memory runtime for UOS 20.
 
-Maintainers can build through **Actions → Build AIbuddy releases → Run workflow**. Enable `publish` to create the version tag and release after all five packaged applications pass validation. Linux also checks every packaged ELF dependency and tests startup and terminal support inside Debian 10 containers. See the [release specification](specs/desktop-release.md).
+Use **Actions → Build AIbuddy releases → Run workflow** on `main`. Enabling `publish` creates the version tag and release after both native Linux builds pass Debian 10 installation, ABI, startup, terminal and document checks. See the [release specification](specs/desktop-release.md).
 
 ## Setup
 
@@ -149,15 +149,12 @@ See [third-party/README.md](third-party/README.md) for notice generation, distri
 ### Desktop
 
 ```bash
-pnpm bundle:desktop
-
-# Set the target platform and CPU architecture
-pnpm bundle:desktop -- --os win --arch x64
-
+pnpm bundle:desktop -- --os linux --arch x64
+pnpm bundle:desktop -- --os linux --arch arm64
 pnpm bundle:desktop -- --help
 ```
 
-The default target is macOS arm64, and the default output directory is `packages/desktop/dist/`. `--os` accepts `mac`, `win`, or `linux`; `--arch` accepts `x64` or `arm64`. Packaging and signing require the tools and configuration for the target platform.
+The local desktop build defaults to Linux x64. Output goes to `packages/desktop/dist/`. Use GitHub Actions for releases.
 
 ### AIbuddy CLI distribution
 

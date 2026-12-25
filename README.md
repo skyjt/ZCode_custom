@@ -4,7 +4,7 @@ AIbuddy 基于 [ZCode](https://github.com/zai-org/ZCode) 开源项目定制。�
 
 AIbuddy 无需产品账号登录。打开 **设置 → 模型设置 → 添加供应商**，选择模板或自定义供应商，填写 Base URL、API 格式、API Key 和模型 ID，运行“测试模型”后即可聊天。支持自建端点及第三方 API；不提供原有账号套餐、购买和登录入口。详见 [API 接入模式](specs/api-only.md)。
 
-当前源码基于 [ZCode 4.2.0](https://github.com/zai-org/ZCode/commit/82a618d43999f50b22115cfba5d602ec2c6b9e8b)，桌面端要求 macOS 13 或更高版本。升级前请退出应用，备份 `~/.aibuddy` 或实际使用的数据目录。首次启动会升级数据库，回退时需要同时恢复备份。详见[迁移说明](specs/zcode-4.2-upgrade.md)。
+当前源码基于 [ZCode 4.2.0](https://github.com/zai-org/ZCode/commit/82a618d43999f50b22115cfba5d602ec2c6b9e8b)。升级前请退出应用，备份 `~/.aibuddy` 或实际使用的数据目录。首次启动会升级数据库，回退时需要同时恢复备份。详见[迁移说明](specs/zcode-4.2-upgrade.md)。
 
 <div align="center">
   <img src="public/logo/icons/1024x1024.png" alt="AIbuddy" width="128" height="128" />
@@ -27,11 +27,9 @@ AIbuddy 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 A
 
 ## 下载与发布
 
-从 [GitHub Releases](https://github.com/skyjt/ZCode_custom/releases/latest) 下载桌面版：Debian 10 x64/arm64 的 `.deb`、Windows x64 的 `.exe`、macOS Intel/Apple Silicon 的 `.dmg`。每次发布附带 `SHA256SUMS`。当前 Windows/macOS 包未配置开发者签名和 Apple 公证。
+在 [GitHub Releases](https://github.com/skyjt/ZCode_custom/releases/latest) 下载 Linux x64 或 arm64 的 `.deb`，用 `SHA256SUMS` 核对下载文件。UOS 20 x86_64 请选择 x64，已包含离线记忆运行环境。
 
-**Buddy 试用版（UOS 20 amd64）** 从[预发布列表](https://github.com/skyjt/ZCode_custom/releases)下载。维护者将源码提交推到 `release/buddy-4.2.0`，再推送同一提交的 `v4.2.0-buddy.N` 新标签，N 为递增的正整数。GitHub Actions 从标签源码构建并在 Debian 10 容器里验证安装包，成功后自动发布预发布版本，在任务摘要里显示下载直链。稳定版 Latest 保持原样。
-
-五平台正式版仍通过 **Actions → Build AIbuddy releases → Run workflow** 手动打包。勾选 `publish` 后，五个平台的成包验证全部通过才会创建版本标签并正式发布。详见[发布规则](specs/desktop-release.md)。
+从 **Actions → Build AIbuddy releases → Run workflow** 选择 `main`。勾选 `publish` 后，两个 Linux 架构都通过 Debian 10 安装、ABI、启动、终端和办公读写检查，才会创建版本标签并发布。详见[桌面发布规范](specs/desktop-release.md)。
 
 ## 初始化
 
@@ -155,21 +153,12 @@ node apps/aibuddy-cli/packages/cli/dist/aibuddy.cjs --help
 ### 桌面版
 
 ```bash
-pnpm bundle:desktop
-
-# 指定目标平台与 CPU 架构
-pnpm bundle:desktop -- --os win --arch x64
-
+pnpm bundle:desktop -- --os linux --arch x64
+pnpm bundle:desktop -- --os linux --arch arm64
 pnpm bundle:desktop -- --help
 ```
 
-默认目标为 macOS arm64，默认输出目录为 `packages/desktop/dist/`。`--os` 支持 `mac`、`win`、`linux`，`--arch` 支持 `x64`、`arm64`；实际打包与签名需要目标平台对应的工具和配置。
-
-安装：双击打开产物 DMG，将 AIbuddy 拖入"应用程序"。本地构建未签名，首次打开若被 macOS 拦截，执行：
-
-```bash
-sudo xattr -rd com.apple.quarantine /Applications/AIbuddy.app
-```
+本地桌面打包默认使用 Linux x64，产物目录为 `packages/desktop/dist/`。正式发布统一走 GitHub Actions。
 
 ### AIbuddy 命令行版
 

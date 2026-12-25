@@ -613,7 +613,7 @@
     "apps/aibuddy-cli/packages/officecli-plugin/docs/THIRD-PARTY-NOTICES.txt": "7e79e54cddf05f25681198429eb42e1401c1c53a3b29bf63744dc09411c029d8",
     "apps/aibuddy-cli/packages/officecli-plugin/skills/officecli/SKILL.md": "0b33cdc679ba125ec015b27e89e050194a8e2fe2341fd525052873f87f6ad42e",
     "apps/aibuddy-cli/packages/pdf-plugin/package.json": "283aee6ff5a40c449fd34348d56b36402f0da717583702fb924ae9d693b48ef8",
-    "apps/aibuddy-cli/packages/plugin-creator-plugin/package.json": "474c10a6fa95d57f256791bcb859d312fd7b7bf1ed55159c848907579829555c",
+    "apps/aibuddy-cli/packages/plugin-creator-plugin/package.json": "4554f4dbbf7d45339961e56578707b689978260f5d7dc91fbfe29cda2e067d91",
     "apps/aibuddy-cli/packages/presentations-plugin/package.json": "6b6ddcb93d5bd848824d461220c2bb9ebcb7bbf54cabb29944d074dd8ba7ec8c",
     "apps/aibuddy-cli/packages/restore-legacy-sessions-plugin/package.json": "3967df927e2c619792c2afff0eacb5194e1dea43630e685c387f9643ac10c8b4",
     "apps/aibuddy-cli/packages/shared-types/package.json": "37565a27754e8cd147a924eb75cfc3a7699a5079caed648e9f31ba05049c907b",
@@ -1879,7 +1879,7 @@
     "packages/ui/src/components/ai-elements/voice-selector.tsx": "3ae6d7c94cfdede860dbba67066492085405f9e4f8d13363e0fa289bb4726d4a",
     "packages/ui/src/components/ai-elements/web-preview.tsx": "3df26b9bc7c55034a148f67e2a899f15b1a592a6fcf7cccd54e469c0aeb5b9ec",
     "packages/ui/src/components/ui/accordion.tsx": "4a72f846da91bdeac1dbba849572132b98c8b96f0b03e611f46d0f3e41791947",
-    "packages/ui/src/components/ui/AIbuddyAboutLogo.tsx": "4115a090d84bedb5b4b80659eed947b196d951bb083abc7d58908ed989f20391",
+    "packages/ui/src/components/ui/AIbuddyAboutLogo.tsx": "79bdc0c0e37d2ab978d5384b6f4421f4500f48c4d06d6392282c7e69d99f565a",
     "packages/ui/src/components/ui/alert-dialog.tsx": "3dd074ddbfcefdad6a6c231b6cf055bbcd5fce40bf8feecc6950b60d9ab53b81",
     "packages/ui/src/components/ui/alert.tsx": "5f29338fc9b767994b39849edeac71ee91dc1fd4a875252b40c5cf9001b1c0a7",
     "packages/ui/src/components/ui/avatar.tsx": "5d87a3860936de1795099bc995ca64b2d5a9179caa74385b4e5de5fd3ee59725",
@@ -1890,12 +1890,12 @@
     "packages/ui/src/components/ui/carousel.tsx": "7055ba5f7983b6350db7383cb275f5bddbd63e9d1e0e4e3a36460fec47a58f02",
     "packages/ui/src/components/ui/chart.tsx": "272efec5aa60d34665104b45341d9f2b8cad4480070bca91e9d5409713b6fecd",
     "packages/ui/src/components/ui/checkbox.tsx": "5b3cb5612ed7654218e1cdd86fc41c7b490475721948d50a603996133245bace",
-    "packages/ui/src/components/ui/code-viewer.tsx": "f6df3340a34799c4f738a1504441f147c50d840b5160a28970984c275de4b555",
+    "packages/ui/src/components/ui/code-viewer.tsx": "0b37b62f768d8a949d79ecb6bd97885eb5484adf17b8d4504cf0b623a5db7d3c",
     "packages/ui/src/components/ui/collapsible.tsx": "de5d260ee1a27086c5b4998029aa857b1445cdade9ec4c3f77d9fa370242fcef",
     "packages/ui/src/components/ui/command.tsx": "7c754bc80704163ce505d08d961a5a4b3e57107e7d53ea319483a896d448cbdb",
     "packages/ui/src/components/ui/context-menu.tsx": "0424129160f29d6e7ad7c34731fab5ac57912928a76109873f4a5d09af1da990",
     "packages/ui/src/components/ui/dialog.tsx": "92bcbc5c1be26d72441928ca926b9257ccb40161940775fe5c7b5007e395c4df",
-    "packages/ui/src/components/ui/diff-viewer.tsx": "f02208b316e6dc4043ed1794455422bc74cdd521285fcac5a2c0d589c2eb9af2",
+    "packages/ui/src/components/ui/diff-viewer.tsx": "1362d7f8a7bd0709aef4406da1915bdb576d500581694b5343c8885069d2f6f2",
     "packages/ui/src/components/ui/dropdown-menu.tsx": "eecb543369d7b726682bf0ef0eb6193fa5cd404e7010c984271a487a93492da6",
     "packages/ui/src/components/ui/flip-metric-value.tsx": "ce2d6cf063003e1023191b0fa4e3eb9b365e04a14eb0d498b897326600bf4071",
     "packages/ui/src/components/ui/floating-particles.tsx": "88250e9104721c35f6119e9ffadac4c9795c798976cf06c0e4f4e584e8195fd2",
@@ -1929,7 +1929,7 @@
     "packages/ui/src/components/ui/tooltip.tsx": "b385da0f882ef4a44c101051107a670c42f7b347b86ef8ca0dba40369ed34d3b",
     "packages/ui/src/components/ui/usePdfZoomOverlay.ts": "c8c91b003ce2fded32c7a2369dc6eac43aa4b9dc9c830a0f5ceccb21d366b610",
     "packages/ui/src/lib/builtinSkillI18n.ts": "ec306a9c47c630c2c010642f1951b31fc45650e5f2d91f2bd05d1b6c7b6a8f60",
-    "packages/ui/src/styles.css": "522e84489282bac6f168311d7e8c7be97b0001c76f28cc937e73d83ee9b8b372",
+    "packages/ui/src/styles.css": "4c982dbaa4d6eb3a453fd08888b944e88a312173779f2a8a364023eee933f60d",
     "packages/web-share/package.json": "3d8c740c30d342183d5e14dbacb1092c48403b8fd95f49522e0531cd02b8d6c3",
     "packages/web/package.json": "6d86788f24d4919ecf5af9e3f04571d48c9f3a03a4bbdeea5543e0daa8f8ec52",
     "packages/web/public/material-icons/3d.svg": "9527b849f0fba57ca7640e2717b3a19cb5f5e046712cbbd8b75d73af338c68fb",
@@ -19712,7 +19712,7 @@
       "files": [
         {
           "file": "packages/ui/src/components/ui/AIbuddyAboutLogo.tsx",
-          "sha256": "4115a090d84bedb5b4b80659eed947b196d951bb083abc7d58908ed989f20391"
+          "sha256": "79bdc0c0e37d2ab978d5384b6f4421f4500f48c4d06d6392282c7e69d99f565a"
         },
         {
           "file": "packages/ui/src/components/ui/GlmMonochromeIcon.tsx",
@@ -19768,7 +19768,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/code-viewer.tsx",
-          "sha256": "f6df3340a34799c4f738a1504441f147c50d840b5160a28970984c275de4b555"
+          "sha256": "0b37b62f768d8a949d79ecb6bd97885eb5484adf17b8d4504cf0b623a5db7d3c"
         },
         {
           "file": "packages/ui/src/components/ui/collapsible.tsx",
@@ -19788,7 +19788,7 @@
         },
         {
           "file": "packages/ui/src/components/ui/diff-viewer.tsx",
-          "sha256": "f02208b316e6dc4043ed1794455422bc74cdd521285fcac5a2c0d589c2eb9af2"
+          "sha256": "1362d7f8a7bd0709aef4406da1915bdb576d500581694b5343c8885069d2f6f2"
         },
         {
           "file": "packages/ui/src/components/ui/dropdown-menu.tsx",
@@ -19912,7 +19912,7 @@
         },
         {
           "file": "packages/ui/src/styles.css",
-          "sha256": "522e84489282bac6f168311d7e8c7be97b0001c76f28cc937e73d83ee9b8b372"
+          "sha256": "4c982dbaa4d6eb3a453fd08888b944e88a312173779f2a8a364023eee933f60d"
         }
       ]
     },

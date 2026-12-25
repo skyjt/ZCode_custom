@@ -38,13 +38,18 @@ test("Debian 10 gate handles numeric versions and loader requirements", () => {
   assert.equal(findAbiViolations("GLIBC_PRIVATE").length, 1);
 });
 
-test("release workflow covers the five requested targets and gates publication", async () => {
+test("release workflow only builds the two Linux packages and gates publication", async () => {
   const workflow = parse(await readFile(".github/workflows/release.yml", "utf8"));
   assert.deepEqual(
     workflow.jobs.build.strategy.matrix.include.map(({ platform, arch }) => `${platform}-${arch}`),
-    ["linux-x64", "linux-arm64", "win-x64", "mac-x64", "mac-arm64"],
+    ["linux-x64", "linux-arm64"],
   );
+  assert.ok(workflow.jobs.build.strategy.matrix.include.every(({ target }) => target === "deb"));
   assert.equal(workflow.jobs.publish.needs, "build");
+  const download = workflow.jobs.publish.steps.find((step) =>
+    step.uses?.includes("download-artifact"),
+  );
+  assert.equal(download.with.pattern, "aibuddy-linux-*");
   assert.equal(workflow.jobs.publish.if, "inputs.publish");
   assert.equal(workflow.on.workflow_dispatch.inputs.publish.default, false);
   const steps = workflow.jobs.build.steps.map((step) => step.name);
@@ -54,10 +59,10 @@ test("release workflow covers the five requested targets and gates publication",
   const repack = commands.findIndex((step) => step.run?.includes("buddy.sh package-stable"));
   const smoke = commands.findIndex((step) => step.run?.includes("debian10-smoke.sh"));
   assert.ok(repack > steps.indexOf("Package") && smoke > repack);
-  assert.equal(commands[repack].if, "matrix.platform == 'linux' && matrix.arch == 'x64'");
+  assert.equal(commands[repack].if, "matrix.arch == 'x64'");
   assert.equal(
     commands.find((step) => step.run?.includes("collect-artifacts.mjs")).if,
-    "matrix.platform != 'linux' || matrix.arch != 'x64'",
+    "matrix.arch == 'arm64'",
   );
   assert.match(commands[smoke].run, /AIBUDDY_BUDDY_SMOKE=.*matrix.arch == 'x64' && '1' \|\| '0'/);
 });
