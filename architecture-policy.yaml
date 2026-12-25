@@ -82,6 +82,20 @@ modules:
       - apps/aibuddy-cli/packages/bootstrap/src/active-transcript/contract.ts
     layers: {adapters: .}
     owner: conversation
+  - id: cli-code-map
+    roots: [apps/aibuddy-cli/packages/core/src/tool/code-map]
+    managed: true
+    requires: [aibuddy-cli]
+    publicEntrypoints: [apps/aibuddy-cli/packages/core/src/tool/code-map/contract.ts]
+    layers: {app: .}
+    owner: agent
+  - id: local-project-instructions
+    roots: [packages/shared/src/node/projectInstructions]
+    managed: true
+    requires: [shared]
+    publicEntrypoints: [packages/shared/src/node/projectInstructions/contract.ts]
+    layers: {adapters: .}
+    owner: runtime
   - id: cli-goal-verification
     roots: [apps/aibuddy-cli/packages/core/src/runtime/goal-verification]
     managed: true
