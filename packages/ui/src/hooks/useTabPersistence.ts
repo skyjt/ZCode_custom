@@ -281,12 +281,28 @@ export function useTabPersistence({
   useEffect(() => {
     if (!settingService || !persistSession) return;
 
-    const unsubscribe = store.subscribe((state) => {
+    const unsubscribe = store.subscribe((state, previous) => {
       if (!initialRestoreFullyCompletedRef.current) {
         return;
       }
       if (persistenceGate && !persistenceGate.canPersist) {
         return;
+      }
+      // 打开或退出设置、折叠项目只改变窗口导航。原订阅也会为这些事件反复读写同一份
+      // setting.json，甚至推迟真实项目切换的写入。保留远端同路径不同 identity 的切换。
+      if (
+        state.activeWorkspaceIdentity === previous.activeWorkspaceIdentity &&
+        state.activeWorkspacePath === previous.activeWorkspacePath
+      ) {
+        if (state.tabs === previous.tabs) return;
+        const workspaces = state.tabs.filter(isWorkspaceTab);
+        const before = previous.tabs.filter(isWorkspaceTab);
+        if (
+          workspaces.length === before.length &&
+          workspaces.every((tab, index) => tab === before[index])
+        ) {
+          return;
+        }
       }
       if (timerRef.current) clearTimeout(timerRef.current);
 

@@ -23,7 +23,6 @@ import {
   aibuddyPluginOperationProgressNotificationSchema,
   aibuddyPluginsResolveSuggestedReferenceParamsSchema,
   aibuddyPluginsResolveSuggestedReferenceResultSchema,
-  aibuddyProtocolNotifications,
 } from "@aibuddy/shared";
 import type { PluginReferenceCatalogEntry } from "@aibuddy/contracts";
 import { resolveSuggestedPluginReference } from "../src/aibuddy-protocol/plugin-reference-catalog.js";
@@ -218,190 +217,41 @@ describe("plugins/resolveSuggestedReference protocol", () => {
     },
   );
 
-  it("refreshes only zcode-plugins-official before exposing a missing candidate", async () => {
-    mocks.getAIbuddyPluginsOverview.mockReturnValue({
-      availablePlugins: [
-        overviewCandidate({ listing: { icon: "https://cdn.example/document-skills.svg" } }),
-      ],
-      diagnostics: [],
-      installedPlugins: [],
-      marketplaces: [],
-      restorableBuiltins: [],
-    });
-
-    const result = await resolveSuggestedPluginReference(protocolContext(), {
-      workspace: WORKSPACE,
-      stableId: STABLE_ID,
-      operationId: "suggested-2",
-      clientMode: "desktop-continuous",
-      deliveryKind: "desktop-continuous",
-    });
-
-    expect(mocks.updateAIbuddyPluginMarketplace).toHaveBeenCalledOnce();
-    expect(mocks.updateAIbuddyPluginMarketplace).toHaveBeenCalledWith(
-      expect.objectContaining({
-        marketplace: "zcode-plugins-official",
-        workingDirectory: "/workspace",
-      }),
-    );
-    expect(notify).toHaveBeenCalledWith({
-      method: "plugins/operationProgress",
-      params: { operationId: "suggested-2", state: "refreshing" },
-    });
-    expect(result).toMatchObject({
-      stableId: STABLE_ID,
-      status: "missing",
-      marketplace: "zcode-plugins-official",
-      pluginName: "document-skills",
-      sourceTrust: "official",
-      icon: "https://cdn.example/document-skills.svg",
-    });
-  });
-
-  it("emits refreshing after the first local miss and before marketplace refresh settles", async () => {
-    let settleRefresh!: (value: { diagnostics: never[]; marketplaces: never[] }) => void;
-    mocks.updateAIbuddyPluginMarketplace.mockReturnValue(
-      new Promise((resolve) => {
-        settleRefresh = resolve;
-      }),
-    );
-    const pending = resolveSuggestedPluginReference(protocolContext(), {
-      workspace: WORKSPACE,
-      stableId: STABLE_ID,
-      operationId: "suggested-progress",
-      clientMode: "desktop-continuous",
-      deliveryKind: "desktop-continuous",
-    });
-
-    await vi.waitFor(() => {
-      expect(notify).toHaveBeenCalledWith({
-        method: aibuddyProtocolNotifications.pluginOperationProgress,
-        params: { operationId: "suggested-progress", state: "refreshing" },
-      });
-    });
-    expect(mocks.updateAIbuddyPluginMarketplace).toHaveBeenCalledOnce();
-
-    settleRefresh({ diagnostics: [], marketplaces: [] });
-    await expect(pending).resolves.toMatchObject({ status: "unavailable" });
-  });
-
-  it("fails closed after a refresh failure even when an old snapshot still has a candidate", async () => {
-    mocks.updateAIbuddyPluginMarketplace.mockResolvedValue({
-      diagnostics: [
-        {
-          code: "plugin_archive_fetch_failed",
-          message: "offline",
-          pluginId: "zcode-plugins-official",
-          severity: "error",
-        },
-      ],
-      marketplaces: [],
-    });
-    mocks.getAIbuddyPluginsOverview.mockReturnValue({
-      availablePlugins: [overviewCandidate()],
-      diagnostics: [],
-      installedPlugins: [],
-      marketplaces: [],
-      restorableBuiltins: [],
-    });
-
-    const result = await resolveSuggestedPluginReference(protocolContext(), {
-      workspace: WORKSPACE,
-      stableId: STABLE_ID,
-      ...DESKTOP_BOUNDARY,
-    });
-
-    expect(result.status).toBe("unavailable");
-    expect(result.diagnostics[0]?.code).toBe("marketplace_refresh_failed");
-    expect(mocks.getAIbuddyPluginsOverview).not.toHaveBeenCalled();
-  });
-
-  it("fails closed and aborts the official marketplace refresh at ten seconds", async () => {
-    let refreshSignal: AbortSignal | undefined;
-    const refreshStarted = Promise.withResolvers<void>();
-    mocks.updateAIbuddyPluginMarketplace.mockImplementation(
-      (options: { abortSignal?: AbortSignal }) => {
-        refreshSignal = options.abortSignal;
-        refreshStarted.resolve();
-        return new Promise(() => {});
-      },
-    );
-
-    vi.useFakeTimers();
-    try {
-      const pending = resolveSuggestedPluginReference(protocolContext(), {
+  it.each(["desktop-continuous", "web-remote-replayable"] as const)(
+    "%s falls back immediately on a local miss, ignoring stale marketplace entries",
+    async (mode) => {
+      mocks.getAIbuddyPluginsOverview.mockResolvedValue({ availablePlugins: [overviewCandidate()] });
+      const result = await resolveSuggestedPluginReference(protocolContext(), {
         workspace: WORKSPACE,
         stableId: STABLE_ID,
-        ...DESKTOP_BOUNDARY,
+        operationId: "offline-missing",
+        clientMode: mode,
+        deliveryKind: mode,
       });
-      await refreshStarted.promise;
-      expect(refreshSignal).toBeInstanceOf(AbortSignal);
-
-      vi.advanceTimersByTime(9_999);
-      await Promise.resolve();
-      expect(refreshSignal?.aborted).toBe(false);
-
-      vi.advanceTimersByTime(1);
-      const result = await pending;
-
-      expect(refreshSignal?.aborted).toBe(true);
       expect(result.status).toBe("unavailable");
-      expect(result.diagnostics[0]?.code).toBe("marketplace_refresh_failed");
+      expect(result.diagnostics[0]?.code).toBe("plugin_suggested_reference_not_installed");
+      expect(mocks.resolveAIbuddyPlugins).toHaveBeenCalledTimes(1);
       expect(mocks.getAIbuddyPluginsOverview).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+      expect(mocks.updateAIbuddyPluginMarketplace).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+    },
+  );
 
-  it("reports cancellation separately from marketplace refresh failure", async () => {
+  it("ignores a late local catalog after cancellation", async () => {
     const controller = new AbortController();
-    mocks.updateAIbuddyPluginMarketplace.mockImplementation(async () => {
+    entries = [catalogEntry({ enabled: true })];
+    mocks.resolveAIbuddyPlugins.mockImplementationOnce(async () => {
       controller.abort();
-      throw controller.signal.reason;
+      return { plugins: [] };
     });
-
     const result = await resolveSuggestedPluginReference(
       protocolContext(),
       { workspace: WORKSPACE, stableId: STABLE_ID, ...DESKTOP_BOUNDARY },
       controller.signal,
     );
-
     expect(result.status).toBe("unavailable");
     expect(result.diagnostics[0]?.code).toBe("plugin_operation_cancelled");
-  });
-
-  it("re-resolves installed state from the refreshed catalog", async () => {
-    mocks.updateAIbuddyPluginMarketplace.mockImplementation(async () => {
-      entries = [catalogEntry()];
-      return { diagnostics: [], marketplaces: [] };
-    });
-
-    const result = await resolveSuggestedPluginReference(protocolContext(), {
-      workspace: WORKSPACE,
-      stableId: STABLE_ID,
-      ...DESKTOP_BOUNDARY,
-    });
-
-    expect(mocks.resolveAIbuddyPlugins).toHaveBeenCalledTimes(2);
-    expect(result.status).toBe("ready");
-  });
-
-  it("rejects a disappeared or identity-mismatched candidate after refresh", async () => {
-    mocks.getAIbuddyPluginsOverview.mockReturnValue({
-      availablePlugins: [overviewCandidate({ marketplace: "personal" })],
-      diagnostics: [],
-      installedPlugins: [],
-      marketplaces: [],
-      restorableBuiltins: [],
-    });
-
-    const result = await resolveSuggestedPluginReference(protocolContext(), {
-      workspace: WORKSPACE,
-      stableId: STABLE_ID,
-      ...DESKTOP_BOUNDARY,
-    });
-
-    expect(result.status).toBe("unavailable");
-    expect(result.diagnostics[0]?.code).toBe("plugin_suggested_reference_not_listed");
+    expect(mocks.getAIbuddyPluginsOverview).not.toHaveBeenCalled();
+    expect(mocks.updateAIbuddyPluginMarketplace).not.toHaveBeenCalled();
   });
 });

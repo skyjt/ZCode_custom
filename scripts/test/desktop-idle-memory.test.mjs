@@ -232,3 +232,46 @@ test(
     assert.notEqual(restarted[1].pid, original[1].pid);
   },
 );
+
+test("扩展清单等待预热，显式刷新可抢先，关闭后不会重启管理进程", { timeout: 15000 }, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "extension-boot-"));
+  const agent = createAIbuddyAgentService();
+  const instances = [];
+  t.after(async () => {
+    for (const instance of instances) instance.dispose();
+    await agent.disposeAllAndWait();
+    await rm(home, { recursive: true, force: true });
+  });
+  for (const mode of ["ready", "failed", "explicit", "disposed"]) {
+    const warmup = Promise.withResolvers();
+    const read = Promise.withResolvers();
+    let requests = 0;
+    const instance = createWindowHostExtensions({
+      pluginManagement: {
+        async listPlugins() {
+          requests++;
+          read.resolve();
+          return { plugins: [] };
+        },
+      },
+      inventoryWorkspacePath: home,
+      dataDir: join(home, mode),
+      agent,
+      postToMain() {},
+    });
+    instance.announceReady(warmup.promise);
+    if (mode === "disposed") instance.dispose();
+    else instances.push(instance);
+    if (mode === "explicit") {
+      instance.refreshInventory();
+      await read.promise;
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(requests, mode === "explicit" ? 1 : 0);
+    if (mode === "failed") warmup.reject(new Error("unavailable"));
+    else warmup.resolve();
+    if (mode !== "disposed") await read.promise;
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(requests, mode === "disposed" ? 0 : 1);
+  }
+});

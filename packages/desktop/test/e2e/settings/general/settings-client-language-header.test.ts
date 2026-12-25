@@ -37,10 +37,6 @@ const HELP_MENU_TRIGGER = 'button[data-testid="workspace-help-menu-trigger"]';
 // 选用不同于默认中文的持久化语言，核对重启和旧格式迁移。
 const PERSISTED: Locale = "en-US";
 const SWITCHED: Locale = "zh-CN";
-// 中英以外的语言没有专属社群渠道，统一走英文渠道；逐个验证真实界面语言与打开的本地配置。
-const NON_ZH_EN_LOCALES = SUPPORTED_LOCALES.filter(
-  (locale) => locale !== "zh-CN" && locale !== "en-US",
-);
 const HOST_PRELOAD = fileURLToPath(
   new URL("../../helpers/subagent-host-faults.cjs", import.meta.url),
 );
@@ -233,11 +229,12 @@ describe("内网帮助随界面语言切换，不发送 client/configs", () => {
     }
   });
 
-  it("CLH-03: 切到中英以外的每种界面语言后，保留真实 BCP-47 语言并使用本地英文渠道", async function () {
+  it("CLH-03: 切换中英两种界面语言并使用对应的本地帮助", async function () {
     this.timeout(480000);
     await mockExternal();
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30000);
-    for (const locale of NON_ZH_EN_LOCALES) {
+    expect(SUPPORTED_LOCALES).toEqual(["zh-CN", "en-US"]);
+    for (const locale of SUPPORTED_LOCALES) {
       await selectLocaleInSettings(locale);
       // 降级兼容（docs/i18n/ui-locales.md）：旧字段只存中英，真实选择在 uiLocale 新字段。
       await expectPersistedLocale(locale);
@@ -270,26 +267,25 @@ describe("内网帮助随界面语言切换，不发送 client/configs", () => {
     return server;
   }
 
-  it("CLH-04: 新格式（旧字段降级为 en-US、uiLocale=ja-JP）冷启动后保留 ja-JP", async function () {
+  it("CLH-04: 新格式（旧字段降级为 en-US、uiLocale=ja-JP）冷启动后使用英语", async function () {
     this.timeout(120000);
-    // Main 冷启动同步读 setting.json 必须新字段优先；读到旧字段会把界面退化成 en-US。
     const server = await restartWithSeed({
       locale: "en-US",
       localePreference: "en-US",
       uiLocale: "ja-JP",
       uiLocalePreference: "ja-JP",
     });
-    await expectOfflineHelp(server, "ja-JP");
-    await expectLocalCommunity(server, "ja-JP");
-    await expectPersistedLocale("ja-JP");
+    await expectOfflineHelp(server, "en-US");
+    await expectLocalCommunity(server, "en-US");
+    await expectPersistedLocale("en-US");
   });
 
-  it("CLH-05: 旧字段直接存 ja-JP（开发期内部版本写入）仍识别，并迁移成降级格式", async function () {
+  it("CLH-05: 旧字段直接存 ja-JP（开发期内部版本写入）迁移为英语", async function () {
     this.timeout(120000);
     const server = await restartWithSeed({ locale: "ja-JP", localePreference: "ja-JP" });
-    await expectOfflineHelp(server, "ja-JP");
-    await expectLocalCommunity(server, "ja-JP");
+    await expectOfflineHelp(server, "en-US");
+    await expectLocalCommunity(server, "en-US");
     // 读到旧版本不认识的旧字段值会立即迁移落盘，避免之后降级时旧版本重置整份设置。
-    await expectPersistedLocale("ja-JP");
+    await expectPersistedLocale("en-US");
   });
 });

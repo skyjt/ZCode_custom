@@ -231,6 +231,22 @@ test("Buddy 未指定模型时跟随首选模型，指定供应商失效时不�
     ...dedicated,
     options: { reasoningLevel: "high" },
   });
+  assert.deepEqual(resolveBuddyChatModel(view, dedicated, "low"), {
+    ...dedicated,
+    options: { reasoningLevel: "low" },
+  });
+  assert.equal(resolveBuddyChatModel(view, dedicated, "unknown")?.options?.reasoningLevel, "high");
+  const following = {
+    ...view,
+    preferredSelection: { ...dedicated, options: { reasoningLevel: "low" } },
+  };
+  assert.equal(resolveBuddyChatModel(following, null, "high")?.options?.reasoningLevel, "high");
+  assert.equal(resolveBuddyChatModel(following, null, null), following.preferredSelection);
+  assert.equal(resolveBuddyChatModel(following, null, "removed"), following.preferredSelection);
+  assert.equal(
+    resolveBuddyChatModel(view, { ...dedicated, providerId: "removed" }, "low"),
+    undefined,
+  );
   assert.equal(resolveBuddyChatModel(view, null), preferredSelection);
   assert.equal(resolveBuddyChatModel(view, undefined), preferredSelection);
   assert.equal(resolveBuddyChatModel(view, { ...dedicated, providerId: "removed" }), undefined);

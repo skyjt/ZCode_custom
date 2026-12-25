@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Blocks } from "lucide-react";
 import {
   compareDocumentPluginPriority,
   isPublicStoreMarketplaceId,
@@ -16,11 +16,8 @@ import {
 } from "@/components/ui/command.js";
 import { PluginIcon } from "@/components/PluginIcon.js";
 import { usePluginReferenceCatalog } from "@/hooks/usePluginReferenceCatalog.js";
-import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
 import { buildPluginMentionMarkdown } from "@/mentions/mentionMarkdown.js";
 import { Button } from "@/components/ui/button.js";
-import { usePluginStoreOrder } from "@/hooks/usePluginStoreOrder.js";
-import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import type { ComposerMentionPrefill } from "@/store/aibuddySessionStoreTypes.js";
 
@@ -50,43 +47,24 @@ export function buildWorkspacePluginMention(
 }
 
 export function WorkspacePluginPreview({
-  onOpen,
   onSelectPlugin,
   workspacePath,
   workspaceIdentity,
   remoteSessionId,
 }: WorkspacePluginPreviewProps) {
   const { intl, locale } = useAIbuddyIntl();
-  const isOfficeMode = useIsOfficeMode();
-  const { order } = usePluginStoreOrder();
   const [open, setOpen] = useState(false);
-  const [retryRevision, setRetryRevision] = useState(0);
-  const [lastCatalog, setLastCatalog] = useState<{
-    workspaceKey: string;
-    entries: ReturnType<typeof usePluginReferenceCatalog>["entries"];
-  } | null>(null);
-  const workspaceKey = `${workspaceIdentity?.trim() || workspacePath}|${remoteSessionId ?? "local"}`;
-  const { entries, authority, loading, error } = usePluginReferenceCatalog(
+  const { entries, loading, error } = usePluginReferenceCatalog(
     workspacePath,
     workspaceIdentity,
     null,
-    true,
+    open,
     {
       preferredRemoteSessionId: remoteSessionId,
-      refreshRevision: retryRevision,
     },
   );
-  useEffect(() => {
-    if (authority !== null) setLastCatalog({ workspaceKey, entries });
-  }, [authority, entries, workspaceKey]);
-  // 刷新时目录 hook 会隔离旧请求；仅为同一 workspace 保留已成功加载的缩略图。
-  const previewEntries =
-    authority === null && lastCatalog?.workspaceKey === workspaceKey
-      ? lastCatalog.entries
-      : entries;
   const visibleEntries = useMemo(() => {
-    const modeOrder = isOfficeMode ? order?.work : order?.code;
-    const referenceableEntries = previewEntries.filter(isWorkspacePluginReferenceable);
+    const referenceableEntries = entries.filter(isWorkspacePluginReferenceable);
     const publicEntries = sortPluginStoreEntries(
       referenceableEntries.filter((entry) => isPublicStoreMarketplaceId(entry.marketplace)),
       (entry) => ({
@@ -104,7 +82,6 @@ export function WorkspacePluginPreview({
         ),
       }),
       locale,
-      modeOrder,
     );
     return [
       ...publicEntries.toSorted((left, right) =>
@@ -112,24 +89,13 @@ export function WorkspacePluginPreview({
       ),
       ...referenceableEntries.filter((entry) => !isPublicStoreMarketplaceId(entry.marketplace)),
     ];
-  }, [previewEntries, isOfficeMode, locale, order]);
-  const browse = (pluginId?: string) => {
-    setOpen(false);
-    requestPluginStoreOpen(pluginId);
-    onOpen();
-  };
+  }, [entries, locale]);
   const selectPlugin = (entry: (typeof visibleEntries)[number]) => {
     setOpen(false);
     onSelectPlugin(buildWorkspacePluginMention(entry));
   };
   return (
-    <Popover
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (nextOpen && !loading) setRetryRevision((current) => current + 1);
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -138,17 +104,7 @@ export function WorkspacePluginPreview({
           className="shrink-0 gap-1.5 rounded-full bg-transparent pl-3 pr-2 text-ui-base/relaxed text-foreground hover:bg-surface-hover focus-visible:bg-surface-hover"
           data-workspace-plugin-preview=""
         >
-          <span className="isolate flex shrink-0 items-center -space-x-1" aria-hidden="true">
-            {visibleEntries.slice(0, 3).map((entry) => (
-              <PluginIcon
-                key={entry.pluginId}
-                pluginId={entry.pluginId}
-                src={entry.icon}
-                className="relative size-5 shrink-0 rounded-lg bg-card ring-1 ring-inset ring-border/30"
-                iconClassName="size-4"
-              />
-            ))}
-          </span>
+          <Blocks className="size-4" aria-hidden />
           <span className="whitespace-nowrap">
             {intl.formatMessage({ id: "settings.plugin.tab.plugins" })}
           </span>
@@ -228,16 +184,6 @@ export function WorkspacePluginPreview({
             )}
           </CommandList>
         </Command>
-        <div className="mx-1 mt-3 border-t border-border py-1">
-          <Button
-            variant="ghost"
-            className="h-8 w-full justify-between rounded-xl px-3 py-1 text-ui-base/relaxed"
-            onClick={() => browse()}
-          >
-            {intl.formatMessage({ id: "chat.plugins.browseMarketplace" })}
-            <ArrowUpRight className="size-4" />
-          </Button>
-        </div>
       </PopoverContent>
     </Popover>
   );

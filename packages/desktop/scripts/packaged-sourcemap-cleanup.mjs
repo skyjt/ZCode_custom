@@ -83,6 +83,7 @@ export async function cleanupPackagedSourcemaps({
   runTimedSync,
   runTimedAsync,
   replaceAppAsarFromStaging,
+  prepareStagingDirectory = null,
   pruneStagingDirectory = null,
   logger = console,
 }) {
@@ -93,10 +94,13 @@ export async function cleanupPackagedSourcemaps({
       runTimedSync("afterPack:sourcemap-cleanup:asar-extract", () =>
         runAsarCommand(["extract", appAsarPath, stagingDir]),
       );
+      // 平台替换需在清理之前完成。即使替换文件没有 sourceMappingURL，变更也必须进最终包。
+      const prepared = await prepareStagingDirectory?.(stagingDir);
       const stripSummary = stripSourceMappingUrlCommentsInDirectory(stagingDir);
       const mapSummary = removeSourceMapFilesInDirectory(stagingDir);
       const pruneSummary = pruneStagingDirectory ? await pruneStagingDirectory(stagingDir) : null;
       if (
+        prepared ||
         stripSummary.referencesRemoved > 0 ||
         mapSummary.filesRemoved > 0 ||
         (pruneSummary?.packagesRemoved ?? 0) > 0

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import test from "node:test";
 import {
   appSettingsPatchSchema,
+  appSettingsSchema,
   aibuddySessionRuntimePreferencesResultSchema,
   buildBuddyRetrievalRequest,
 } from "@aibuddy/shared";
@@ -357,4 +358,21 @@ test("本机冷启动到达前台预算后继续单路同步，完成后可再�
   assert.deepEqual(await second, { status: "timeout" });
   assert.equal(calls, 2);
   assert.equal(client.kill.mock.callCount(), 1);
+});
+
+test("Buddy 思考强度支持旧配置、自定义档位与显式清除，拒绝非法写入", () => {
+  assert.equal(appSettingsSchema.parse({}).buddyReasoningLevel, undefined);
+  const handEdited = appSettingsSchema.parse({
+    buddyReasoningLevel: 42,
+    buddyPermissionMode: "edit",
+  });
+  assert.equal(handEdited.buddyReasoningLevel, undefined);
+  assert.equal(handEdited.buddyPermissionMode, "edit");
+  for (const buddyReasoningLevel of ["off", "low", "自定义", null]) {
+    const patch = { buddyReasoningLevel };
+    assert.deepEqual(appSettingsPatchSchema.parse(patch), patch);
+    assert.equal(appSettingsSchema.parse(patch).buddyReasoningLevel, buddyReasoningLevel);
+  }
+  for (const buddyReasoningLevel of [" ", "no\nthink", 0, {}])
+    assert.equal(appSettingsPatchSchema.safeParse({ buddyReasoningLevel }).success, false);
 });

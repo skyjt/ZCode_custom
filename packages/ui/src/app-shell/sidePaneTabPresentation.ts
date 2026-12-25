@@ -14,7 +14,6 @@ export interface SidePaneTabPresentationLabels {
   developerToolsTitle: string;
   /** 扩展日志标签（docs/plugins/extension-host.md §16.8）。 */
   extensionLogsTitle: string;
-  pluginMarketTitle: string;
   newTabTitle?: string;
   browserPermissionsTitle: string;
   terminalTitle: string;
@@ -86,7 +85,6 @@ export function getSidePaneTabSearchHint(tab: WorkspaceSidePaneTab): string {
   if (tab.type === "model-trajectory") {
     return `${tab.title ?? ""} ${tab.taskId} model trajectory call io`;
   }
-  if (tab.type === "plugin-market") return "plugin marketplace store plugins";
   if (tab.type === "developer-tools") {
     return "developer tools token debug network status request response headers";
   }
@@ -117,7 +115,6 @@ export function getLocalizedSidePaneTabTitle(
         "modelTrajectory.title": labels.modelTrajectoryTitle,
         "developerTools.title": labels.developerToolsTitle,
         "extensions.logs.title": labels.extensionLogsTitle,
-        "workspace.openPluginsSettings": labels.pluginMarketTitle,
         "terminal.title": labels.terminalTitle,
         "sidePane.subagent": labels.subagentTypeLabel,
         "sidePane.subagentDirectory": labels.subagentDirectoryTitle,

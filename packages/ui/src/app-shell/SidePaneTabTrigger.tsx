@@ -12,7 +12,6 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
   FolderOpenIcon,
-  PuzzleIcon,
   BotMessageSquareIcon,
   BugIcon,
   FileIcon,
@@ -357,7 +356,6 @@ export function SidePaneTabIcon({ tab }: { tab: WorkspaceSidePaneTab }) {
   }
 
   if (tab.type === "new-tab") return <FileIcon className="size-4" />;
-  if (tab.type === "plugin-market") return <PuzzleIcon className="size-4" />;
 
   if (tab.type === "developer-tools") {
     return <BugIcon className="size-4" />;
@@ -580,7 +578,6 @@ export function getSidePaneTabTitle(
   }
 
   if (tab.type === "new-tab") return formatMessage({ id: "sidePane.newTab" });
-  if (tab.type === "plugin-market") return formatMessage({ id: "workspace.openPluginsSettings" });
 
   if (tab.type === "developer-tools") {
     return formatMessage({ id: "developerTools.title" });

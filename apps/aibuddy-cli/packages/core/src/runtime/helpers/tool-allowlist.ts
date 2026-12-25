@@ -13,6 +13,8 @@ import {
 } from "@aibuddy/contracts";
 import { EXPLORE_AGENT_ALLOWED_TOOLS } from "../../subagent/explore-tools.js";
 import type { AgentRuntimeConfig } from "../types.js";
+import type { AgentRuntimeInternal } from "../internal.js";
+import { isLocalBuddy } from "./project-memory.js";
 import type { DynamicWorkflowToolSurfaceDeferral } from "../../tool/types.js";
 import { normalizeToolNameAlias } from "../../tool/tool-visibility.js";
 
@@ -157,7 +159,11 @@ export function resolveRuntimeDynamicWorkflowToolSurfaceDeferral(runtime: {
  * Agent 是否总在后台运行（07-subagent.md「AIbuddy 当前实现」）。缺席即开启，只有显式 false 回到旧形态。
  * 与上面的灰度门同理收在这里：两个注册入口必须用同一规则，否则分支刷新会把 Agent 换成另一种形态。
  */
-export function resolveRuntimeAgentAlwaysBackground(config: AgentRuntimeConfig): boolean {
+export function resolveRuntimeAgentAlwaysBackground(runtime: AgentRuntimeInternal): boolean {
+  const { config } = runtime;
+  // 普通项目允许前台执行，Buddy 主聊天沿用它会一直占用当前轮，后续问题只能排队。
+  // 两次工具装配都从可信主根身份推导，不把这个特例继承到子会话。
+  if (isLocalBuddy(runtime)) return true;
   // 修复原因：workflow 子会话（/expert 节点）展开父配置，继承了缺省开启；它只读一次回合的回复，
   // 后台子代理之后的完成通知没有读取方，结果会丢。与结构性禁用同理按 taskType 定，不看开关。
   if (config.taskType === "workflow_child") return false;

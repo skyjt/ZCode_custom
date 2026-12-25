@@ -73,7 +73,6 @@ import type {
   SavedWorkflowsOpenRunParams,
 } from "@/settings/saved-workflows/SavedWorkflowsSection.js";
 import { AutomationsMainBreadcrumbFrame } from "@/settings/AutomationsMainBreadcrumbFrame.js";
-import { PluginStorePage } from "@/settings/PluginStorePage.js";
 import { TaskFindDialog } from "@/quickpick/TaskFindDialog.js";
 import { WebRemoteControlMobileShell } from "@/WebRemoteControlMobileShell.js";
 import { resolveTopOverlayLeadingPaddingClass, WorkspaceHeader } from "@/WorkspaceHeader.js";
@@ -314,7 +313,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   services,
   workspaceReadOnlyReason,
   workspaceMainView,
-  pluginStoreOpenVersion,
   openAutomationId,
   openAutomationTab,
   openWorkflow,
@@ -323,7 +321,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   onWorkspaceMainViewChange,
   onOpenAutomationConsumed,
   handleOpenAutomations,
-  handleOpenPluginStore,
   onConnectRemote,
   onSelectRemoteProject,
   onCancelRemoteProject,
@@ -435,7 +432,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   handleOpenFileManager,
   handleNavigateFileManager,
   handleCodeViewerFocusRequestApplied,
-  handleOpenPluginMarket,
   handleOpenTerminalTab,
   handleToggleGit,
   handleOpenGitReview,
@@ -1287,13 +1283,10 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     }),
     [activeTaskId, handleOpenDraftPluginUi, showChatMainView],
   );
-  const primaryNavigationBack =
-    workspaceMainView === "plugin-store" ? showChatMainView : handleTaskNavBack;
-  const canPrimaryNavigationBack = workspaceMainView === "plugin-store" || canTaskNavBack;
   useEffect(() => {
     if (
       isWebRemoteControlShell &&
-      (workspaceMainView === "automations" || workspaceMainView === "plugin-store")
+      workspaceMainView === "automations"
     ) {
       // 修复原因：手机远控复用桌面 shell 时可能保留上一次主视图状态；
       // 远控不承载 Automations，必须立即回落到 continuous/replayable 边界之外的聊天页。
@@ -1745,7 +1738,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         >
           {isOfficeMode && !isWebRemoteControlShell ? (
             <WorkspacePluginPreview
-              onOpen={handleOpenPluginStore}
               onSelectPlugin={handleSelectComposerPlugin}
               workspacePath={workspaceAbsPath}
               workspaceIdentity={workspaceIdentity}
@@ -1804,7 +1796,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
     [
       isOfficeMode,
       workspaceRemoteSessionId,
-      handleOpenPluginStore,
       handleSelectComposerPlugin,
       allowRemoteWorkspace,
       activeWorkspacePurpose,
@@ -2106,9 +2097,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       onOpenFileManager={handleOpenFileManager}
       onNavigateFileManager={handleNavigateFileManager}
       onCodeViewerFocusRequestApplied={handleCodeViewerFocusRequestApplied}
-      onOpenPluginMarket={handleOpenPluginMarket}
-      onCreateTask={handleCreateTaskInChat}
-      isMacDesktop={isMacDesktop}
       onOpenTerminalTab={handleOpenTerminalTab}
       onOpenReviewTab={handleToggleGit}
       onOpenSelectionSideConversation={handleOpenSelectionSideConversationLauncher}
@@ -2136,7 +2124,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
   // 与 Task Header 分叉。桌面端统一复用 WorkspaceHeader，只由 variant 裁剪 task 专属内容；
   // 手机远控无 active task 时仍不渲染桌面 chrome，继续遵守 replayable overlay 边界。
   const shouldRenderMainViewHeader =
-    workspaceMainView !== "automations" && workspaceMainView !== "plugin-store";
+    workspaceMainView !== "automations";
   const shouldRenderWorkspaceHeader =
     shouldRenderMainViewHeader && (activeTaskId !== null || isDesktop);
   // 修复原因：ErrorBoundary resetKeys 的数组如果每次 render 都重新创建，
@@ -2201,17 +2189,15 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
       isSidebarVisible={isSidebarVisible}
       onToggleSidebar={handleToggleSidebar}
       toggleSidebarShortcutLabel={toggleSidebarShortcutLabel}
-      canGoBack={canPrimaryNavigationBack}
+      canGoBack={canTaskNavBack}
       canGoForward={canTaskNavForward}
-      onGoBack={primaryNavigationBack}
+      onGoBack={handleTaskNavBack}
       onGoForward={handleTaskNavForward}
       goBackShortcutLabel={goBackShortcutLabel}
       goForwardShortcutLabel={goForwardShortcutLabel}
       onOpenCommandCenter={handleOpenCommandCenter}
       onOpenAutomations={handleOpenAutomations}
       automationsActive={workspaceMainView === "automations"}
-      onOpenPluginStore={handleOpenPluginStore}
-      pluginStoreActive={workspaceMainView === "plugin-store"}
       navPrimarySlot={navPrimarySlot}
       // 桌面没有 mobile 导航动作；内联包装曾让右侧开关穿透侧栏 memo，重复渲染全部项目。
       onWebRemoteTaskOpen={
@@ -2367,40 +2353,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                       />
                     </div>
                   </ScopedErrorBoundary>
-                </div>
-              </AutomationsMainBreadcrumbFrame>
-            </main>
-          ) : workspaceMainView === "plugin-store" && !isWebRemoteControlShell ? (
-            <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
-              <AutomationsMainBreadcrumbFrame
-                isDesktop={Boolean(isDesktop)}
-                leadingInsetClassName={topOverlayLeadingInsetClassName}
-                showWindowControls={usesInlineWindowControls}
-                sectionLabel={intl.formatMessage({
-                  id: "workspace.openPluginsSettings",
-                })}
-                ariaLabel={intl.formatMessage({
-                  id: "settings.breadcrumbLabel",
-                })}
-              >
-                <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-                  <div className="mx-auto flex w-full max-w-4xl flex-col px-4 py-4 md:px-6 md:py-6">
-                    <PluginStorePage
-                      isDesktop={isDesktop}
-                      isMacDesktop={isMacDesktop}
-                      isWindowsDesktop={isWindowsDesktop}
-                      isWebRemoteControl={isWebRemoteControlShell}
-                      key={`plugin-store:${pluginStoreOpenVersion}`}
-                      workspacePath={workspaceAbsPath}
-                      workspaceIdentity={workspaceIdentity}
-                      // Bug 根因：独立插件页曾绕过切回聊天页的包装回调，任务虽被创建，
-                      // 视图仍停在插件详情，用户看到“立即试用”与示例 Prompt 点击无反应。
-                      onCreateTask={handleCreateTaskInChat}
-                      onOpenDraftUi={handleOpenDraftPluginUi}
-                      sessionId={activeTaskId}
-                      remoteSessionId={workspaceRemoteSessionId}
-                    />
-                  </div>
                 </div>
               </AutomationsMainBreadcrumbFrame>
             </main>
@@ -2824,38 +2776,6 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                               </div>
                             </AutomationsMainBreadcrumbFrame>
                           </main>
-                        ) : workspaceMainView === "plugin-store" && !isWebRemoteControlShell ? (
-                          <main className="flex h-full min-h-0 flex-1 flex-col bg-background">
-                            <AutomationsMainBreadcrumbFrame
-                              isDesktop={Boolean(isDesktop)}
-                              leadingInsetClassName={topOverlayLeadingInsetClassName}
-                              showWindowControls={usesInlineWindowControls}
-                              sectionLabel={intl.formatMessage({
-                                id: "workspace.openPluginsSettings",
-                              })}
-                              ariaLabel={intl.formatMessage({
-                                id: "settings.breadcrumbLabel",
-                              })}
-                            >
-                              <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-                                <div className="mx-auto flex w-full max-w-4xl flex-col px-4 py-4 md:px-6 md:py-6">
-                                  <PluginStorePage
-                                    isDesktop={isDesktop}
-                                    isMacDesktop={isMacDesktop}
-                                    isWindowsDesktop={isWindowsDesktop}
-                                    isWebRemoteControl={isWebRemoteControlShell}
-                                    key={`plugin-store:${pluginStoreOpenVersion}`}
-                                    workspacePath={workspaceAbsPath}
-                                    workspaceIdentity={workspaceIdentity}
-                                    onCreateTask={handleCreateTaskInChat}
-                                    onOpenDraftUi={handleOpenDraftPluginUi}
-                                    sessionId={activeTaskId}
-                                    remoteSessionId={workspaceRemoteSessionId}
-                                  />
-                                </div>
-                              </div>
-                            </AutomationsMainBreadcrumbFrame>
-                          </main>
                         ) : (
                           <main className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
                             {renderChatFindDialog()}
@@ -2952,7 +2872,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                     </section>
                   </ResizablePanel>
                   {isWebRemoteControlShell ||
-                  (workspaceMainView !== "automations" && workspaceMainView !== "plugin-store") ? (
+                  (workspaceMainView !== "automations") ? (
                     <AnimatedTerminalPanel
                       frameClassName={cn(
                         isSidePaneVisible
@@ -3009,7 +2929,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             newTaskShortcutLabel={newTaskShortcutLabel}
             goBackShortcutLabel={goBackShortcutLabel}
             goForwardShortcutLabel={goForwardShortcutLabel}
-            canTaskNavBack={canPrimaryNavigationBack}
+            canTaskNavBack={canTaskNavBack}
             canTaskNavForward={canTaskNavForward}
             canGoBack={canGoBack}
             canGoForward={canGoForward}
@@ -3018,7 +2938,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
             platform={platform}
             onToggleSidebar={handleToggleSidebar}
             onCreateTask={handleCreateTaskInChat}
-            onGoBack={primaryNavigationBack}
+            onGoBack={handleTaskNavBack}
             onGoForward={handleTaskNavForward}
             hideTaskNavigationButtons={simplifyHeaderForNarrowRemote}
           />

@@ -10,9 +10,31 @@ const probe = vi.fn();
 const update = vi.fn();
 let settings: Partial<AppSettings>;
 let revision = 1;
+const selection = {
+  preferredSelection: { providerId: "lan", modelId: "chat", options: { reasoningLevel: "low" } },
+  providers: [
+    {
+      providerId: "lan",
+      models: [
+        {
+          modelId: "chat",
+          config: { optionSpecs: { reasoningLevel: { values: ["low", "自定义", "high"] } } },
+        },
+        { modelId: "fixed", config: { optionSpecs: { reasoningLevel: { values: ["off"] } } } },
+      ],
+    },
+  ],
+};
+vi.mock("@/hooks/useServices.js", () => ({ useServices: () => ({ modelSelectionService: {} }) }));
+vi.mock("@/hooks/useModelSelectionView.js", () => ({
+  useModelSelectionServiceView: () => ({ state: { status: "ready", view: selection } }),
+}));
 vi.mock("@/i18n/IntlProvider.js", () => ({
   useAIbuddyIntl: () => ({
-    intl: { formatMessage: ({ id }: { id: string }) => zh[id] ?? id },
+    intl: {
+      formatMessage: ({ id }: { id: string }, vars?: { level: string }) =>
+        (zh[id] ?? id).replace("{level}", vars?.level ?? ""),
+    },
   }),
 }));
 vi.mock("@/hooks/useConfirmDialog.js", () => ({ useYoloModeConfirmation: () => vi.fn() }));
@@ -24,6 +46,12 @@ vi.mock("@/hooks/useModelProviders.js", () => ({
         providerId: "lan",
         providerName: "Example",
         enabled: true,
+        executable: true,
+        models: selection.providers[0]!.models.map(({ modelId }) => ({
+          modelId,
+          selectable: true,
+          executable: true,
+        })),
         hasPersonalConfig: true,
         config: {
           api: { baseUrl: "https://example.test/v1" },
@@ -143,36 +171,90 @@ describe("Built-in Hindsight", () => {
   });
 });
 
-describe("Hindsight mode changes", () => {
-  const choose = async (label: string) => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
+const choose = async (label: string, trigger = control("mode")!) => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  try {
+    await act(async () => {
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (item) => item.textContent === label,
     );
-    const scroll = HTMLElement.prototype.scrollIntoView;
-    HTMLElement.prototype.scrollIntoView = vi.fn();
-    try {
-      await act(async () => {
-        control("mode")!.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
-        );
-      });
-      const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
-        (item) => item.textContent === label,
-      );
-      expect(option).toBeDefined();
-      await act(async () => {
-        option!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      });
-    } finally {
-      HTMLElement.prototype.scrollIntoView = scroll;
-    }
-  };
+    expect(option).toBeDefined();
+    await act(async () => {
+      option!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+  } finally {
+    HTMLElement.prototype.scrollIntoView = scroll;
+  }
+};
 
+describe("Buddy 思考强度", () => {
+  const level = () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="buddy-reasoning-level"]')!;
+  it("跟随首选模型时支持改档、原样显示自定义档位并允许恢复默认", async () => {
+    render();
+    expect(level().textContent).toContain("低");
+    const initial = level().textContent!;
+    await choose("自定义", level());
+    expect(update).toHaveBeenCalledWith({ buddyReasoningLevel: "自定义" });
+    settings = { ...settings, buddyReasoningLevel: "自定义" };
+    render();
+    expect(level().textContent).toBe("自定义");
+    await choose(initial, level());
+    expect(update).toHaveBeenLastCalledWith({ buddyReasoningLevel: null });
+  });
+  it("切换对话模型同时清除档位，单档模型不允许选无效值", async () => {
+    settings = { buddyReasoningLevel: "low" };
+    render();
+    const trigger = document.querySelector<HTMLButtonElement>('[data-testid="buddy-chat-model"]')!;
+    await choose("Example / fixed", trigger);
+    const buddyModel = { providerId: "lan", modelId: "fixed" };
+    expect(update).toHaveBeenCalledWith({ buddyModel, buddyReasoningLevel: null });
+    settings = { buddyModel };
+    render();
+    expect(level().disabled).toBe(true);
+    expect(level().textContent).toContain("关闭");
+  });
+  it("支持从失效档位恢复默认，直接保存其他可用档位失败时保留原设置", async () => {
+    settings = { buddyReasoningLevel: "removed" };
+    render();
+    await choose("恢复默认", level());
+    expect(update).toHaveBeenLastCalledWith({ buddyReasoningLevel: null });
+    settings = { buddyReasoningLevel: "low" };
+    render();
+    update.mockRejectedValueOnce(new Error("test failed save"));
+    await choose("高", level());
+    expect(update).toHaveBeenLastCalledWith({ buddyReasoningLevel: "high" });
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    expect(level().textContent).toBe("低");
+  });
+  it("目录删除旧档位时显示模型默认值，失效供应商不展示其他模型能力", () => {
+    settings = {
+      buddyModel: { providerId: "lan", modelId: "chat" },
+      buddyReasoningLevel: "removed",
+    };
+    render();
+    expect(level().textContent).toContain("高");
+    expect(document.body.textContent).toContain("已不支持");
+    settings = { buddyModel: { providerId: "removed", modelId: "chat" } };
+    render();
+    expect(level().disabled).toBe(true);
+    expect(level().textContent).not.toContain("低");
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe("Hindsight mode changes", () => {
   it.each([
     ["本机内嵌", true],
     ["仅本地文件", false],

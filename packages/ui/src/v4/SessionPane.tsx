@@ -230,7 +230,7 @@ import {
 } from "@/composer-edit-mode/index.js";
 import { ConversationFileRewindDialog } from "@/v4/ConversationFileRewindDialog.js";
 import { useConversationPanePresentation } from "@/side-pane-full-view/index.js";
-import { ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
+import { BuddyWelcome, ConversationDraftEmptyState } from "@/v4/ConversationDraftEmptyState.js";
 import { ConversationDraftSuggestedPromptsContainer } from "@/v4/ConversationDraftSuggestedPromptsContainer.js";
 import { ConversationHeader, type PaneWorkspaceBadge } from "@/v4/ConversationHeader.js";
 import { ConversationQueuePanel } from "@/v4/ConversationQueuePanel.js";
@@ -6718,6 +6718,16 @@ export function SessionPane({
         onResume={handleResumeQueue}
       />
     ) : null;
+  // lease 切换时 rows 也会短暂为空，必须等当前会话投影确认，避免切回历史时闪出问候。
+  const showBuddyWelcome =
+    buddyChat &&
+    !readOnly &&
+    !isFloatingPresentation &&
+    remoteAvailable &&
+    timelineRows?.totalCount === 0 &&
+    !isRunning &&
+    !blockingInteractionId &&
+    !recoverableCommand;
   const composerNode = readOnly ? null : (
     <ConversationComposer
       // 浮窗复用同一会话，只隐藏状态栏投影，不清理快照。
@@ -6757,7 +6767,7 @@ export function SessionPane({
       telemetryDraftConfig={telemetryDraftConfig}
       // 完整视图浮窗默认是一条输入框：草稿项目栏不进入浮窗，切到对话 tab 再选择项目。
       contextHeader={isDraft && !isFloatingPresentation ? draftComposerHeader : undefined}
-      centered={isDraft}
+      centered={isDraft || showBuddyWelcome}
       layout={isFloatingPresentation ? "inline" : "stacked"}
       workingDurationMs={
         floatingTurnRunning ? floatingLatestTurnSummary?.workDurationMs : undefined
@@ -7087,6 +7097,7 @@ export function SessionPane({
         onDrop={effectiveDropTargetController?.onDrop}
         className={cn(
           "relative flex h-full min-h-0 flex-col",
+          buddyChat && "buddy-conversation",
           compactForRemoteControl && "min-w-0",
         )}
       >
@@ -7255,6 +7266,8 @@ export function SessionPane({
                         <div className="p-6 text-center text-ui-base text-foreground-subtle">
                           {intl.formatMessage({ id: "remote.conversation.placeholder" })}
                         </div>
+                      ) : showBuddyWelcome ? (
+                        <BuddyWelcome />
                       ) : isDraft ? (
                         <div data-testid={TID_CHAT_EMPTY} className="w-full">
                           <ConversationDraftEmptyState
@@ -7264,7 +7277,9 @@ export function SessionPane({
                       ) : null
                     }
                     // 浮窗形态只露出底部输入区，空会话也必须贴底，不能居中。
-                    centerEmptyStateWithDock={isDraft && !isFloatingPresentation}
+                    centerEmptyStateWithDock={
+                      (isDraft && !isFloatingPresentation) || showBuddyWelcome
+                    }
                     floatingComposerDock={isFloatingPresentation}
                     onComposerDockHeightChange={
                       isFloatingPresentation && focused

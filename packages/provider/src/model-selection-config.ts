@@ -54,13 +54,37 @@ export function resolveInitialModelSelection(input: {
   return { source: "none" };
 }
 
+/** 保留供应商定义的档位顺序与拼写，档位名称不跨模型推断。 */
+export function getModelReasoningLevels(
+  view: ModelSelectionCompletionView,
+  selection: ModelSelection,
+): readonly string[] {
+  return (
+    view.providers
+      .find((provider) => provider.providerId === selection.providerId)
+      ?.models.find((candidate) => candidate.modelId === selection.modelId)?.config.optionSpecs
+      .reasoningLevel.values ?? []
+  );
+}
+
 /** Buddy 的设置是独立的选择意图，不能回退到旧会话或普通项目的最近使用记录。 */
 export function resolveBuddyChatModel(
   view: ModelSelectionCompletionView & { readonly preferredSelection?: ModelSelection },
   configured: ModelSelection | null | undefined,
+  reasoningLevel?: string | null,
 ): ModelSelection | undefined {
   // 指定供应商已删除时保持不可用，避免把聊天发给其他供应商。
-  return configured ? completeNewModelSelection(view, configured) : view.preferredSelection;
+  const initial = configured
+    ? completeNewModelSelection(view, configured)
+    : view.preferredSelection;
+  // 原来每次提交都重新补最高档，覆盖了用户选择。目录可变化，只向模型发送当前支持的值。
+  if (
+    !initial ||
+    !reasoningLevel ||
+    !getModelReasoningLevels(view, initial).includes(reasoningLevel)
+  )
+    return initial;
+  return { ...initial, options: { ...initial.options, reasoningLevel } };
 }
 
 /** 仅在用户主动选模型或全新初始化时构造最高档；不能用于恢复/重解析已有选择。 */
@@ -68,10 +92,7 @@ export function completeNewModelSelection(
   registry: ModelSelectionCompletionView,
   selection: ModelSelection,
 ): ModelSelection | undefined {
-  const model = registry.providers
-    .find((provider) => provider.providerId === selection.providerId)
-    ?.models.find((candidate) => candidate.modelId === selection.modelId);
-  const reasoningLevel = model?.config.optionSpecs.reasoningLevel.values.at(-1);
+  const reasoningLevel = getModelReasoningLevels(registry, selection).at(-1);
   if (!reasoningLevel) return undefined;
   return {
     providerId: selection.providerId,

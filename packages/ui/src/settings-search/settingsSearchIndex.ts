@@ -194,12 +194,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
-    id: "settings.themeMode",
-    section: "appearance",
-    description: "settings.themeModeDescription",
-    visibility: "all",
-  },
-  {
     id: "settings.fontSmoothing",
     section: "appearance",
     description: "settings.fontSmoothingDescription",
@@ -215,12 +209,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "settings.lightTheme",
     section: "appearance",
     description: "settings.lightThemeDescription",
-    visibility: "all",
-  },
-  {
-    id: "settings.darkTheme",
-    section: "appearance",
-    description: "settings.darkThemeDescription",
     visibility: "all",
   },
   {
@@ -296,6 +284,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "desktop",
   },
   {
+    id: "settings.buddy.reasoning",
+    section: "buddy",
+    description: "settings.buddy.reasoningDescription",
+    visibility: "desktop",
+  },
+  {
     id: "settings.buddy.permission",
     section: "buddy",
     description: "settings.buddy.permissionDescription",
@@ -329,12 +323,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "settings.memory.workspaceMemory",
     section: "memory",
     description: "settings.memoryDescription",
-    visibility: "all",
-  },
-  {
-    id: "settings.pluginAutoRecommendation",
-    section: "agentBehavior",
-    description: "settings.pluginAutoRecommendationDescription",
     visibility: "all",
   },
   {

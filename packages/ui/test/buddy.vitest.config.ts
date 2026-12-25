@@ -8,6 +8,9 @@ export default defineConfig({
     include: [
       "packages/ui/test/buddy-navigation.test.tsx",
       "packages/ui/test/buddy-settings.test.tsx",
+      "packages/ui/test/intranet-plugins.test.tsx",
+      "packages/ui/test/settings-on-demand.test.tsx",
+      "packages/ui/test/settings-snapshot.test.tsx",
     ],
   },
 });

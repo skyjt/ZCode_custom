@@ -336,14 +336,14 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   {
     defaultEnabled: true,
     name: "plugin-creator",
-    version: "0.1.1",
+    version: "0.1.2",
     listing: {
       author: ZAI_AUTHOR,
       category: "utilities",
       displayName: "Plugin Creator",
       displayName_i18n: { "zh-CN": "插件创建器" },
       description_i18n: {
-        "zh-CN": "开发、校验 AIbuddy 插件，完成本地 dev 市场安装、试用与更新。",
+        "zh-CN": "在本地项目中创建、校验和更新 AIbuddy 插件。",
       },
     },
     rootCandidates: [

@@ -44,7 +44,7 @@ import {
 } from "./resourceManagerWindow.js";
 import { registerResourceManagerStorageIpc } from "./resourceManagerStorage.js";
 import { registerResourceManagerNetworkIpc } from "./resourceManagerNetwork.js";
-import { applyWindowsTitleBarTheme, getWindowOverlayTheme } from "./desktopWindowChrome.js";
+import { applyWindowsTitleBarTheme } from "./desktopWindowChrome.js";
 import { syncWindowControlsOverlayForZoomLevel } from "./desktopWindowButtonPosition.js";
 import { resolveDesktopZoomLevelFromFactor } from "./desktopZoom.js";
 import { resolveDesktopWindowChromeState } from "./desktopWindowChromeState.js";
@@ -285,8 +285,8 @@ export function registerPlatformIpcHandlers(options: {
       return;
     }
 
-    nativeTheme.themeSource = theme;
-    applyWindowsTitleBarTheme(senderWindow, theme === "system" ? getWindowOverlayTheme() : theme);
+    nativeTheme.themeSource = "light";
+    applyWindowsTitleBarTheme(senderWindow, "light");
   });
 
   ipcMain.handle(PlatformChannels.SetApplicationLocale, (_event, locale: unknown) => {

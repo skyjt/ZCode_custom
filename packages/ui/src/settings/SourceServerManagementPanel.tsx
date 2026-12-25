@@ -256,7 +256,7 @@ export function SourceServerManagementPanel({
   /** 用户断开设备时交给 Root 的统一 RemoteWorkspaceController。 */
   onDisconnectSource?: (sourceServerId: string) => Promise<void>;
   /** 「在侧边栏中显示」菜单项：返回工作区主界面（侧边栏设备分组所在处）。 */
-  onShowInSidebar?: (sourceServerId: string) => void;
+  onShowInSidebar?: (sourceServerId: string, targetTabId: string) => void;
   onOpenProject?: (sourceServerId: string, path: string, profileId?: string) => Promise<void>;
   onShowUpdateDetails?: (sourceServerId: string) => void;
   workspaceTabs?: WorkspaceTabState[];
@@ -1081,16 +1081,15 @@ export function SourceServerManagementPanel({
               const visibleProjects = projectsExpanded
                 ? projects
                 : projects.slice(0, COLLAPSED_PROJECT_COUNT);
-              const openedProjectPaths = new Set(
-                workspaceTabs
-                  .filter(
-                    (tab) =>
-                      getWorkspaceSourceServerId(tab, {
-                        workspaceHistory: snapshot?.workspaceHistory,
-                      }) === server.sourceServerId,
-                  )
-                  .map((tab) => tab.workspacePath),
+              // 侧边栏回跳复用当前设备快照，避免父页面重复订阅并触发迁移统计。
+              const openedTabs = workspaceTabs.filter(
+                (tab) =>
+                  getWorkspaceSourceServerId(tab, {
+                    workspaceHistory: snapshot?.workspaceHistory,
+                  }) === server.sourceServerId,
               );
+              const openedProjectPaths = new Set(openedTabs.map((tab) => tab.workspacePath));
+              const targetTabId = openedTabs[0]?.id;
               const otherProfiles = displayedProfile
                 ? serverProfiles.filter(
                     (profile) =>
@@ -1404,15 +1403,9 @@ export function SourceServerManagementPanel({
                             移除只删本机记录与凭据，Host removeSourceServer 会先幂等断开再删记录，
                             不依赖远端在线；因此对所有已安装状态都渲染，只有「在侧边栏中显示」保留在线条件。
                           */}
-                          {onShowInSidebar &&
-                          workspaceTabs.some(
-                            (tab) =>
-                              getWorkspaceSourceServerId(tab, {
-                                workspaceHistory: snapshot?.workspaceHistory,
-                              }) === server.sourceServerId,
-                          ) ? (
+                          {onShowInSidebar && targetTabId ? (
                             <DropdownMenuItem
-                              onSelect={() => onShowInSidebar(server.sourceServerId)}
+                              onSelect={() => onShowInSidebar(server.sourceServerId, targetTabId)}
                             >
                               <ListTree className="size-3.5" />
                               {intl.formatMessage({

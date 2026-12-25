@@ -65,6 +65,13 @@ describe("设置项模糊搜索", () => {
   before(async () => {
     await prepareV4ConversationE2E({ skipProvider: true });
     await setPresentation("zai-light", "zh-CN");
+    await browser.execute(() => {
+      const testWindow = window as Window & { __testActions?: { setTheme(value: string): void } };
+      testWindow.__testActions?.setTheme("zai-dark");
+    });
+    expect(
+      await browser.execute(() => document.documentElement.classList.contains("theme-zai-light")),
+    ).toBe(true);
     await clickTestIdByDom(TID_TASK_SETTINGS_BUTTON);
     await page().waitForDisplayed();
     await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "general"));
@@ -72,6 +79,16 @@ describe("设置项模糊搜索", () => {
   after(async () => {
     await browser.electron.restoreAllMocks();
     await clearAppData();
+  });
+
+  it("内网版只提供本地插件管理", async () => {
+    expect(await $('[data-testid="plugin-store-sidebar-open"]').isExisting()).toBe(false);
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "plugin"));
+    await $('[data-testid="plugin-settings-search"]').waitForDisplayed();
+    expect(await $('[data-testid="plugin-store-browse"]').isExisting()).toBe(false);
+    expect(await $('[data-testid="plugin-store-add-source-menu-item"]').isExisting()).toBe(false);
+    expect(await page().getText()).not.toContain("插件市场");
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "general"));
   });
 
   it("SS01：搜索具体设置名称、拼音、英文与说明，显示所属分类", async () => {
@@ -96,9 +113,31 @@ describe("设置项模糊搜索", () => {
     expect(await result("automations").isExisting()).toBe(false);
     await clickTestIdByDom("settings-search-clear");
     expect(await input().getValue()).toBe("");
-    expect(await result("settings.themeMode").isExisting()).toBe(true);
+    expect(await result("settings.uiFontSize").isExisting()).toBe(true);
+    expect(await result("settings.themeMode").isExisting()).toBe(false);
+    expect(await result("settings.darkTheme").isExisting()).toBe(false);
     await input().click();
     await browser.keys("Escape");
+  });
+
+  it("SS05：延迟分区加载期间可以继续选择，最终只保留最新导航并支持搜索定位", async () => {
+    await browser.execute(() => {
+      for (const section of ["remoteDevices", "modelProvider", "general"]) {
+        document
+          .querySelector<HTMLButtonElement>(`[data-settings-section-nav="${section}"]`)!
+          .click();
+      }
+    });
+    await anchor("settings.locale").waitForDisplayed();
+    expect(await page().getAttribute("data-active-section")).toBe("general");
+    await openSearch();
+    await input().setValue("界面字号");
+    await result("settings.uiFontSize").waitForDisplayed();
+    await browser.keys("Enter");
+    await expectLocated("settings.uiFontSize");
+    expect(await page().getAttribute("data-active-section")).toBe("appearance");
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "general"));
+    await anchor("settings.locale").waitForDisplayed();
   });
 
   it("SS02：点击和 Enter 定位具体行；重新定位、清空和普通导航保持原行为", async function () {
@@ -199,7 +238,8 @@ describe("设置项模糊搜索", () => {
           width,
           platformClasses,
         );
-        for (const theme of ["zai-light", "zai-dark"]) {
+        {
+          const theme = "zai-light";
           for (const locale of ["zh-CN", "en-US"]) {
             await setPresentation(theme, locale);
             await openSearch();

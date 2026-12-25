@@ -1,4 +1,4 @@
-import { useEffect, useState, useReducer } from "react";
+import { useEffect, useState, useReducer, useMemo } from "react";
 import type { PluginUiSurfaceEntry } from "@aibuddy/services";
 import { useOptionalServices } from "@/hooks/useServices.js";
 import { logger } from "@/logger.js";
@@ -39,35 +39,46 @@ export function usePluginUiSurfaces(input: UsePluginUiSurfacesInput): PluginUiSu
         refresh();
     });
   }, [enabled, input.workspacePath, input.workspaceIdentity]);
-  const [surfaces, setSurfaces] = useState<PluginUiSurfaceEntry[]>([]);
+  // 切换设备或项目时，同一路径的旧面板不能在新会话上被点击。
+  const target = useMemo(
+    () => ({
+      bridge,
+      enabled,
+      workspacePath: input.workspacePath,
+      workspaceIdentity: input.workspaceIdentity,
+      pluginRevision,
+    }),
+    [bridge, enabled, input.workspaceIdentity, input.workspacePath, pluginRevision],
+  );
+  const [snapshot, setSnapshot] = useState<{
+    target: typeof target;
+    surfaces: PluginUiSurfaceEntry[];
+  }>();
 
   useEffect(() => {
-    if (!enabled || !bridge) {
-      setSurfaces([]);
-      return;
-    }
+    if (!target.enabled || !target.bridge) return;
     let cancelled = false;
-    void bridge
+    void target.bridge
       .listSurfaces({
-        workspacePath: input.workspacePath,
-        ...(input.workspaceIdentity ? { workspaceIdentity: input.workspaceIdentity } : {}),
+        workspacePath: target.workspacePath,
+        ...(target.workspaceIdentity ? { workspaceIdentity: target.workspaceIdentity } : {}),
       })
       .then((next) => {
-        if (!cancelled) setSurfaces(next);
+        if (!cancelled) setSnapshot({ target, surfaces: next });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
         logger.warn("[plugin-ui] listSurfaces failed", {
           message: error instanceof Error ? error.message : String(error),
         });
-        setSurfaces([]);
+        setSnapshot(undefined);
       });
     return () => {
       cancelled = true;
     };
-  }, [bridge, enabled, input.workspaceIdentity, input.workspacePath, pluginRevision]);
+  }, [target]);
 
-  return surfaces;
+  return snapshot?.target === target ? snapshot.surfaces : [];
 }
 
 /** 清单 title 可为 locale → string；按 locale、语言前缀、en、任一值顺序取。 */

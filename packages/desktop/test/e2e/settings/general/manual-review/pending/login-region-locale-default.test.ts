@@ -29,9 +29,9 @@ type Region = "domestic" | "global";
 /** [系统首选语言, 界面语言, 期望默认区域] */
 const CASES: ReadonlyArray<readonly [string, Locale, Region]> = [
   ["zh-Hans-CN", "en-US", "domestic"],
-  ["zh-CN", "ru-RU", "domestic"],
+  ["zh-CN", "zh-CN", "domestic"],
   ["en-US", "zh-CN", "global"],
-  ["ru-RU", "ru-RU", "global"],
+  ["ru-RU", "en-US", "global"],
   ["zh-Hant-TW", "zh-CN", "global"],
   ["zh-HK", "en-US", "global"],
 ];
@@ -129,30 +129,30 @@ describe("LRD：登录页默认区域只看系统语言", () => {
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 30_000);
     const restore = await mockSystemLanguage("en-US");
     try {
-      await pinE2ELocale("ru-RU");
+      await pinE2ELocale("en-US");
       await openLoginPanel();
       await browser.waitUntil(async () => (await readRegionSwitchText()) === SWITCH_TO_DOMESTIC, {
         timeout: 10_000,
         timeoutMsg: "英文系统下应默认海外",
       });
 
-      // 切到国内：界面语言仍是俄语（旧行为会改成 zh-CN）。
+      // 切到国内：界面语言仍是英语。
       await clickTestIdByDom(TID_LOGIN_REGION_SWITCH);
       await browser.waitUntil(async () => (await readRegionSwitchText()) !== SWITCH_TO_DOMESTIC, {
         timeout: 10_000,
         timeoutMsg: "点切换后区域没有变成国内",
       });
-      expect(await readHtmlLang()).toBe("ru-RU");
-      await browser.saveScreenshot(join(artifactDir, "LRD-02-ru-domestic.png"));
+      expect(await readHtmlLang()).toBe("en-US");
+      await browser.saveScreenshot(join(artifactDir, "LRD-02-en-domestic.png"));
 
-      // 切回海外：界面语言仍是俄语（旧行为会改成 en-US）。
+      // 切回海外：界面语言仍是英语。
       await clickTestIdByDom(TID_LOGIN_REGION_SWITCH);
       await browser.waitUntil(async () => (await readRegionSwitchText()) === SWITCH_TO_DOMESTIC, {
         timeout: 10_000,
         timeoutMsg: "再次点切换后区域没有回到海外",
       });
-      expect(await readHtmlLang()).toBe("ru-RU");
-      await browser.saveScreenshot(join(artifactDir, "LRD-02-ru-global.png"));
+      expect(await readHtmlLang()).toBe("en-US");
+      await browser.saveScreenshot(join(artifactDir, "LRD-02-en-global.png"));
     } finally {
       await restore();
     }

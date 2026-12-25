@@ -7,14 +7,6 @@ import { useAIbuddyIntl } from "./IntlProvider.js";
 const LOCALE_LABELS: Record<Locale, string> = {
   "zh-CN": "中",
   "en-US": "En",
-  "ja-JP": "日",
-  "ko-KR": "한",
-  "es-ES": "Es",
-  "pt-BR": "Pt",
-  "ru-RU": "Ру",
-  "id-ID": "Id",
-  "hi-IN": "हि",
-  "tr-TR": "Tr",
 };
 
 /**

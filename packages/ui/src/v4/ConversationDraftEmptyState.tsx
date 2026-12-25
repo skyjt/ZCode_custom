@@ -5,7 +5,9 @@
  * 手机远控复用同一组件，但继续保留 20px 紧凑标题；桌面草稿首页才按标题自身宽度适配。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AIbuddyAboutLogo } from "@/components/ui/AIbuddyAboutLogo.js";
+import { Bell, Files, History } from "lucide-react";
+import { Button } from "@/components/ui/button.js";
+import { AIbuddyAboutLogo, BuddyAvatar } from "@/components/ui/AIbuddyAboutLogo.js";
 import { cn } from "@/components/lib/utils.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
@@ -202,6 +204,45 @@ export function ConversationDraftEmptyState({
         </span>
         <span>{greeting}</span>
       </p>
+    </div>
+  );
+}
+
+export function BuddyWelcome() {
+  const { intl } = useAIbuddyIntl();
+  return (
+    <div data-testid="buddy-welcome" className="mb-3 flex flex-col items-center gap-4 text-center">
+      <BuddyAvatar welcome />
+      <h1 className="text-balance text-ui-xl font-semibold text-foreground">
+        {intl.formatMessage({ id: "buddy.welcome" })}
+      </h1>
+    </div>
+  );
+}
+
+const examples = [
+  { key: "remind", icon: Bell },
+  { key: "recall", icon: History },
+  { key: "organize", icon: Files },
+] as const;
+
+export function BuddyExamples({ onInsert }: { onInsert: (text: string) => void }) {
+  const { intl } = useAIbuddyIntl();
+  return (
+    <div data-testid="buddy-examples" className="mt-4 flex flex-wrap justify-center gap-2">
+      {examples.map(({ key, icon: Icon }) => (
+        <Button
+          key={key}
+          type="button"
+          variant="outline"
+          size="lg"
+          className="gap-2 rounded-full px-3 text-ui-caption hover:border-buddy/50 focus-visible:ring-2 focus-visible:ring-buddy"
+          onClick={() => onInsert(intl.formatMessage({ id: `buddy.example.${key}.prompt` }))}
+        >
+          <Icon className="size-3.5 text-buddy" aria-hidden />
+          {intl.formatMessage({ id: `buddy.example.${key}` })}
+        </Button>
+      ))}
     </div>
   );
 }

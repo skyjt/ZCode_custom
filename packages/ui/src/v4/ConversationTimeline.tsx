@@ -19,6 +19,7 @@ import {
 import { flushSync } from "react-dom";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { ArrowDownIcon } from "lucide-react";
+import { isBuddyMainSessionId } from "@aibuddy/shared";
 import { TID_V4_TIMELINE, TID_V4_TIMELINE_BOTTOM } from "@aibuddy/shared/test-ids";
 import type {
   ApiRetryState,
@@ -678,6 +679,7 @@ function ConversationTimelineImpl({
   } | null>(null);
   const contentWidthClassName = getConversationContentWidthClassName({
     centeredEmptyLayout,
+    buddyChat: isBuddyMainSessionId(sessionKey),
   });
 
   const syncShareSelectionPanelLayout = useCallback(() => {

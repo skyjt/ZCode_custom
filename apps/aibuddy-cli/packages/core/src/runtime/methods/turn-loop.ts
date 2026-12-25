@@ -56,6 +56,7 @@ import {
 } from "./turn-loop-state.js";
 import type { RegularTurnLoopState } from "./turn-loop-state.js";
 import { consumeSettledProjectMemoryRecall } from "../helpers/project-memory-recall.js";
+import { buddyActiveAssignments } from "./subagent-stall-reminder.js";
 import { readBuddyRecall } from "../helpers/buddy-recall.js";
 import { consumePendingProjectMemoryUpdate } from "../helpers/project-memory-dream.js";
 import { ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH } from "../../memory/project-memory-retrieval-branch.js";
@@ -148,6 +149,10 @@ export async function runRegularTurnLoop(
             ? drainedSteerForNextRequest?.userSteered === true
             : latestMessage !== undefined && isRealUserPrompt(latestMessage);
         await collectInputAttachments(this, state, tools, collectionReason, fromUser);
+        if (fromUser) {
+          const assignments = buddyActiveAssignments(this);
+          if (assignments) appendTurnRequestEntries(state.turnRequestState, [assignments]);
+        }
         if (state.buddyRecall && fromUser && collectionReason === "turn_input") {
           const memory = await readBuddyRecall(
             this,

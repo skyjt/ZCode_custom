@@ -3,7 +3,7 @@ import type { ErrorInfo, ReactNode } from "react";
 import type { Locale } from "@aibuddy/shared";
 import { DEFAULT_LOCALE, isLocale, resolveLocaleFromLanguageTag } from "@aibuddy/shared";
 import { DesktopWindowFrame } from "@/DesktopWindowFrame.js";
-import { LOCALE_MESSAGES } from "@/i18n/localeMessages.js";
+import { getLocaleMessages, lookupMessage } from "@/i18n/localeMessages.js";
 import { logger } from "@/logger.js";
 import { reportReactErrorToArms } from "@/lib/reactErrorArmsTelemetry.js";
 import { cn } from "@/components/lib/utils.js";
@@ -86,8 +86,7 @@ function resolveBoundaryLocale(): Locale {
 
 function formatBoundaryMessage(id: string): string {
   const locale = resolveBoundaryLocale();
-  const messages = LOCALE_MESSAGES[locale];
-  return messages[id] ?? id;
+  return lookupMessage(getLocaleMessages(locale), id);
 }
 
 function haveResetKeysChanged(

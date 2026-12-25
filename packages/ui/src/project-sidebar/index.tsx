@@ -13,7 +13,6 @@ import type {
   ProjectSidebarProps,
   VirtualProject,
   Locale,
-  Theme,
   RemoteProjectHost,
   TaskRevealTarget,
 } from "@/project-sidebar/contract.js";
@@ -112,7 +111,6 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
   );
   const { intl, localePreference, setLocalePreference } = useAIbuddyIntl();
   const tabStore = useTabStoreApi();
-  const setTheme = useAIbuddyStore((state) => state.setTheme);
   const { openCodingPlanUpgrade } = useCodingPlanUpgradeDialog();
   const { view, setView } = preferences;
   const sidebarRef = useRef<HTMLElement>(null);
@@ -309,7 +307,6 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
     (value: string) => setLocalePreference(value as Locale | "system"),
     [setLocalePreference],
   );
-  const changeTheme = useCallback((value: string) => setTheme(value as Theme), [setTheme]);
   const upgrade = useCallback<
     NonNullable<Parameters<typeof WorkspaceSidebarFooter>[0]["onUpgradeClick"]>
   >(
@@ -449,10 +446,8 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
               )}
               <WorkspaceSidebarFooter
                 className="pr-3"
-                theme={props.theme}
                 localeMenuValue={localePreference}
                 onLocaleChange={changeLocale}
-                onThemeChange={changeTheme}
                 onSettingsButtonClick={openSettings}
                 onUsageClick={openSettings}
                 onUpgradeClick={upgrade}

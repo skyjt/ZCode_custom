@@ -270,8 +270,13 @@ function logMemorySample(
   }
 }
 
-function takeSample(logger?: ResourceLogger): void {
-  processResourceWindows.recordScene(resolveResourceUsageScene());
+function takeSample(logger: ResourceLogger, diagnosticsOnly: boolean): void {
+  memoryLogTick += 1;
+  const memoryTick = memoryLogTick % MEMORY_LOG_SAMPLE_EVERY_N_TICKS === 0;
+  // 无上报出口时，每十秒枚举 Chromium 和全机 CPU 只会产生无人消费的样本。
+  // 保留一分钟一次的本机内存明细，以及独立的主线程阻塞诊断。
+  if (diagnosticsOnly && !memoryTick) return;
+  if (!diagnosticsOnly) processResourceWindows.recordScene(resolveResourceUsageScene());
 
   const now = Date.now();
   const samples: ProcessRoleSample[] = [];
@@ -295,9 +300,9 @@ function takeSample(logger?: ResourceLogger): void {
 
   // 每 6 个 tick（≈60s）读一次 main 自身内存：同一次读数既写本地 `[memory]` 日志，
   // 又作为 main 角色事件的 heap 样本，两处数值天然一致且不新增定时器。
-  memoryLogTick += 1;
-  const mainMemoryUsage =
-    memoryLogTick % MEMORY_LOG_SAMPLE_EVERY_N_TICKS === 0 ? readMainMemoryUsage() : null;
+  const mainMemoryUsage = memoryTick ? readMainMemoryUsage() : null;
+  if (mainMemoryUsage) logMemorySample(logger, mainMemoryUsage, samples);
+  if (diagnosticsOnly) return;
   if (mainMemoryUsage) {
     heapUsedKbByRole.set("main", bytesToKb(mainMemoryUsage.heapUsed));
   }
@@ -305,10 +310,6 @@ function takeSample(logger?: ResourceLogger): void {
   for (const sample of samples) {
     const heapUsedKb = heapUsedKbByRole.get(sample.role);
     processResourceWindows.add(heapUsedKb === undefined ? sample : { ...sample, heapUsedKb });
-  }
-
-  if (mainMemoryUsage) {
-    logMemorySample(logger, mainMemoryUsage, samples);
   }
 
   // 第二阶段：设备级来源要用同一 tick 的精确合计，所以必须等第一阶段全部来源跑完。
@@ -419,6 +420,7 @@ export function configureDesktopResourceTelemetry(context: ResourceGlobalContext
   recentToolExecCompletions.clear();
   processResourceWindows.clear();
   processResourceSystemWindow.clear();
+  if (!armsRum && !process.env.AIBUDDY_E2E_RUN_ID) return;
   globalContext = context;
   desktopHardware = resolveDesktopHardware(context.platform);
 
@@ -446,6 +448,7 @@ export function registerDesktopResourceTelemetry(
   processResourceSystemWindow.clear();
   readTelemetrySelfClockMs = options?.readSelfClockMs ?? (() => performance.now());
 
+  const diagnosticsOnly = !armsRum && !process.env.AIBUDDY_E2E_RUN_ID;
   const reportIntervalMs = options?.reportIntervalMs ?? RESOURCE_REPORT_INTERVAL_MS;
   let lastSampleAtMs = performance.now();
   let delayedSampleCount = 0;
@@ -475,14 +478,15 @@ export function registerDesktopResourceTelemetry(
       delayedSampleCount += 1;
       maxDelayMs = Math.max(maxDelayMs, delayMs);
     }
-    measureTelemetrySelfMs(() => {
-      try {
-        takeSample(logger);
-      } catch (error) {
-        logger.warn("[resource] sample failed:", error);
-      }
-    });
+    try {
+      if (diagnosticsOnly) takeSample(logger, true);
+      else measureTelemetrySelfMs(() => takeSample(logger, false));
+    } catch (error) {
+      logger.warn("[resource] sample failed:", error);
+    }
   }, RESOURCE_SAMPLE_INTERVAL_MS);
+  sampleTimer.unref?.();
+  if (diagnosticsOnly) return;
 
   reportTimer = setInterval(() => {
     measureTelemetrySelfMs(() => {
@@ -496,7 +500,6 @@ export function registerDesktopResourceTelemetry(
   }, reportIntervalMs);
 
   // 遥测定时器不得延长进程寿命。
-  sampleTimer.unref?.();
   reportTimer.unref?.();
 
   logger.info(

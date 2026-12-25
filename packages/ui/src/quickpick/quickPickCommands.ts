@@ -15,8 +15,6 @@ export type QuickPickCommandIcon =
   | "sidebarClose"
   | "sidebarOpen"
   | "skills"
-  | "themeDark"
-  | "themeLight"
   | "terminal";
 
 export type QuickPickCommandSectionId =
@@ -53,7 +51,6 @@ interface QuickPickCommandHandlers {
   openSettings: () => void;
   openSkillsSettings: () => void;
   openMcpSettings: () => void;
-  switchTheme: () => void;
   openFeedback: () => void | Promise<void>;
   openCommunity: () => void | Promise<void>;
   openProductDocs: () => void | Promise<void>;
@@ -79,7 +76,6 @@ interface CreateQuickPickCommandsOptions {
   supportsEmbeddedBrowser?: boolean;
   supportsTerminal?: boolean;
   supportsReview?: boolean;
-  themeTarget: "dark" | "light";
   shortcuts: {
     newTask: string;
     openWorkspace: string;
@@ -97,7 +93,6 @@ export function createQuickPickCommands({
   supportsEmbeddedBrowser = true,
   supportsTerminal = true,
   supportsReview = true,
-  themeTarget,
   shortcuts,
   handlers,
 }: CreateQuickPickCommandsOptions): QuickPickCommand[] {
@@ -205,17 +200,6 @@ export function createQuickPickCommands({
       icon: "settings",
       keywords: ["settings", "preferences", "配置", "设置"],
       run: handlers.openSettings,
-    },
-    {
-      id: "switch-theme",
-      sectionId: "configure",
-      titleId:
-        themeTarget === "dark"
-          ? "quickPick.command.switchThemeToDark"
-          : "quickPick.command.switchThemeToLight",
-      icon: themeTarget === "dark" ? "themeDark" : "themeLight",
-      keywords: ["theme", "dark", "light", "主题", "深色", "浅色"],
-      run: handlers.switchTheme,
     },
     {
       id: "skills-settings",

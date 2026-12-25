@@ -156,9 +156,12 @@ describe("plugins/referenceCatalog protocol", () => {
       const aibuddyGuide = result.plugins.find(
         (entry) => entry.pluginId === "zcode-guide@zcode-plugins-official",
       );
-      expect(aibuddyGuide?.icon).toBe(
-        "https://cdn-zcode.z.ai/zcode/official-plugin/assets/zcode-guide/icon.png",
-      );
+      // 内网版指南没有远程图标。使用客户端本地图标回退，避免访问公网 CDN。
+      expect(aibuddyGuide).toBeDefined();
+      expect(aibuddyGuide?.icon).toBeUndefined();
+      for (const entry of result.plugins) {
+        expect(entry.icon ?? "").not.toMatch(/^https?:/i);
+      }
       // 内置 seed listing 的本地化显示名沿 display-only 通道进入 catalog，
       // 供 Picker 中文搜索/展示（插件 @ 引用中文搜索）。
       expect(aibuddyGuide?.category).toBeUndefined();

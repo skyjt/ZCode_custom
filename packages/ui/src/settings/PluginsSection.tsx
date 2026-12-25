@@ -6,23 +6,24 @@ import {
 } from "@/settings-scope/index.js";
 /* eslint-disable max-lines -- 共享能力外壳聚合 Scope，并承载 Plugin tabs 与独立 Commands 入口。 */
 import { PluginAddMenu } from "@/conversation-workspace-target/PluginAddMenu.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Monitor, Plus, UploadCloud } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Monitor, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { toast } from "@/components/ui/toast.js";
 import { invalidateDeferredDraftSessionForRuntimeChange } from "@/lib/aibuddyDraftSkillInvalidation.js";
 import { useConfirmExtensionEnable } from "@/extension-slots/index.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
-import { TID_PLUGIN_STORE_BROWSE } from "@aibuddy/shared/test-ids";
-import type { AIbuddyPluginInfo, AIbuddyPluginScope, AIbuddyPluginUserConfigOption } from "@aibuddy/shared";
+import {
+  isDiscoverableOfficialPlugin,
+  type AIbuddyPluginInfo,
+  type AIbuddyPluginScope,
+  type AIbuddyPluginUserConfigOption,
+} from "@aibuddy/shared";
 import type { CreateTaskRequest } from "@/app-shell/types.js";
 import type { IServiceAccessor } from "@aibuddy/services";
 import { useConfigWorkspaceServicesResolution as useWorkspaceServicesResolution } from "@/workspace-config-catalog/index.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
-import { McpSettingsSection } from "@/settings/McpSettingsSection.js";
-import { SkillsSection } from "@/settings/SkillsSection.js";
-import { CommandsSection } from "@/settings/CommandsSection.js";
 import { SettingsSearchInput } from "@/settings/SettingsSearchInput.js";
 import { SettingsResourceHeaderActions } from "@/settings/SettingsResourceHeaderActions.js";
 import { PluginUninstallConfirmDialog } from "@/settings/PluginUninstallConfirmDialog.js";
@@ -37,11 +38,7 @@ import {
   PluginStoreAdvancedSection,
   PluginStoreDetailView,
 } from "@/settings/PluginStoreDetailView.js";
-import {
-  PluginStoreCard,
-  PluginUpdateAllButton,
-  type PluginStoreActions,
-} from "@/settings/PluginStoreCard.js";
+import { PluginStoreCard, type PluginStoreActions } from "@/settings/PluginStoreCard.js";
 import { SettingsBreadcrumbReporter } from "@/settings/SettingsHeaderBreadcrumb.js";
 import {
   buildPluginConfigPatch,
@@ -54,11 +51,9 @@ import {
 import { usePluginUninstall } from "@/settings/usePluginUninstall.js";
 import {
   buildStoreItems,
-  type StorePluginItem,
   resolveManagedPluginDisplay,
-  needsPluginUpdate,
+  storeItemMatches,
   resolvePluginDisplayName,
-  updatePluginsSerially,
 } from "@/settings/pluginStoreListing.js";
 import { useScopedPluginManagementStore } from "@/store/pluginManagementStore.js";
 import { useTabStore } from "@/store/TabStoreProvider.js";
@@ -81,6 +76,19 @@ import {
   useSettingsDataSyncEntry,
 } from "@/data-sync/index.js";
 
+import { lazySettingsComponent } from "@/root/LazySettingsPage.js";
+
+// 每个子页都会发起独立的本地或远端读取。切换到对应分区后才挂载。
+const McpSettingsSection = lazySettingsComponent(async () => ({
+  default: (await import("@/settings/McpSettingsSection.js")).McpSettingsSection,
+}));
+const SkillsSection = lazySettingsComponent(async () => ({
+  default: (await import("@/settings/SkillsSection.js")).SkillsSection,
+}));
+const CommandsSection = lazySettingsComponent(async () => ({
+  default: (await import("@/settings/CommandsSection.js")).CommandsSection,
+}));
+
 type PluginTabTarget = "plugins" | "mcps" | "skills" | "commands";
 type PluginTab = Exclude<PluginTabTarget, "commands">;
 
@@ -88,35 +96,21 @@ function normalizePluginTab(tab: PluginTabTarget): PluginTab {
   return tab === "commands" ? "plugins" : tab;
 }
 
-function getPluginTabCountClass(tab: PluginTabTarget, selectedTab: PluginTabTarget): string {
-  return tab === selectedTab
-    ? "text-ui-sm text-foreground-subtle"
-    : "text-ui-sm text-foreground-subtlest";
-}
-
 type PluginScope =
   | { kind: "user"; key: "user" }
   | { kind: "workspace"; key: string; tab: ConfigWorkspaceTarget };
 
 interface PluginsSectionProps {
-  onScopeChange?: (scopeKey: string) => void;
-  onOpenUi?: (
-    item: StorePluginItem,
-    target: ConfigWorkspaceTarget | null,
-    enable?: () => Promise<boolean>,
-  ) => void;
   isDesktop?: boolean;
   isMacDesktop?: boolean;
   isWindowsDesktop?: boolean;
   isWebRemoteControl?: boolean;
   initialTab?: PluginTabTarget;
   initialScopeKey?: string;
-  mode?: "plugin" | "market" | "mcp" | "skill" | "command";
+  mode?: "plugin" | "mcp" | "skill" | "command";
   workspacePath?: string | null;
   workspaceIdentity?: string;
   onCreateTask?: (request?: CreateTaskRequest) => void;
-  onOpenPluginStore: (returnScopeKey?: string, intent?: "add-marketplace") => void;
-  showMarketplaceBreadcrumb?: boolean;
 }
 
 function workspaceKey(tab: ConfigWorkspaceTarget): string {
@@ -124,8 +118,6 @@ function workspaceKey(tab: ConfigWorkspaceTarget): string {
 }
 
 function PluginList({
-  inMarketplace = false,
-  onOpenUi,
   target,
   configScope,
   searchQuery,
@@ -133,18 +125,14 @@ function PluginList({
   isMacDesktop,
   isWindowsDesktop,
   isWebRemoteControl,
-  onAdd,
+  canCreate,
   onCreateTask,
   onDetailOpenChange,
-  onOpenPluginStore,
-  showMarketplaceBreadcrumb = false,
   onVisibleCountChange,
   dataSyncSourceServerId,
   unscopedServices,
   cacheAuthorityKey,
 }: {
-  inMarketplace?: boolean;
-  onOpenUi?: PluginsSectionProps["onOpenUi"];
   target: ConfigWorkspaceTarget | null;
   configScope: AIbuddyPluginScope;
   searchQuery: string;
@@ -152,11 +140,9 @@ function PluginList({
   isMacDesktop: boolean;
   isWindowsDesktop: boolean;
   isWebRemoteControl: boolean;
-  onAdd?: () => void;
+  canCreate: boolean;
   onCreateTask?: (request?: CreateTaskRequest) => void;
   onDetailOpenChange?: (open: boolean) => void;
-  onOpenPluginStore: (returnScopeKey?: string, intent?: "add-marketplace") => void;
-  showMarketplaceBreadcrumb?: boolean;
   onVisibleCountChange?: (count: number) => void;
   /** Scope 选中在线远端设备的「用户」时为该设备；同步按钮只在此时显示。 */
   dataSyncSourceServerId?: string | null;
@@ -192,7 +178,6 @@ function PluginList({
   const initialize = usePluginManagementStore((state) => state.initialize);
   const setEnabled = usePluginManagementStore((state) => state.setEnabled);
   const trustWorkspacePlugin = usePluginManagementStore((state) => state.trustWorkspacePlugin);
-  const updatePlugin = usePluginManagementStore((state) => state.updatePlugin);
   const configurePlugin = usePluginManagementStore((state) => state.configurePlugin);
   const currentAuthorityKey = usePluginManagementStore((state) => state.authorityKey);
   const currentConfigScope = usePluginManagementStore((state) => state.configScope);
@@ -298,12 +283,22 @@ function PluginList({
     isComputerUseRemoteOrLinux(computerUseAvailability) &&
     matchesComputerUseSearch(searchQuery),
   );
+  const restorable = useMemo(() => {
+    if (!storeMatchesTarget || configScope !== "user") return [];
+    return [...storeItemById.values()].filter(
+      (item) =>
+        item.restorable &&
+        isDiscoverableOfficialPlugin(item.id) &&
+        (!searchQuery.trim() || storeItemMatches(item, searchQuery, locale)),
+    );
+  }, [configScope, locale, searchQuery, storeItemById, storeMatchesTarget]);
   const hasEmptySearchResult = Boolean(
     target &&
     !loading &&
     searchQuery.trim() &&
     visibleInstalledPlugins.length === 0 &&
     visibleBuiltInPlugins.length === 0 &&
+    restorable.length === 0 &&
     !showUnavailableComputerUse,
   );
   const hideInstalledGroup = Boolean(searchQuery.trim() && visibleInstalledPlugins.length === 0);
@@ -381,6 +376,7 @@ function PluginList({
       plugins,
       setEnabled,
       storeItemById,
+      usePluginManagementStore,
     ],
   );
   const handleTrustWorkspacePlugin = useCallback(
@@ -433,7 +429,15 @@ function PluginList({
       }
       toast(intl.formatMessage({ id: "settings.plugins.scope.restored" }, { plugin: pluginLabel }));
     },
-    [intl, locale, pluginManagementService, plugins, resetPluginConfig, storeItemById],
+    [
+      intl,
+      locale,
+      pluginManagementService,
+      plugins,
+      resetPluginConfig,
+      storeItemById,
+      usePluginManagementStore,
+    ],
   );
   const uninstall = usePluginUninstall({
     store: usePluginManagementStore,
@@ -443,99 +447,7 @@ function PluginList({
     activeOperations,
     onAfterUninstall: refreshAfterPluginChange,
   });
-  const handleUpdatePlugin = useCallback(
-    async (pluginId: string) => {
-      await updatePlugin(pluginId, pluginManagementService);
-      if (usePluginManagementStore.getState().error) return;
-      await refreshAfterPluginChange();
-    },
-    [pluginManagementService, refreshAfterPluginChange, updatePlugin],
-  );
-  const [updatingAll, setUpdatingAll] = useState(false);
-  const updateAllAbortRef = useRef<AbortController | null>(null);
-  // 服务替换后旧 store 的字段不会变化；提交新上下文或卸载时使旧批次永久失效，防止继续写旧目标。
-  useLayoutEffect(
-    () => () => updateAllAbortRef.current?.abort(),
-    [
-      usePluginManagementStore,
-      targetKey,
-      cacheAuthorityKey,
-      configScope,
-      targetServiceResolution.rpcReady,
-    ],
-  );
-  // 「全部更新」与已安装、内置分组的展示顺序一致，且不受搜索过滤影响。
-  const updateAllItems = useMemo(
-    () =>
-      [...scopedPluginGroups.installed, ...scopedPluginGroups.builtIn].flatMap((plugin) => {
-        const item = storeItemById.get(plugin.id);
-        return item ? [item] : [];
-      }),
-    [scopedPluginGroups, storeItemById],
-  );
-  const handleUpdateAll = useCallback(
-    async (pluginIds: string[]) => {
-      // 批量期间切换 Scope 时，store 会被新 Scope 重新 initialize；以点击时的 store 上下文为准，
-      // 变化即中止。结尾不再调用 refreshAfterPluginChange：每次 updatePlugin 已按当前上下文重载，
-      // 旧闭包再 initialize 会把 store 写回旧 Scope，导致列表变空。
-      const contextKey = (state: ReturnType<typeof usePluginManagementStore.getState>) =>
-        [state.workspacePath, state.workspaceIdentity, state.authorityKey, state.configScope].join(
-          "\0",
-        );
-      const startKey = contextKey(usePluginManagementStore.getState());
-      const batch = new AbortController();
-      updateAllAbortRef.current = batch;
-      setUpdatingAll(true);
-      try {
-        const { succeeded, failed, aborted } = await updatePluginsSerially(
-          pluginIds,
-          (pluginId) => updatePlugin(pluginId, pluginManagementService),
-          {
-            isCurrent: () =>
-              !batch.signal.aborted && contextKey(usePluginManagementStore.getState()) === startKey,
-            // 行内已更新或正在更新的插件不再重复调用 plugins/update。
-            needsUpdate: (pluginId) =>
-              needsPluginUpdate(usePluginManagementStore.getState(), pluginId),
-          },
-        );
-        if (aborted) {
-          toast(
-            intl.formatMessage(
-              { id: "settings.plugins.updateAll.aborted" },
-              { count: String(succeeded.length) },
-            ),
-          );
-          return;
-        }
-        toast(
-          failed.length === 0
-            ? intl.formatMessage(
-                { id: "settings.plugins.updateAll.done" },
-                { count: String(succeeded.length) },
-              )
-            : intl.formatMessage(
-                { id: "settings.plugins.updateAll.partial" },
-                {
-                  succeeded: String(succeeded.length),
-                  failed: String(failed.length),
-                  plugins: failed
-                    .map((pluginId) =>
-                      resolvePluginDisplayName(
-                        storeItemById.get(pluginId) ?? { name: pluginId },
-                        locale,
-                      ),
-                    )
-                    .join(", "),
-                },
-              ),
-          failed.length === 0 ? undefined : { variant: "warning" },
-        );
-      } finally {
-        setUpdatingAll(false);
-      }
-    },
-    [intl, locale, pluginManagementService, storeItemById, updatePlugin, usePluginManagementStore],
-  );
+  const restoreBuiltin = usePluginManagementStore((state) => state.restoreBuiltin);
   const selectedPlugin = plugins.find((plugin) => plugin.id === selectedPluginId) ?? null;
   // 插件自身 warning 诊断（如声明的技能路径扫描为空）：详情高级区展示，避免静默失败。
   const pluginWarningsForSelected = selectedPlugin
@@ -607,26 +519,20 @@ function PluginList({
         setSelectedPluginId(pluginId);
         onDetailOpenChange?.(true);
       },
-      onOpenUi: onOpenUi
-        ? (item) =>
-            onOpenUi(
-              item,
-              target,
-              item.info?.enabled
-                ? undefined
-                : async () =>
-                    (await confirmEnable(item.id, resolvePluginDisplayName(item, locale))) &&
-                    setEnabled(item.id, true, pluginManagementService, configScope),
-            )
-        : undefined,
-      onInstall: () => onOpenPluginStore(),
+      onInstall: async (item) => {
+        if (!restorable.includes(item) || !targetServiceResolution.rpcReady) return;
+        const restored = await restoreBuiltin(item.id, pluginManagementService);
+        if (!restored) {
+          const message = usePluginManagementStore.getState().error;
+          if (message) toast(message, { variant: "warning" });
+        }
+      },
       onUninstall: uninstall.requestUninstall,
       onSetEnabled: (pluginId, enabled) => void handleSetEnabled(pluginId, enabled),
       onResetConfig:
         configScope === "workspace"
           ? (pluginId) => void handleResetPluginConfig(pluginId)
           : undefined,
-      onUpdate: (pluginId) => void handleUpdatePlugin(pluginId),
       // 项目目录插件只在「项目」视图里出现，信任也只在这里提供。
       onTrustWorkspacePlugin:
         configScope === "workspace"
@@ -640,18 +546,15 @@ function PluginList({
       handleResetPluginConfig,
       handleTrustWorkspacePlugin,
       handleSetEnabled,
-      handleUpdatePlugin,
       onDetailOpenChange,
-      onOpenPluginStore,
       activeOperations,
       togglingPluginId,
       uninstall.requestUninstall,
-      onOpenUi,
-      target,
-      setEnabled,
+      restoreBuiltin,
+      restorable,
+      usePluginManagementStore,
+      targetServiceResolution.rpcReady,
       pluginManagementService,
-      confirmEnable,
-      locale,
     ],
   );
   useEffect(() => {
@@ -726,27 +629,15 @@ function PluginList({
 
   if (selectedPlugin && selectedStoreItem && targetServiceResolution.rpcReady) {
     const pluginBreadcrumbLabel = resolvePluginDisplayName(selectedStoreItem, locale);
-    const pluginsBreadcrumbLabel = intl.formatMessage({ id: "settings.plugins.title" });
-    // Plugin 不打开仅含管理字段的简化弹窗：那会与插件商店详情形成两套内容模型，
-    // 导致介绍、Hero、示例提示词与能力清单缺失。这里直接复用权威商店详情页，只注入已安装态高级配置。
     return (
       <section className="space-y-5">
         <Button variant="ghost" data-testid="plugin-settings-detail-back" onClick={closeDetail}>
           {intl.formatMessage({ id: "common.back" })}
         </Button>
-        {!inMarketplace ? (
-          <SettingsBreadcrumbReporter
-            items={
-              showMarketplaceBreadcrumb
-                ? [
-                    { label: pluginsBreadcrumbLabel, onSelect: closeDetail },
-                    { label: pluginBreadcrumbLabel },
-                  ]
-                : [{ label: pluginBreadcrumbLabel }]
-            }
-            onSectionSelect={showMarketplaceBreadcrumb ? onOpenPluginStore : closeDetail}
-          />
-        ) : null}
+        <SettingsBreadcrumbReporter
+          items={[{ label: pluginBreadcrumbLabel }]}
+          onSectionSelect={closeDetail}
+        />
         <PluginStoreDetailView
           item={selectedStoreItem}
           actions={actions}
@@ -873,30 +764,13 @@ function PluginList({
                 </Button>
               </ControlHintTooltip>
             ) : null}
-            <PluginUpdateAllButton
-              items={updateAllItems}
-              actions={actions}
-              pending={updatingAll}
-              onUpdateAll={(pluginIds) => void handleUpdateAll(pluginIds)}
-            />
             <SettingsResourceHeaderActions onRefresh={() => void refreshAfterPluginChange()} />
-            {configScope === "user" && onAdd ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-testid={TID_PLUGIN_STORE_BROWSE}
-                  onClick={onAdd}
-                >
-                  {intl.formatMessage({ id: "chat.plugins.browseMarketplace" })}
-                </Button>
-                <PluginAddMenu
-                  testId="plugin-settings-add"
-                  onCreateTask={onCreateTask}
-                  isWebRemoteControl={isWebRemoteControl}
-                  onAddMarketplace={() => onOpenPluginStore(undefined, "add-marketplace")}
-                />
-              </>
+            {configScope === "user" && canCreate ? (
+              <PluginAddMenu
+                testId="plugin-settings-add"
+                onCreateTask={onCreateTask}
+                isWebRemoteControl={isWebRemoteControl}
+              />
             ) : null}
           </div>
         </div>
@@ -936,16 +810,7 @@ function PluginList({
             description={intl.formatMessage({
               id: "settings.plugin.plugins.emptyInstalledDescription",
             })}
-            actions={
-              onAdd ? (
-                <Button type="button" variant="default" size="lg" onClick={onAdd}>
-                  <Plus aria-hidden="true" data-icon="inline-start" />
-                  {intl.formatMessage({
-                    id: "chat.plugins.browseMarketplace",
-                  })}
-                </Button>
-              ) : undefined
-            }
+            actions={null}
           />
         ) : null}
       </div>
@@ -958,6 +823,29 @@ function PluginList({
             </span>
           </h3>
           {renderPluginRows(visibleBuiltInPlugins)}
+        </div>
+      ) : null}
+      {restorable.length > 0 ? (
+        <div className="space-y-3" data-testid="plugin-settings-restore">
+          <h3 className="text-ui-base font-medium text-foreground">
+            {intl.formatMessage({ id: "settings.plugins.restoreBuiltins" })}
+          </h3>
+          {restorable.map((item) => (
+            <div key={item.id} className="flex items-center gap-3 rounded-xl bg-surface px-4 py-3">
+              <span className="min-w-0 flex-1 truncate text-ui-base">
+                {resolvePluginDisplayName(item, locale)}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                data-plugin-id={item.id}
+                disabled={activeOperations.some((op) => op.id === `plugin:restore:${item.id}`)}
+                onClick={() => actions.onInstall(item)}
+              >
+                {intl.formatMessage({ id: "settings.plugins.restoreOffline" })}
+              </Button>
+            </div>
+          ))}
         </div>
       ) : null}
       {showUnavailableComputerUse ? (
@@ -998,8 +886,6 @@ function EmptyState({ message }: { message: string }) {
 }
 
 export function PluginsSection({
-  onScopeChange,
-  onOpenUi,
   isDesktop = false,
   isMacDesktop = false,
   isWindowsDesktop = false,
@@ -1010,8 +896,6 @@ export function PluginsSection({
   workspacePath,
   workspaceIdentity,
   onCreateTask,
-  onOpenPluginStore,
-  showMarketplaceBreadcrumb = false,
 }: PluginsSectionProps) {
   const { intl } = useAIbuddyIntl();
   const storeActiveWorkspacePath = useTabStore((state) => state.activeWorkspacePath);
@@ -1019,7 +903,7 @@ export function PluginsSection({
   const activeWorkspacePath = workspacePath ?? storeActiveWorkspacePath;
   const activeWorkspaceIdentity = workspaceIdentity ?? storeActiveWorkspaceIdentity ?? undefined;
   const handleScopeFallback = useCallback(() => {
-    // 市场返回记录的是具体 workspace identity；目标已关闭或断连时，
+    // 设置导航记录的是具体 workspace identity；目标已关闭或断连时，
     // 静默选中 User 会让用户误以为 Workspace 配置仍在展示，因此提示并显式切换。
     toast(intl.formatMessage({ id: "settings.plugin.scopeUnavailableFallback" }));
   }, [intl]);
@@ -1032,9 +916,6 @@ export function PluginsSection({
     onFallback: handleScopeFallback,
   });
   const selectedScopeKey = scope.selectedScopeKey;
-  useEffect(() => {
-    onScopeChange?.(selectedScopeKey);
-  }, [onScopeChange, selectedScopeKey]);
   // 分区与表单只看到选中设备的项目；设备内「用户」统一写作 "user"。
   const workspaceTabs = scope.deviceTargets;
   const localScopeKey = scope.toLocalScopeKey(selectedScopeKey);
@@ -1044,15 +925,7 @@ export function PluginsSection({
   const userScopeAuthorityKey =
     userScope.status === "ready" ? userScope.cacheAuthorityKey : undefined;
   const fixedTab: PluginTabTarget | null =
-    mode === "market"
-      ? "plugins"
-      : mode === "mcp"
-        ? "mcps"
-        : mode === "skill"
-          ? "skills"
-          : mode === "command"
-            ? "commands"
-            : null;
+    mode === "mcp" ? "mcps" : mode === "skill" ? "skills" : mode === "command" ? "commands" : null;
   const [interactiveTab, setInteractiveTab] = useState<PluginTab>(() =>
     normalizePluginTab(initialTab),
   );
@@ -1071,7 +944,6 @@ export function PluginsSection({
     commands: 0,
   });
   const [mcpEditorOpen, setMcpEditorOpen] = useState(false);
-  const [skillDetailOpen, setSkillDetailOpen] = useState(false);
   const [mcpFormScopeKey, setMcpFormScopeKey] = useState<string | null>(null);
   const [pluginDetailOpen, setPluginDetailOpen] = useState(false);
   const [commandEditorOpen, setCommandEditorOpen] = useState(false);
@@ -1083,18 +955,6 @@ export function PluginsSection({
       ? { kind: "workspace", key: resolution.key, tab: resolution.target }
       : { kind: "user", key: "user" };
   }, [scope.resolution]);
-  // 插件商店作用于当前 workspace 的 Host；只有选中当前 workspace 所在设备的「用户」时提供入口，
-  // 否则在商店里安装会写到另一台设备。
-  const marketplaceAvailable = selectedScope.kind === "user" && scope.isActiveWorkspaceDevice;
-  const openPluginStoreForSelectedScope = useCallback(
-    (_returnScopeKey?: string, intent?: "add-marketplace") => {
-      // Workspace 是已安装 Plugin 的配置视图，不提供 Marketplace 入口；市场只在 User
-      // 视图中负责 package/cache 生命周期。
-      if (!marketplaceAvailable) return;
-      onOpenPluginStore("user", intent);
-    },
-    [marketplaceAvailable, onOpenPluginStore],
-  );
   const target = selectedScope.kind === "workspace" ? selectedScope.tab : userScopeTarget;
   const effectiveMcpScopeKey = mcpEditorOpen && mcpFormScopeKey ? mcpFormScopeKey : localScopeKey;
   const effectiveMcpWorkspace = workspaceTabs.find(
@@ -1183,22 +1043,6 @@ export function PluginsSection({
       userAvailable={scope.user.status !== "unavailable"}
     >
       <div className="space-y-6">
-        {mode === "plugin" &&
-        showMarketplaceBreadcrumb &&
-        !pluginDetailOpen &&
-        !mcpEditorOpen &&
-        !skillDetailOpen ? (
-          <SettingsBreadcrumbReporter
-            items={[
-              {
-                label: intl.formatMessage({
-                  id: "settings.plugins.title",
-                }),
-              },
-            ]}
-            onSectionSelect={openPluginStoreForSelectedScope}
-          />
-        ) : null}
         <Tabs
           value={selectedTab}
           onValueChange={(value) => {
@@ -1230,9 +1074,11 @@ export function PluginsSection({
                       {intl.formatMessage({
                         id: "settings.plugin.tab.plugins",
                       })}
-                      <span className={getPluginTabCountClass("plugins", selectedTab)}>
-                        {capabilityCounts.plugins}
-                      </span>
+                      {selectedTab === "plugins" ? (
+                        <span className="text-ui-sm text-foreground-subtle">
+                          {capabilityCounts.plugins}
+                        </span>
+                      ) : null}
                     </TabsTrigger>
                     <TabsTrigger
                       value="mcps"
@@ -1241,9 +1087,11 @@ export function PluginsSection({
                       {intl.formatMessage({
                         id: "settings.plugin.tab.mcps",
                       })}
-                      <span className={getPluginTabCountClass("mcps", selectedTab)}>
-                        {capabilityCounts.mcps}
-                      </span>
+                      {selectedTab === "mcps" ? (
+                        <span className="text-ui-sm text-foreground-subtle">
+                          {capabilityCounts.mcps}
+                        </span>
+                      ) : null}
                     </TabsTrigger>
                     <TabsTrigger
                       value="skills"
@@ -1252,9 +1100,11 @@ export function PluginsSection({
                       {intl.formatMessage({
                         id: "settings.plugin.tab.skills",
                       })}
-                      <span className={getPluginTabCountClass("skills", selectedTab)}>
-                        {capabilityCounts.skills}
-                      </span>
+                      {selectedTab === "skills" ? (
+                        <span className="text-ui-sm text-foreground-subtle">
+                          {capabilityCounts.skills}
+                        </span>
+                      ) : null}
                     </TabsTrigger>
                   </TabsList>
                 ) : (
@@ -1265,23 +1115,19 @@ export function PluginsSection({
                     <span>
                       {intl.formatMessage({
                         id:
-                          mode === "market"
-                            ? "settings.plugin.tab.plugins"
-                            : mode === "mcp"
-                              ? "settings.plugin.tab.mcps"
-                              : mode === "skill"
-                                ? "settings.plugin.tab.skills"
-                                : "settings.plugin.tab.commands",
+                          mode === "mcp"
+                            ? "settings.plugin.tab.mcps"
+                            : mode === "skill"
+                              ? "settings.plugin.tab.skills"
+                              : "settings.plugin.tab.commands",
                       })}
                     </span>
                     <span className="text-ui-sm text-foreground-subtle">
-                      {mode === "market"
-                        ? capabilityCounts.plugins
-                        : mode === "mcp"
-                          ? capabilityCounts.mcps
-                          : mode === "skill"
-                            ? capabilityCounts.skills
-                            : capabilityCounts.commands}
+                      {mode === "mcp"
+                        ? capabilityCounts.mcps
+                        : mode === "skill"
+                          ? capabilityCounts.skills
+                          : capabilityCounts.commands}
                     </span>
                   </div>
                 )}
@@ -1317,9 +1163,8 @@ export function PluginsSection({
               />
             </div>
           ) : null}
-          {mode === "plugin" || mode === "market" ? (
+          {mode === "plugin" ? (
             <TabsContent
-              forceMount
               value="plugins"
               className={
                 pluginDetailOpen
@@ -1329,8 +1174,6 @@ export function PluginsSection({
             >
               {blockedNotice ?? (
                 <PluginList
-                  inMarketplace={mode === "market"}
-                  onOpenUi={onOpenUi}
                   target={target}
                   configScope={selectedScope.kind === "user" ? "user" : "workspace"}
                   isDesktop={isDesktop}
@@ -1338,11 +1181,9 @@ export function PluginsSection({
                   isWindowsDesktop={isWindowsDesktop}
                   isWebRemoteControl={isWebRemoteControl}
                   searchQuery={searchQueries.plugins}
-                  onAdd={marketplaceAvailable ? openPluginStoreForSelectedScope : undefined}
+                  canCreate={scope.isActiveWorkspaceDevice}
                   onCreateTask={onCreateTask}
                   onDetailOpenChange={setPluginDetailOpen}
-                  onOpenPluginStore={openPluginStoreForSelectedScope}
-                  showMarketplaceBreadcrumb={showMarketplaceBreadcrumb}
                   onVisibleCountChange={updatePluginCount}
                   dataSyncSourceServerId={scope.syncSourceServerId}
                   unscopedServices={selectedScope.kind === "user" ? userScopeServices : undefined}
@@ -1355,7 +1196,6 @@ export function PluginsSection({
           ) : null}
           {mode === "plugin" || mode === "mcp" ? (
             <TabsContent
-              forceMount
               value="mcps"
               className={
                 mcpEditorOpen ? "data-[state=inactive]:hidden" : "mt-6 data-[state=inactive]:hidden"
@@ -1376,10 +1216,6 @@ export function PluginsSection({
                     onVisibleCountChange={updateMcpCount}
                     onEditorOpenChange={handleMcpEditorOpenChange}
                     onFormScopeKeyChange={setMcpFormScopeKey}
-                    onOpenPluginStore={
-                      marketplaceAvailable ? openPluginStoreForSelectedScope : undefined
-                    }
-                    showMarketplaceBreadcrumb={showMarketplaceBreadcrumb}
                     dataSyncSourceServerId={
                       effectiveMcpScopeKey === "user" ? scope.syncSourceServerId : null
                     }
@@ -1400,7 +1236,7 @@ export function PluginsSection({
             </TabsContent>
           ) : null}
           {mode === "plugin" || mode === "skill" ? (
-            <TabsContent forceMount value="skills" className="mt-6 data-[state=inactive]:hidden">
+            <TabsContent value="skills" className="mt-6 data-[state=inactive]:hidden">
               {blockedNotice ??
                 (target ? (
                   <SkillsSection
@@ -1412,11 +1248,6 @@ export function PluginsSection({
                     scopeFilter={selectedScope.kind === "user" ? "user" : "workspace"}
                     searchQuery={searchQueries.skills}
                     onCreateTask={onCreateTask}
-                    onDetailOpenChange={setSkillDetailOpen}
-                    onOpenPluginStore={
-                      marketplaceAvailable ? openPluginStoreForSelectedScope : undefined
-                    }
-                    showMarketplaceBreadcrumb={showMarketplaceBreadcrumb}
                     reportDetailBreadcrumb={mode === "plugin"}
                     onVisibleCountChange={updateSkillCount}
                     dataSyncSourceServerId={scope.syncSourceServerId}
@@ -1436,7 +1267,6 @@ export function PluginsSection({
           ) : null}
           {mode === "command" ? (
             <TabsContent
-              forceMount
               value="commands"
               className={
                 commandEditorOpen

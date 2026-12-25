@@ -1,14 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { LucideIcon, LucideProps } from "lucide-react";
-import { dynamicIconImports, type IconName } from "lucide-react/dynamic.mjs";
+import type { IconName } from "lucide-react/dynamic.mjs";
 
 interface ClientSceneLucideIconProps extends Omit<LucideProps, "children"> {
   fallback: ReactNode;
   name?: string;
-}
-
-function isLucideIconName(name: string): name is IconName {
-  return Object.prototype.hasOwnProperty.call(dynamicIconImports, name);
 }
 
 /** 按 Client Scenes 下发的 Lucide canonical 名称加载图标，未知名称保留调用方语义回退。 */
@@ -20,16 +16,21 @@ export function ClientSceneLucideIcon({
   const normalizedName = name?.trim();
   const [resolved, setResolved] = useState<{
     Icon: LucideIcon;
-    name: IconName;
+    name: string;
   } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    if (!normalizedName || !isLucideIconName(normalizedName)) return undefined;
+    if (!normalizedName) return undefined;
 
-    void dynamicIconImports[normalizedName]()
+    // 没有动态推荐项时无需在首屏解析整份图标名录。只接受库自身登记的名称。
+    void import("lucide-react/dynamic.mjs")
+      .then(({ dynamicIconImports }) => {
+        if (cancelled || !Object.hasOwn(dynamicIconImports, normalizedName)) return undefined;
+        return dynamicIconImports[normalizedName as IconName]();
+      })
       .then((iconModule) => {
-        if (!cancelled) {
+        if (!cancelled && iconModule) {
           setResolved({ Icon: iconModule.default, name: normalizedName });
         }
       })

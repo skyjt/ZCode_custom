@@ -42,7 +42,7 @@ export interface PluginStoreActions {
   onSetEnabled?: (pluginId: string, enabled: boolean) => void;
   /** 删除当前 Workspace scope 的显式配置，使其回退到 User。 */
   onResetConfig?: (pluginId: string) => void;
-  onUpdate: (pluginId: string) => void;
+  onUpdate?: (pluginId: string) => void;
   /** 信任项目 `plugins.dirs` 声明的目录插件；只有设置页「项目」视图提供。 */
   onTrustWorkspacePlugin?: (pluginId: string) => void;
   activeOperations: ReadonlyArray<{ id: string }>;
@@ -323,7 +323,7 @@ export function PluginStoreUpdateButton({
   size?: "sm" | "default" | "lg";
 }) {
   const { intl } = useAIbuddyIntl();
-  if (!item || !canUpdatePluginItem(item)) return null;
+  if (!actions.onUpdate || !item || !canUpdatePluginItem(item)) return null;
   const updating = actions.activeOperations.some(
     (operation) => operation.id === `plugin:update:${item.id}`,
   );
@@ -339,7 +339,7 @@ export function PluginStoreUpdateButton({
       disabled={isItemBusy(item, actions)}
       onClick={(event) => {
         event.stopPropagation();
-        actions.onUpdate(item.id);
+        actions.onUpdate?.(item.id);
       }}
     >
       {updating ? (
@@ -434,7 +434,7 @@ export function PluginStoreCard({
             {displayName}
           </span>
           <PluginStorePaidPlanBadge item={item} />
-          <PluginStoreUpdateBadge item={item} />
+          {actions.onUpdate ? <PluginStoreUpdateBadge item={item} /> : null}
           <PluginStoreTrustPendingBadge item={item} />
         </div>
         {item.orphaned ? (

@@ -1,6 +1,6 @@
 import { useSetInterfaceModeWithTelemetry } from "@/lib/appTelemetry.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
-/* oxlint-disable eslint(max-lines) -- footer 聚合主题、模式和快捷键菜单。 */
+/* oxlint-disable eslint(max-lines) -- footer 聚合语言、模式和快捷键菜单。 */
 import type { Locale, UserInfo } from "@aibuddy/shared";
 import { memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import { DesktopCommandIds, LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES } from "@aibuddy/shared";
@@ -19,13 +19,12 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.js";
-import { PencilRuler, Globe, Maximize, Palette, Settings, ZoomIn, ZoomOut } from "lucide-react";
+import { PencilRuler, Globe, Maximize, Settings, ZoomIn, ZoomOut } from "lucide-react";
 import { usePlatform } from "@/hooks/usePlatform.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import { useShortcutCommandLabel } from "@/shortcuts/useShortcutBindings.js";
 import { useAIbuddyStore } from "@/store/StoreProvider.js";
 import { normalizeInterfaceMode } from "@/lib/interfaceMode.js";
-import type { Theme } from "@/useTheme.js";
 import { WorkspaceWebRemoteControlTrigger } from "@/WorkspaceWebRemoteControlTrigger.js";
 import type { WorkspaceSidebarFooterUsageSummaryContent } from "@/WorkspaceSidebarFooterUsageSummary.js";
 
@@ -33,10 +32,8 @@ const DESKTOP_ZOOM_MIN_LEVEL = -3;
 const DESKTOP_ZOOM_MAX_LEVEL = 5;
 
 export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterComponent({
-  theme,
   localeMenuValue,
   onLocaleChange,
-  onThemeChange,
   onSettingsButtonClick,
   settingsButtonMode = "settings",
   workspacePath,
@@ -47,10 +44,8 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   banner,
   className,
 }: {
-  theme: Theme;
   localeMenuValue: Locale | "system";
   onLocaleChange: (value: string) => void;
-  onThemeChange: (value: string) => void;
   onSettingsButtonClick?: () => void;
   onUsageClick?: () => void;
   onUpgradeClick?: Parameters<
@@ -72,9 +67,6 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   const platform = usePlatform();
   const interfaceMode = useAIbuddyStore((state) => state.interfaceMode);
   const setInterfaceMode = useSetInterfaceModeWithTelemetry(platform, "app.profile");
-  const zoomInShortcutLabel = useShortcutCommandLabel("zoomIn");
-  const zoomOutShortcutLabel = useShortcutCommandLabel("zoomOut");
-  const resetZoomShortcutLabel = useShortcutCommandLabel("resetZoom");
   const profileBadge = "AIbuddy";
   const profileContent = (
     <>
@@ -86,50 +78,12 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
     settingsButtonMode === "back"
       ? intl.formatMessage({ id: "workspace.backToWorkspace" })
       : intl.formatMessage({ id: "settings.title" });
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [desktopZoomLevel, setDesktopZoomLevel] = useState(0);
-  const runDesktopZoomCommand = useCallback(
-    (command: (typeof DesktopCommandIds)["ZoomIn" | "ZoomOut" | "ResetZoom"]) => {
-      void platform.executeDesktopCommand(command);
-    },
-    [platform],
-  );
-
-  useEffect(() => {
-    if (!isDesktop) {
-      setDesktopZoomLevel(0);
-      return;
-    }
-
-    let isCancelled = false;
-    void platform.getDesktopZoomLevel?.().then((state) => {
-      if (!isCancelled && Number.isFinite(state.zoomLevel)) {
-        setDesktopZoomLevel(state.zoomLevel);
-      }
-    });
-
-    const dispose = platform.onDesktopZoomLevelChanged?.((state) => {
-      if (Number.isFinite(state.zoomLevel)) {
-        setDesktopZoomLevel(state.zoomLevel);
-      }
-    });
-
-    return () => {
-      isCancelled = true;
-      dispose?.();
-    };
-  }, [isDesktop, platform]);
-
-  const canResetDesktopZoom = desktopZoomLevel !== 0;
-  const canZoomIn = desktopZoomLevel < DESKTOP_ZOOM_MAX_LEVEL;
-  const canZoomOut = desktopZoomLevel > DESKTOP_ZOOM_MIN_LEVEL;
-
   return (
     // footer 被 Settings 复用，页面专属边距由调用方传入，避免修改共享默认样式。
     <footer className={cn("flex shrink-0 flex-col gap-2.5 px-4 pt-2 pb-4", className)}>
       {banner}
       <div className="flex min-w-0 gap-2">
-        <DropdownMenu open={profileMenuOpen} onOpenChange={setProfileMenuOpen}>
+        <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -144,12 +98,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
               {profileContent}
             </Button>
           </DropdownMenuTrigger>
-          {/* Bugfix: 菜单内容保持挂载，避免每次点击头像菜单都重建 footer 内部状态。 */}
-          <DropdownMenuContent
-            align="start"
-            className="w-max min-w-50 max-w-[calc(100vw-2rem)]"
-            forceMount
-          >
+          <DropdownMenuContent align="start" className="w-max min-w-50 max-w-[calc(100vw-2rem)]">
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Globe className="size-4" />
@@ -173,31 +122,6 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
             </DropdownMenuSub>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
-                <Palette className="size-4" />
-                {intl.formatMessage({ id: "settings.themeMode" })}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-48">
-                <DropdownMenuRadioGroup value={theme} onValueChange={onThemeChange}>
-                  <DropdownMenuRadioItem value="system">
-                    {intl.formatMessage({
-                      id: "sidebar.settings.systemDefault",
-                    })}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="zai-dark">
-                    {intl.formatMessage({
-                      id: "sidebar.settings.theme.zai-dark",
-                    })}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="zai-light">
-                    {intl.formatMessage({
-                      id: "sidebar.settings.theme.zai-light",
-                    })}
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
                 <PencilRuler className="size-4" />
                 {intl.formatMessage({ id: "settings.interfaceMode" })}
               </DropdownMenuSubTrigger>
@@ -215,46 +139,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {/* 快捷键设置（a58fdef 一系）：缩放子菜单 label 读生效表，设置页改绑后即时跟随 */}
-            {/* Bugfix: ecc6952 收口重复缩放子菜单时误留了语言之后的那份，导致菜单顺序变成
-                语言→缩放→主题；账户菜单分组顺序固定为 语言→主题→界面模式→缩放→用量→登录/登出，
-                这里把唯一一份（读生效表）挪回用量摘要之前。
-                staging 的 1d3179cb83 独立做过同一处移动（位置一致、缺本注释与 JSX 缩进），
-                合并时保留本版本，不要再补第二份缩放子菜单。 */}
-            {isDesktop ? (
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <ZoomIn className="size-4" />
-                  {intl.formatMessage({ id: "sidebar.settings.interfaceZoom" })}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-50">
-                  <DropdownMenuItem
-                    disabled={!canZoomIn}
-                    onSelect={() => runDesktopZoomCommand(DesktopCommandIds.ZoomIn)}
-                  >
-                    <ZoomIn className="size-4" />
-                    {intl.formatMessage({ id: "titleBar.menu.view.zoomIn" })}
-                    <DropdownMenuShortcut>{zoomInShortcutLabel}</DropdownMenuShortcut>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!canZoomOut}
-                    onSelect={() => runDesktopZoomCommand(DesktopCommandIds.ZoomOut)}
-                  >
-                    <ZoomOut className="size-4" />
-                    {intl.formatMessage({ id: "titleBar.menu.view.zoomOut" })}
-                    <DropdownMenuShortcut>{zoomOutShortcutLabel}</DropdownMenuShortcut>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!canResetDesktopZoom}
-                    onSelect={() => runDesktopZoomCommand(DesktopCommandIds.ResetZoom)}
-                  >
-                    <Maximize className="size-4" />
-                    {intl.formatMessage({ id: "titleBar.menu.view.actualSize" })}
-                    <DropdownMenuShortcut>{resetZoomShortcutLabel}</DropdownMenuShortcut>
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            ) : null}
+            {isDesktop ? <DesktopZoomMenu /> : null}
           </DropdownMenuContent>
         </DropdownMenu>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -285,3 +170,78 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
     </footer>
   );
 });
+
+// 工作区和设置都挂载了页脚。将窗口档位订阅与快捷键读取限定到实际展开的桌面菜单。
+function DesktopZoomMenu() {
+  const { intl } = useAIbuddyIntl();
+  const platform = usePlatform();
+  const zoomInShortcutLabel = useShortcutCommandLabel("zoomIn");
+  const zoomOutShortcutLabel = useShortcutCommandLabel("zoomOut");
+  const resetZoomShortcutLabel = useShortcutCommandLabel("resetZoom");
+  const [desktopZoomLevel, setDesktopZoomLevel] = useState(0);
+  const runDesktopZoomCommand = useCallback(
+    (command: (typeof DesktopCommandIds)["ZoomIn" | "ZoomOut" | "ResetZoom"]) => {
+      void platform.executeDesktopCommand(command);
+    },
+    [platform],
+  );
+
+  useEffect(() => {
+    let isCancelled = false;
+    void platform.getDesktopZoomLevel?.().then((state) => {
+      if (!isCancelled && Number.isFinite(state.zoomLevel)) {
+        setDesktopZoomLevel(state.zoomLevel);
+      }
+    });
+
+    const dispose = platform.onDesktopZoomLevelChanged?.((state) => {
+      if (Number.isFinite(state.zoomLevel)) {
+        setDesktopZoomLevel(state.zoomLevel);
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+      dispose?.();
+    };
+  }, [platform]);
+
+  const canResetDesktopZoom = desktopZoomLevel !== 0;
+  const canZoomIn = desktopZoomLevel < DESKTOP_ZOOM_MAX_LEVEL;
+  const canZoomOut = desktopZoomLevel > DESKTOP_ZOOM_MIN_LEVEL;
+
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <ZoomIn className="size-4" />
+        {intl.formatMessage({ id: "sidebar.settings.interfaceZoom" })}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-50">
+        <DropdownMenuItem
+          disabled={!canZoomIn}
+          onSelect={() => runDesktopZoomCommand(DesktopCommandIds.ZoomIn)}
+        >
+          <ZoomIn className="size-4" />
+          {intl.formatMessage({ id: "titleBar.menu.view.zoomIn" })}
+          <DropdownMenuShortcut>{zoomInShortcutLabel}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!canZoomOut}
+          onSelect={() => runDesktopZoomCommand(DesktopCommandIds.ZoomOut)}
+        >
+          <ZoomOut className="size-4" />
+          {intl.formatMessage({ id: "titleBar.menu.view.zoomOut" })}
+          <DropdownMenuShortcut>{zoomOutShortcutLabel}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!canResetDesktopZoom}
+          onSelect={() => runDesktopZoomCommand(DesktopCommandIds.ResetZoom)}
+        >
+          <Maximize className="size-4" />
+          {intl.formatMessage({ id: "titleBar.menu.view.actualSize" })}
+          <DropdownMenuShortcut>{resetZoomShortcutLabel}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}

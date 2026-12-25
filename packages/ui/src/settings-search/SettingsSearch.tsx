@@ -28,45 +28,44 @@ import {
 import { useDynamicWorkflowAvailability } from "@/hooks/useDynamicWorkflowAvailability.js";
 import { resolveDynamicWorkflowModeSettingView } from "@/settings/DynamicWorkflowModeSetting.js";
 
-export function SettingsSearch({
-  sections,
-  availability,
-  onSelect,
-}: {
+interface SettingsSearchProps {
   sections: ReturnType<typeof createSettingsPageConfig>["settingsSections"];
   availability: Omit<SettingsSearchAvailability, "workflow">;
   onSelect: (result: SettingsSearchResult) => void;
-}) {
+}
+
+// 关闭弹窗时只保留入口。原本每次打开设置就会建拼音索引，切换分类也会重算结果。
+function SettingsSearchResults({
+  sections,
+  availability,
+  query,
+  onSelect,
+}: SettingsSearchProps & { query: string }) {
   const { intl } = useAIbuddyIntl();
   const visible: SettingsSearchAvailability = {
     ...availability,
     workflow: resolveDynamicWorkflowModeSettingView(useDynamicWorkflowAvailability()) !== null,
   };
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const selectedRef = useRef<SettingsSearchResult | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const title = intl.formatMessage({ id: "settings.search.title" });
   const entries = useMemo(
     () =>
       sections.flatMap((section) => {
         const sectionLabel = intl.formatMessage({ id: section.titleId });
         const items = SETTINGS_SEARCH_ITEMS.filter((item) => item.section === section.id).map(
-          (item) => ({
-            section: section.id,
-            setting: item.id,
-            label: intl.formatMessage({ id: item.id }),
-            sectionLabel,
-            keys: settingsNavigationSearchKeys([
-              intl.formatMessage({ id: item.id }),
-              enUS[item.id] ?? "",
-            ]),
-            descriptionKeys: [
-              intl.formatMessage({ id: item.description }),
-              enUS[item.description] ?? "",
-            ],
-            visibility: item.visibility,
-          }),
+          (item) => {
+            const label = intl.formatMessage({ id: item.id });
+            return {
+              section: section.id,
+              setting: item.id,
+              label,
+              sectionLabel,
+              keys: settingsNavigationSearchKeys([label, enUS[item.id] ?? ""]),
+              descriptionKeys: [
+                intl.formatMessage({ id: item.description }),
+                enUS[item.description] ?? "",
+              ].map((text) => text.normalize("NFKC").toLowerCase()),
+              visibility: item.visibility,
+            };
+          },
         );
         return [
           {
@@ -83,6 +82,7 @@ export function SettingsSearch({
       }),
     [sections, intl],
   );
+  const descriptionQuery = query.normalize("NFKC").trim().toLowerCase();
   const results = entries
     .flatMap((entry) => {
       if (
@@ -93,17 +93,55 @@ export function SettingsSearch({
       const nameMatch = matchesSettingsNavigation(query, entry.keys);
       // 说明较长，只做片段匹配，避免顺序字符在整段说明中产生大量无关结果。
       const descriptionMatch =
-        query.trim() &&
-        entry.descriptionKeys.some((text) =>
-          text
-            .normalize("NFKC")
-            .toLowerCase()
-            .includes(query.normalize("NFKC").trim().toLowerCase()),
-        );
+        descriptionQuery && entry.descriptionKeys.some((text) => text.includes(descriptionQuery));
       return nameMatch || descriptionMatch ? [{ ...entry, rank: nameMatch ? 0 : 1 }] : [];
     })
     .sort((left, right) => left.rank - right.rank);
 
+  return (
+    <CommandList
+      className="max-h-[55vh]"
+      aria-label={intl.formatMessage({ id: "settings.search.results" })}
+    >
+      {results.length === 0 ? (
+        <p
+          role="status"
+          data-testid="settings-search-empty"
+          className="px-4 py-8 text-center text-ui-base text-foreground-subtle"
+        >
+          {intl.formatMessage({ id: "settings.search.empty" })}
+        </p>
+      ) : (
+        results.map((entry) => (
+          <CommandItem
+            key={entry.setting ?? entry.section}
+            value={entry.setting ?? entry.section}
+            data-settings-search-result={entry.setting ?? entry.section}
+            className="items-start rounded-md py-2"
+            onSelect={() => onSelect(entry)}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-ui-base">{entry.label}</span>
+              <span className="block text-ui-sm text-foreground-subtle">
+                {entry.setting
+                  ? entry.sectionLabel
+                  : intl.formatMessage({ id: "settings.search.section" })}
+              </span>
+            </span>
+          </CommandItem>
+        ))
+      )}
+    </CommandList>
+  );
+}
+
+export function SettingsSearch({ sections, availability, onSelect }: SettingsSearchProps) {
+  const { intl } = useAIbuddyIntl();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const selectedRef = useRef<SettingsSearchResult | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const title = intl.formatMessage({ id: "settings.search.title" });
   return (
     <Dialog
       open={open}
@@ -187,42 +225,15 @@ export function SettingsSearch({
               </Button>
             ) : null}
           </div>
-          <CommandList
-            className="max-h-[55vh]"
-            aria-label={intl.formatMessage({ id: "settings.search.results" })}
-          >
-            {results.length === 0 ? (
-              <p
-                role="status"
-                data-testid="settings-search-empty"
-                className="px-4 py-8 text-center text-ui-base text-foreground-subtle"
-              >
-                {intl.formatMessage({ id: "settings.search.empty" })}
-              </p>
-            ) : (
-              results.map((entry) => (
-                <CommandItem
-                  key={entry.setting ?? entry.section}
-                  value={entry.setting ?? entry.section}
-                  data-settings-search-result={entry.setting ?? entry.section}
-                  className="items-start rounded-md py-2"
-                  onSelect={() => {
-                    selectedRef.current = entry;
-                    setOpen(false);
-                  }}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-ui-base">{entry.label}</span>
-                    <span className="block text-ui-sm text-foreground-subtle">
-                      {entry.setting
-                        ? entry.sectionLabel
-                        : intl.formatMessage({ id: "settings.search.section" })}
-                    </span>
-                  </span>
-                </CommandItem>
-              ))
-            )}
-          </CommandList>
+          <SettingsSearchResults
+            sections={sections}
+            availability={availability}
+            query={query}
+            onSelect={(entry) => {
+              selectedRef.current = entry;
+              setOpen(false);
+            }}
+          />
         </Command>
       </DialogContent>
     </Dialog>

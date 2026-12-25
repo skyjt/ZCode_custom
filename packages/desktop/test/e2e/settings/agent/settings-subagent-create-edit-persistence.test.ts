@@ -88,7 +88,7 @@ const USER_NAME_TRIMMED = {
   name: "e2e-name-trimmed",
   systemPrompt: "Save the trimmed name after live validation.",
 };
-// #441：名称规则提示与校验文案按 locale 断言，确认英文、俄文界面不出现中文。
+// #441：名称规则提示与校验文案按 locale 断言，确认英文界面不出现中文。
 const FORM_COPY = {
   "en-US": {
     newAction: "New",
@@ -100,12 +100,6 @@ const FORM_COPY = {
     newAction: "新建",
     hint: "只能用英文字母、数字和连字符（-），3–50 个字符",
     characters: "不支持中文、空格、下划线等字符，只能用英文字母、数字和连字符（-）",
-  },
-  "ru-RU": {
-    newAction: "Создать",
-    hint: "Только латинские буквы, цифры и дефисы (-), 3–50 символов",
-    characters:
-      "Допускаются только латинские буквы, цифры и дефисы (-); пробелы, подчёркивания и другие символы не поддерживаются",
   },
 } as const;
 const EN_SUBMIT_COPY = {
@@ -298,8 +292,8 @@ describe("Settings subagent 创建/编辑文件持久化 E2E", () => {
     await saveCustomAgentForm(USER_NAME_TRIMMED.name);
     await assertCustomAgentArtifact(USER_AGENT_ROOT, USER_NAME_TRIMMED);
 
-    // 中文、俄文界面：规则提示与字符错误使用对应语言文案。
-    for (const locale of ["zh-CN", "ru-RU"] as const) {
+    // 中英文界面：规则提示与字符错误使用对应语言文案。
+    for (const locale of ["zh-CN", "en-US"] as const) {
       await setRendererLocale(locale);
       await openNewAgentForm(locale);
       await waitForFormText(FORM_COPY[locale].hint);

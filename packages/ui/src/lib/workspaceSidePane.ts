@@ -128,14 +128,6 @@ export interface ModelTrajectorySidePaneTab {
   title?: string | null;
 }
 
-export interface PluginMarketSidePaneTab {
-  id: "plugin-market";
-  type: "plugin-market";
-  ownerTaskId?: string | null;
-  workspaceKey?: string | null;
-  openedAt?: number;
-}
-
 export interface DeveloperToolsSidePaneTab {
   id: "developer-tools";
   type: "developer-tools";
@@ -643,7 +635,6 @@ export type WorkspaceSidePaneTab =
   | TreemappingSidePaneTab
   | WhiteboardSidePaneTab
   | ModelTrajectorySidePaneTab
-  | PluginMarketSidePaneTab
   | DeveloperToolsSidePaneTab
   | TerminalSidePaneTab
   | BrowserUseSidePaneTab
@@ -1259,7 +1250,6 @@ export function isSidePaneTabVisibleInScope(
     case "extension-view":
     // 扩展日志同样是工作区级（§16.8）。
     case "extension-logs":
-    case "plugin-market":
     case "treemapping":
       return true;
     case "browser-use":
@@ -2013,12 +2003,6 @@ export function openModelTrajectorySidePane(
   },
 ): WorkspaceSidePaneState {
   return activateSidePaneTab(current, createModelTrajectorySidePaneTab(options));
-}
-
-export function activatePluginMarketSidePane(
-  current: WorkspaceSidePaneState | null,
-): WorkspaceSidePaneState {
-  return activateSidePaneTab(current, { id: "plugin-market", type: "plugin-market" });
 }
 
 export function activateDeveloperToolsSidePane(

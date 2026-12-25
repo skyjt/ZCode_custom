@@ -96,10 +96,7 @@ import type { IProjectService } from "#src/project/contract.js";
 export interface WindowHostExtensionsDeps {
   /** 读插件清单（静态表、settings.*）；settings.update 经 configurePlugin 写 user 层（§18.1 H1）。 */
   pluginManagement: Pick<IPluginManagementService, "listPlugins" | "configurePlugin">;
-  /**
-   * 数据泵的来源：context 组成与生成速率都由 CLI 产生（§3.4）；会话读连接以它为底座建连接作用域（§17.5）。
-   * 只在本进程内传递。
-   */
+  /** 只在本进程传递的上下文与生成速率数据源（§3.4、§17.5）。 */
   agent: IAIbuddyAgentService;
   /** Window Host 控制器的任务投影（会话列表泵，§17.5）：只在本进程内传递。缺省时列表订阅报 unavailable。 */
   taskRows?: ExtensionTaskRowsSource;
@@ -107,15 +104,9 @@ export interface WindowHostExtensionsDeps {
   registerSandbox?: (input: PluginSandboxRegisterInput) => Promise<PluginSandboxHandle>;
   /** 读用户级插件清单用的本地目录（与 Agent 的 fallback cwd 同源）。 */
   inventoryWorkspacePath: string;
-  /**
-   * 能力 settings.get 的读取器（§16.7）：Window Host 进程内，含敏感值，不在任何 RPC 频道上。
-   * undefined 时按旧 CLI 处理（只有非敏感值）。
-   */
+  /** 仅在本进程读取设置（§16.7），缺省时仅返回非敏感值。 */
   userOptionsReader: PluginUserOptionsReader | undefined;
-  /**
-   * 会话能力的后端（§17.2）：createLocalServices 经 onAppControlServiceCreated 交出的 facade。
-   * 只在本进程内传递，不在任何 RPC 频道上。undefined 时会话能力报 unavailable。
-   */
+  /** 仅在本进程提供会话能力（§17.2），缺省时报 unavailable。 */
   appControl: AppControlServiceHandle | undefined;
   /** 插件项目（§17.4，P3c-2）：本机 Host 的项目服务，与侧栏「新建项目」同一条 saveProject 路径。 */
   projects: Pick<IProjectService, "readProjects" | "saveProject">;
@@ -132,8 +123,8 @@ export interface WindowHostExtensions {
   readonly viewsService: IExtensionViewsService;
   /** 授权门面（§17.7）：与 service 同一份状态，另一个频道；只在桌面本机 Host 注册。 */
   readonly grantsService: IExtensionGrantsService;
-  /** Window Host 服务已就绪：读静态表，并请 Main 牵线。 */
-  announceReady(): void;
+  /** 预热结束后再发起首次自动清单查询。 */
+  announceReady(warmup?: Promise<unknown>): void;
   /** Main 的 L0 消息：pair 带一个已包装的端口。 */
   receiveControl(
     message: MainToExtensionWindowMessage,
@@ -457,11 +448,14 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
     );
   };
 
-  const refreshStatic = (reason: string, options: { installed?: boolean } = {}) =>
-    enqueueStatic("refresh extension static table", async () => {
+  let inventoryRequested = false;
+  const refreshStatic = (reason: string, options: { installed?: boolean } = {}) => {
+    inventoryRequested = true;
+    return enqueueStatic("refresh extension static table", async () => {
       await readStaticTable(reason, options);
       await pushDeclarations();
     });
+  };
 
   const attach = (gen: number, port: MessagePortLike, onClose: (listener: () => void) => void) => {
     detach(`replaced by gen=${gen}`);
@@ -708,8 +702,13 @@ export function createWindowHostExtensions(deps: WindowHostExtensionsDeps): Wind
     service,
     viewsService,
     grantsService,
-    announceReady() {
-      refreshStatic("startup");
+    announceReady(warmup) {
+      // 显式刷新不等预热。窗口关闭或用户已刷新时，迟到的预热不能再拉起管理 CLI。
+      const start = () => {
+        if (!disposed && !inventoryRequested) void refreshStatic("startup");
+      };
+      if (warmup) void warmup.then(start, start);
+      else start();
     },
     receiveControl(message, port) {
       if (disposed) return;

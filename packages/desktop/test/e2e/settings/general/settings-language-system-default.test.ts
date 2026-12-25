@@ -62,17 +62,13 @@ describe("设置语言 System default E2E", () => {
     );
   });
 
-  // 与手机 App 一致的跟随系统规则（docs/i18n/ui-locales.md）：es-* 折叠为 es-ES，pt 只认巴西或无地区，
-  // in 是印尼语旧代码，其它没有对应界面语言的回落英文。旧字段 locale 只存中英。
-  it("SL-03: 系统首选新增语言时 System default 解析为对应界面语言", async function () {
+  it("SL-03: 中文标签使用简体中文，其余系统语言使用英语", async function () {
     this.timeout(240000);
     const cases: ReadonlyArray<readonly [string, string]> = [
-      ["pt-BR", "pt-BR"],
-      ["es-MX", "es-ES"],
-      ["in-ID", "id-ID"],
-      ["hi-IN", "hi-IN"],
-      ["tr-TR", "tr-TR"],
-      ["pt-PT", "en-US"],
+      ["zh-Hant-TW", "zh-CN"],
+      ["pt-BR", "en-US"],
+      ["es-MX", "en-US"],
+      ["ja-JP", "en-US"],
     ];
     const getPreferredSystemLanguagesMock = await browser.electron.mock(
       "app",

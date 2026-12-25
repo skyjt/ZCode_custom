@@ -25,6 +25,15 @@ const enUS: Record<string, string> = {
 
   "buddy.retryFailed":
     "Retry failed. Check Buddy settings, then edit and resend the original message.",
+  "buddy.welcome": "Hi, I’m Buddy. What’s on your mind?",
+  "buddy.example.remind": "Set a reminder",
+  "buddy.example.remind.prompt": "Remind me tomorrow at 9 AM to confirm the meeting schedule.",
+  "buddy.example.recall": "Recall past work",
+  "buddy.example.recall.prompt":
+    "How did we put together the last weekly report? List the steps we can reuse.",
+  "buddy.example.organize": "Organize notes",
+  "buddy.example.organize.prompt":
+    "Summarize these notes and list action items, owners and deadlines.",
   "buddy.chatPlaceholder": "Message Buddy…",
   "buddy.chatModelUnavailable": "The chat model is unavailable. Choose a model in Buddy settings.",
   "buddy.openSettings": "Buddy settings",
@@ -852,7 +861,6 @@ const enUS: Record<string, string> = {
   "chat.initialization.retry": "Retry",
   "chat.officeSuggestions.setting": "Proactive task suggestions",
   "chat.officeSuggestions.settingDescription": "Available only in Office mode.",
-  "chat.plugins.browseMarketplace": "Browse plugin marketplace",
   "chat.plugins.loadError": "Could not load plugins. Reopen the menu to try again.",
   "chat.officeSuggestions.saveError": "Could not save suggestions settings. Please try again.",
   "chat.officeSuggestions.refresh": "Show more",
@@ -1487,7 +1495,6 @@ const enUS: Record<string, string> = {
   "settings.resourceGroup.item.other": "{count} items",
   "pluginCreator.add": "Add",
   "pluginCreator.create": "Create plugin",
-  "pluginCreator.addMarketplace": "Add plugin marketplace",
   "pluginCreator.unavailable":
     "Plugin Creator is unavailable. Check the connection, then enable or restore Plugin Creator in the marketplace and retry.",
   "settings.create.action": "New",
@@ -1533,8 +1540,6 @@ const enUS: Record<string, string> = {
   "quickPick.command.find": "Find tasks",
   "quickPick.command.goBack": "Back",
   "quickPick.command.goForward": "Forward",
-  "quickPick.command.switchThemeToDark": "Switch theme to dark",
-  "quickPick.command.switchThemeToLight": "Switch theme to light",
   "quickPick.command.mcpServers": "MCP Servers",
   "quickPick.command.personalization": "Personalization",
   "quickPick.command.skills": "Skills",
@@ -2193,7 +2198,7 @@ const enUS: Record<string, string> = {
   "browser.design.pluginRequired.title": "Design plugin required",
   "browser.design.pluginRequired.description":
     "Selecting elements requires the Design plugin to be installed and enabled. Open its plugin page to set it up.",
-  "browser.design.pluginRequired.action": "Open plugin page",
+  "browser.design.pluginRequired.action": "Open plugin settings",
   "browser.design.pluginCheckFailed": "Could not load the Design plugin status. Please try again.",
   "browser.design.toolbar": "Design tools",
   "browser.design.contextUnavailable":
@@ -2376,8 +2381,6 @@ const enUS: Record<string, string> = {
   "sidePane.launcher.terminal": "Run commands and view output.",
   "sidePane.launcher.browser": "Browse websites and preview apps.",
   "sidePane.launcher.developer-tools": "Inspect and debug the app.",
-  "sidePane.launcher.viewAllPlugins": "View all plugins",
-  "sidePane.launcher.empty": "No recommended app plugins yet",
   "sidePane.openFile": "Open file",
   "sidePane.openFileDescription": "Open a file from the current workspace in the side panel.",
   "sidePane.openFilePlaceholder": "Search files in the current workspace...",
@@ -3079,7 +3082,6 @@ const enUS: Record<string, string> = {
   // Workspace
   "workspace.openWorkspace": "Open workspace",
   "workspace.openFolder": "Open folder",
-  "workspace.openPluginsSettings": "Plugin Marketplace",
   "workspace.backToWorkspace": "Back to workspace",
   "workspace.wslUncPrompt.title": "Open this through WSL remote connection?",
   "workspace.wslUncPrompt.description":
@@ -3376,7 +3378,6 @@ const enUS: Record<string, string> = {
   "webRemoteControl.status.connecting": "Connecting phone",
   "webRemoteControl.status.active": "Phone connected",
   "webRemoteControl.status.error": "Connection failed",
-  "webRemoteControl.themeMenu.trigger": "Choose theme",
   "webRemoteControl.statusDetail.idle": "Ready to connect.",
   "webRemoteControl.statusDetail.starting": "Starting remote control...",
   "webRemoteControl.statusDetail.running": "Scan the QR code or open the link on your phone.",
@@ -3983,8 +3984,6 @@ const enUS: Record<string, string> = {
   "settings.sidebar.group.dataAndStats": "Data and statistics",
   "settings.nav.generalDescription": "Language and current window experience",
   "settings.nav.appearanceDescription": "Theme, UI font size, and code presentation",
-  "settings.themeCardTitle": "Theme",
-  "settings.themeCardDescription": "Use light, dark, or follow the system setting",
   "chat.empty.greeting.office": "What's on your plate today? Leave it to me.",
   "settings.interfaceMode": "Interface mode",
   "settings.interfaceMode.office": "Office mode",
@@ -3997,13 +3996,6 @@ const enUS: Record<string, string> = {
   "chat.contextOptimization.interrupted": "Conversation optimization stopped",
   "chat.contextOptimization.failed": "Conversation optimization failed",
   "chat.contextOptimization.completed": "Conversation optimized",
-  "settings.themeMode": "App theme",
-  "settings.themeModeDescription": "Choose light, dark, or follow the system theme.",
-  "settings.themeMode.light": "Light",
-  "settings.themeMode.dark": "Dark",
-  "settings.themeMode.zai-light": "Light",
-  "settings.themeMode.zai-dark": "Dark",
-  "settings.themeMode.system": "System",
   "settings.appearanceTitle": "Appearance",
   "settings.shortcuts.saveFailed": "Failed to save shortcuts. Try again.",
   "settings.shortcuts.title": "Keyboard Shortcuts",
@@ -4047,7 +4039,6 @@ const enUS: Record<string, string> = {
   "settings.shortcuts.command.openWorkspace": "Open Workspace",
   "settings.shortcuts.command.closeActiveContext": "Close Current Context",
   "settings.shortcuts.command.toggleSidebar": "Toggle Sidebar",
-  "settings.shortcuts.command.switchTheme": "Toggle Light/Dark Theme",
   "settings.shortcuts.command.toggleSidePane": "Toggle Side Pane",
   "settings.shortcuts.command.toggleSidePaneFullView": "Enter or Exit Full View",
   "settings.shortcuts.command.toggleVoiceInput": "Start or Stop Voice Input",
@@ -4068,7 +4059,7 @@ const enUS: Record<string, string> = {
   "settings.shortcuts.command.zoomOut": "Zoom Out",
   "settings.shortcuts.command.resetZoom": "Reset Zoom",
   "settings.appearance.interfaceTitle": "Interface Setting",
-  "settings.appearance.interfaceDescription": "Choose the app theme and interface text size.",
+  "settings.appearance.interfaceDescription": "Adjust the interface text size.",
   "settings.appearance.codeTitle": "Code settings",
   "settings.appearance.codeDescription":
     "Choose code themes, font size, and display options independently from the interface font size.",
@@ -4110,7 +4101,7 @@ const enUS: Record<string, string> = {
     "Give the model a fixed token budget and the amount left each turn, in new sessions and sessions restored after an app restart. It is only a reminder and does not limit usage. Active sessions keep their current setting.",
   "settings.agentAlwaysBackground": "Always run subagents in the background",
   "settings.agentAlwaysBackgroundDescription":
-    "Subagents always start in the background and their results arrive in a later turn, so you can keep working while they run. Turn this off to let the model choose: subagents then run in the foreground unless it asks for the background. Applies to new sessions and sessions restored after an app restart; active sessions keep their current setting.",
+    "Run project subagents in the background so you can keep chatting. When off, the model chooses and defaults to the foreground. Applies to new sessions and sessions restored after restart. Buddy always runs subagents in the background.",
   "settings.replyLanguage": "Reply language",
   "settings.replyLanguageDescription":
     "The agent replies in this language. Leave empty to follow the conversation language.",
@@ -4145,6 +4136,13 @@ const enUS: Record<string, string> = {
   "settings.buddy.title": "Buddy",
   "settings.buddy.model": "Chat model",
   "settings.buddy.modelDescription": "For your next message to Buddy.",
+  "settings.buddy.reasoning": "Reasoning effort",
+  "settings.buddy.reasoningDescription":
+    "Applies to your next message and new project sessions Buddy starts when the model supports it.",
+  "settings.buddy.reasoningDefault": "Default ({level})",
+  "settings.buddy.reasoningFixed": "This model supports only one level.",
+  "settings.buddy.reasoningChanged":
+    "This model no longer supports your previous level. Buddy is using the default. Choose another level or reset to default.",
   "settings.buddy.permission": "Execution permissions",
   "settings.buddy.permissionDescription":
     "Applies to Buddy’s files and commands. Computer use has separate permissions.",
@@ -4403,10 +4401,6 @@ const enUS: Record<string, string> = {
   "sidebar.settings.locale.en-US": "English",
   "sidebar.settings.locale.zh-CN": "中文简体",
   "sidebar.settings.interfaceZoom": "Interface zoom",
-  "sidebar.settings.theme.light": "Light theme",
-  "sidebar.settings.theme.zai-light": "Light theme",
-  "sidebar.settings.theme.zai-dark": "Dark theme",
-  "sidebar.settings.theme.dark": "Dark theme",
   "settings.migration.title": "Migration",
   "settings.migration.sectionTitle": "Claude History Migration",
   "settings.migration.sectionDescription":
@@ -4631,9 +4625,6 @@ const enUS: Record<string, string> = {
   "settings.lightTheme": "Light code theme",
   "settings.lightThemeDescription":
     "Highlighting theme used for code content in the light interface.",
-  "settings.darkTheme": "Dark code theme",
-  "settings.darkThemeDescription":
-    "Highlighting theme used for code content in the dark interface.",
   "settings.showLineNumbers": "Show line numbers",
   "settings.showLineNumbersDescription": "Display line numbers in code and diff views.",
   "settings.wrapLongLines": "Wrap long lines",
@@ -4643,9 +4634,7 @@ const enUS: Record<string, string> = {
     "Adjust the default font size for code blocks, file previews, and diff views.",
   "settings.previewSectionTitle": "Code preview",
   "settings.previewLight": "Light preview",
-  "settings.previewDark": "Dark preview",
-  "settings.previewDescription":
-    "Preview the light and dark code themes together. The theme used by the current interface is marked as active.",
+  "settings.previewDescription": "Preview syntax colors, font size and line wrapping.",
   "settings.previewBadge.active": "Active",
   "settings.previewBadge.light": "Light",
   "settings.previewBadge.dark": "Dark",
@@ -6125,6 +6114,8 @@ const enUS: Record<string, string> = {
   "settings.search.section": "Settings section",
   "settings.search.clear": "Clear search",
   "settings.plugin.plugins.installed": "Installed",
+  "settings.plugins.restoreBuiltins": "Available to restore",
+  "settings.plugins.restoreOffline": "Restore offline",
   "settings.plugin.plugins.builtIn": "Built-in",
   "settings.plugin.mcp.installed": "Installed",
   "settings.plugin.mcp.plugins": "Plugins",
@@ -6134,7 +6125,7 @@ const enUS: Record<string, string> = {
   "settings.plugin.plugins.empty": "No plugins are installed in this scope.",
   "settings.plugin.plugins.emptyInstalledTitle": "No plugins installed",
   "settings.plugin.plugins.emptyInstalledDescription":
-    "Discover and install plugins to add MCPs, skills, and more.",
+    "Create a local plugin or manage built-in plugins below.",
   "settings.plugin.mcp.emptyInstalledTitle": "No MCP servers installed",
   "settings.plugin.mcp.emptyInstalledDescription":
     "Add a server manually or import an existing configuration.",

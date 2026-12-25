@@ -4730,7 +4730,7 @@ export function createAIbuddyAgentService(
       const normalizedPreferences: AIbuddyAgentAppRuntimePreferences = {
         ...preferences,
         modelIoFullRetentionEnabled: preferences.modelIoFullRetentionEnabled === true,
-        pluginAutoRecommendationEnabled: preferences.pluginAutoRecommendationEnabled === true,
+        pluginAutoRecommendationEnabled: false,
       };
       latestAppRuntimePreferences = normalizedPreferences;
       const activeClients = [...activeClientsByWorkspaceKey.values()];
@@ -7238,17 +7238,13 @@ export function createAIbuddyAgentService(
         >;
         envelope.payload = payload;
       }
+      // 内网客户端没有市场。旧偏好不得给新轮次注入安装工具，但允许处理升级前在途的确认。
       if (
+        envelope.type === "resolveInteraction" &&
         readTrustedAIbuddyAgentV4Connection(params)?.pluginDiscoveryUi &&
         (await supportsPluginDiscoveryUi(client))
       ) {
-        // 偏好控制下一次输入的工具面；已展示的确认卡片仍可完成或跳过，避免关开关后卡住旧轮。
-        if (
-          latestAppRuntimePreferences?.pluginAutoRecommendationEnabled === true ||
-          envelope.type === "resolveInteraction"
-        ) {
-          envelope.pluginDiscoveryUi = true;
-        }
+        envelope.pluginDiscoveryUi = true;
       }
       const highspeedPayload = envelope.payload as { highspeedMeta?: { ownerKey?: string } };
       if (highspeedPayload.highspeedMeta?.ownerKey && !(await supportsHighspeedCardOwner(client))) {

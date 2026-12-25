@@ -55,7 +55,6 @@ import {
   activateExtensionViewSidePane,
   moveAppScopedExtensionViewTabs,
   activateExtensionLogsSidePane,
-  activatePluginMarketSidePane,
   activateNewTabSidePane,
   openBrowserSidePane,
   openBrowserPermissionsSidePane,
@@ -424,7 +423,6 @@ export function useAppPanels(options: {
           launcher?.type !== "new-tab" ||
           !opened ||
           opened.type === "new-tab" ||
-          opened.type === "plugin-market" ||
           !isSidePaneTabVisibleInScope(launcher, scope) ||
           !isSidePaneTabVisibleInScope(opened, scope)
         )
@@ -1277,11 +1275,6 @@ export function useAppPanels(options: {
   const handleOpenNewSidePaneTab = useCallback(() => {
     revealSidePaneForCurrentOwner();
     commitOpenedSidePaneState(activateNewTabSidePane);
-  }, [commitOpenedSidePaneState, revealSidePaneForCurrentOwner]);
-
-  const handleOpenPluginMarket = useCallback(() => {
-    revealSidePaneForCurrentOwner();
-    commitOpenedSidePaneState(activatePluginMarketSidePane);
   }, [commitOpenedSidePaneState, revealSidePaneForCurrentOwner]);
 
   const handleOpenDeveloperTools = useCallback(() => {
@@ -2162,7 +2155,6 @@ export function useAppPanels(options: {
     handleOpenDeveloperTools,
     handleOpenExtensionView,
     handleOpenExtensionLogs,
-    handleOpenPluginMarket,
     handleOpenNewSidePaneTab,
     handleOpenTerminalTab,
     handleOpenModelTrajectory,

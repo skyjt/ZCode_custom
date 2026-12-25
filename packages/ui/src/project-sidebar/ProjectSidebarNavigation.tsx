@@ -1,5 +1,4 @@
 import {
-  Blocks,
   Bot,
   CalendarClock,
   ChevronDown,
@@ -31,8 +30,6 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
     | "buddyUnread"
     | "onOpenAutomations"
     | "automationsActive"
-    | "onOpenPluginStore"
-    | "pluginStoreActive"
     | "webRemoteControlWorkspaceSwitcher"
     | "navPrimarySlot"
     | "workspacePath"
@@ -58,7 +55,7 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
           data-testid="buddy-open"
           aria-busy={!!props.buddyOpening}
           disabled={props.buddyOpening}
-          aria-pressed={!!props.buddyActive && !props.automationsActive && !props.pluginStoreActive}
+          aria-pressed={!!props.buddyActive && !props.automationsActive}
           className="w-full justify-start gap-2 aria-pressed:bg-selected"
           onClick={props.onOpenBuddy}
         >
@@ -78,7 +75,7 @@ export const ProjectSidebarNavigation = memo(function ProjectSidebarNavigation({
       ) : (
         <NewTaskButtonGroup onCreateTask={onCreate} />
       )}
-      {/* 远控主视图会把自动化和插件市场重置为聊天；入口必须一同隐藏，避免点击无效。 */}
+      {/* 远控主视图会把自动化重置为聊天；入口必须一同隐藏，避免点击无效。 */}
       {!props.isWebRemoteControl && props.onOpenAutomations ? (
         <Button
           variant="ghost"
@@ -104,31 +101,14 @@ export function SidebarExtensions({
   props: Pick<
     ProjectSidebarProps,
     | "isWebRemoteControl"
-    | "onOpenPluginStore"
-    | "pluginStoreActive"
     | "navPrimarySlot"
     | "workspacePath"
     | "workspaceIdentity"
     | "workspaceRemoteSessionId"
   >;
 }) {
-  const { intl } = useAIbuddyIntl();
   return (
     <>
-      {!props.isWebRemoteControl ? (
-        <Button
-          variant="ghost"
-          size="lg"
-          className={`w-full justify-start gap-2 ${props.pluginStoreActive ? "bg-selected text-foreground" : ""}`}
-          aria-pressed={props.pluginStoreActive ?? false}
-          data-testid="plugin-store-sidebar-open"
-          onClick={() => props.onOpenPluginStore?.()}
-        >
-          <Blocks className="size-4" />
-          {intl.formatMessage({ id: "workspace.openPluginsSettings" })}
-        </Button>
-      ) : null}
-      {/* 扩展导航条目（nav.primary）：手机远控与「插件市场」一同隐藏；逻辑都在 extension-slots。 */}
       {!props.isWebRemoteControl && props.navPrimarySlot ? (
         <NavPrimarySlot
           workspacePath={props.workspacePath}

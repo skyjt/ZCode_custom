@@ -116,6 +116,7 @@ import {
   type ChatMediaAttachmentPreviewTarget,
 } from "@/ChatMediaAttachmentPreviewDialog.js";
 import type { LexicalChatInputHandle } from "@/LexicalChatInput.js";
+import { BuddyExamples } from "@/v4/ConversationDraftEmptyState.js";
 import { ChatPromptEditor } from "@/prompt-editor/ChatPromptEditor.js";
 import { usePromptEditorDragState } from "@/prompt-editor/usePromptEditorDragState.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
@@ -2876,7 +2877,10 @@ function ConversationComposerImpl({
               onClick={handleSendButtonClick}
               data-testid={TID_V4_COMPOSER_SEND}
               aria-label={resolvedSendTooltipTitle}
-              className="cursor-pointer gap-1 rounded-full bg-brand text-ui-base text-foreground-inverse hover:bg-brand/80"
+              className={cn(
+                "cursor-pointer gap-1 rounded-full text-ui-base text-foreground-inverse",
+                buddyChat ? "bg-buddy hover:bg-buddy/85" : "bg-brand hover:bg-brand/80",
+              )}
             >
               {pending ? <Spinner className="size-4" /> : <ArrowUpIcon className="size-4" />}
               <span className="sr-only">{resolvedSendTooltipTitle}</span>
@@ -3223,7 +3227,9 @@ function ConversationComposerImpl({
           shellClassName={
             highspeedCard
               ? "relative z-10 !rounded-none !border-0 !bg-transparent !transition-none hover:!border-transparent focus-within:!border-transparent focus-within:!bg-transparent"
-              : undefined
+              : buddyChat
+                ? "focus-within:!border-buddy/60 focus-within:ring-2 focus-within:ring-buddy/10"
+                : undefined
           }
           onChange={handleEditorChange}
           onUserInputClear={handleUserInputClear}
@@ -3241,6 +3247,27 @@ function ConversationComposerImpl({
           </p>
         ) : null}
       </div>
+      {buddyChat &&
+      centered &&
+      !hasComposerDraftContent &&
+      !pending &&
+      !inputPending &&
+      !isBlockedByInteraction &&
+      !disabled &&
+      !runtimeBlocked &&
+      voiceInput.state === "idle" &&
+      routingAllowsSend ? (
+        <BuddyExamples
+          onInsert={(prompt) => {
+            const editor = inputApiRef.current;
+            // 点击时再次核对真实正文，避免覆盖同帧恢复的草稿和未投影到 React 的首字符。
+            if (!editor || pendingRef.current || editor.getMarkdown()) return;
+            editor.appendText(prompt);
+            handleEditorChange(editor.getMarkdown());
+            requestComposerFocus();
+          }}
+        />
+      ) : null}
       <ImagePreviewDialog
         initialIndex={attachmentPreviewIndex}
         items={composerMediaPreviewItems}

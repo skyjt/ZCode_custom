@@ -7,7 +7,6 @@ import {
   goBack,
   goForward,
   isAutomationsNavEntry,
-  isPluginStoreNavEntry,
   type AutomationsNavigationTab,
 } from "@/lib/taskNavigationHistory.js";
 import { shouldBlockTaskSelectionDuringModelRestart } from "@/lib/taskSwitchGuard.js";
@@ -48,7 +47,6 @@ export function useWorkspaceTaskNavigation({
   activateTabByPath,
   onNavigateToTask,
   onNavigateToAutomations,
-  onNavigateToPluginStore,
 }: {
   intl: { formatMessage: (descriptor: { id: string }) => string };
   workspaceAbsPath: string;
@@ -57,7 +55,6 @@ export function useWorkspaceTaskNavigation({
   activateTabByPath: (workspacePath: string, options?: { workspaceIdentity?: string }) => boolean;
   onNavigateToTask?: () => void;
   onNavigateToAutomations?: (target: AutomationsNavigationTarget) => void;
-  onNavigateToPluginStore?: (target: Omit<AutomationsNavigationTarget, "automationId">) => void;
 }) {
   // 跨 workspace 选择会先同步切换 tab，但本次 React render 捕获的 ambient
   // services 仍可能属于旧 remote attachment。local 目标必须固定从 window base attachment
@@ -67,7 +64,6 @@ export function useWorkspaceTaskNavigation({
   const setActiveTaskId = useAIbuddySessionStore((s) => s.setActiveTaskId);
   const taskNavHistory = useAIbuddySessionStore((s) => s.taskNavHistory);
   const taskNavPushAutomations = useAIbuddySessionStore((s) => s.taskNavPushAutomations);
-  const taskNavPushPluginStore = useAIbuddySessionStore((s) => s.taskNavPushPluginStore);
   const navigationVersion = useRef(0);
   useEffect(() => {
     const subscription = onTaskNavigationCommitted(() => {
@@ -242,10 +238,6 @@ export function useWorkspaceTaskNavigation({
     [onNavigateToAutomations, taskNavPushAutomations, workspaceAbsPath, workspaceIdentity],
   );
 
-  const handleOpenPluginStore = useCallback(() => {
-    taskNavPushPluginStore(workspaceAbsPath, workspaceIdentity);
-    onNavigateToPluginStore?.({ workspacePath: workspaceAbsPath, workspaceIdentity });
-  }, [onNavigateToPluginStore, taskNavPushPluginStore, workspaceAbsPath, workspaceIdentity]);
 
   const navigateHistory = useCallback(
     async (direction: "back" | "forward") => {
@@ -279,12 +271,11 @@ export function useWorkspaceTaskNavigation({
       try {
         for (let next = step(history); next; next = step(history)) {
           const { entry } = next;
-          if (isAutomationsNavEntry(entry) || isPluginStoreNavEntry(entry)) {
+          if (isAutomationsNavEntry(entry)) {
             if (!isCurrent()) return;
             useAIbuddySessionStore.setState({ taskNavHistory: next.history });
             activateTabByPath(entry.workspacePath, { workspaceIdentity: entry.workspaceIdentity });
-            if (isAutomationsNavEntry(entry)) onNavigateToAutomations?.(entry);
-            else onNavigateToPluginStore?.(entry);
+            onNavigateToAutomations?.(entry);
             return;
           }
           const targetTab = tabStoreApi
@@ -397,7 +388,6 @@ export function useWorkspaceTaskNavigation({
       intl,
       isWebRemoteControl,
       onNavigateToAutomations,
-      onNavigateToPluginStore,
       tabStoreApi,
       workspaceAbsPath,
       workspaceIdentity,
@@ -436,7 +426,6 @@ export function useWorkspaceTaskNavigation({
   return {
     handleSelectTask,
     handleOpenAutomations,
-    handleOpenPluginStore,
     handleTaskNavBack,
     handleTaskNavForward,
     canGoBack,

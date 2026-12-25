@@ -19,7 +19,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID, isRemoteWorkspaceIdentity } from "@aibuddy/shared";
+import { isRemoteWorkspaceIdentity } from "@aibuddy/shared";
 import { FolderSearch, Bug, FileText, Sheet } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
@@ -61,10 +61,6 @@ const localTemplates = [
   ["document", FileText],
   ["table", Sheet],
 ] as const;
-
-type PluginMutationKind = "install" | "enable";
-
-const INSTALL_OPERATION_TIMEOUT_MS = 10_000;
 
 type Props = ConversationDraftSuggestedPromptsContainerProps & {
   proactive?: boolean;
@@ -326,13 +322,12 @@ export function ConversationDraftSuggestedPromptsContainer({
   );
 
   const finishMutation = useCallback(
-    (flow: DraftSuggestedPluginFlow, kind: PluginMutationKind, succeeded: boolean) => {
+    (flow: DraftSuggestedPluginFlow, succeeded: boolean) => {
       const active = activeOperationRef.current;
       if (active?.operationId === flow.operationId) activeOperationRef.current = null;
-      // 成功态不能固定使用 installSucceeded，否则仅启用已安装插件时误显示“安装成功”。
-      const messageId = `chat.draft.suggestedPrompt.pluginFlow.${kind}${
-        succeeded ? "Succeeded" : "Failed"
-      }`;
+      const messageId = succeeded
+        ? "chat.draft.suggestedPrompt.pluginFlow.enableSucceeded"
+        : "chat.draft.suggestedPrompt.pluginFlow.enableFailed";
       showPluginActionResultPopover(flow, messageId, succeeded);
     },
     [showPluginActionResultPopover],
@@ -343,12 +338,11 @@ export function ConversationDraftSuggestedPromptsContainer({
       flow: DraftSuggestedPluginFlow,
       operation: DraftSuggestedPluginOperation,
       requestVersion: number,
-      kind: PluginMutationKind,
       onAction: () => void,
     ) => {
       showPluginActionPopover(
         flow,
-        `chat.draft.suggestedPrompt.pluginFlow.${kind}Confirmation`,
+        "chat.draft.suggestedPrompt.pluginFlow.enableConfirmation",
         "confirmation",
         {
           label: intl.formatMessage({
@@ -374,126 +368,32 @@ export function ConversationDraftSuggestedPromptsContainer({
   );
 
   const handleMutation = useCallback(
-    async function runPluginMutation(
-      flow: DraftSuggestedPluginFlow,
-      requestVersion: number,
-      kind: PluginMutationKind,
-    ) {
+    async (flow: DraftSuggestedPluginFlow, requestVersion: number) => {
       const operation = activeOperationRef.current;
       if (
         !operation ||
         operation.operationId !== flow.operationId ||
         requestVersion !== requestVersionRef.current ||
-        (kind === "install" &&
-          (!flow.result?.pluginName ||
-            flow.result.marketplace !== AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID ||
-            flow.result.sourceTrust !== "official"))
+        flow.stage !== "disabled"
       ) {
         return;
       }
-      showPluginActionPopover(
-        flow,
-        kind === "install"
-          ? "chat.draft.suggestedPrompt.pluginFlow.installing"
-          : "chat.draft.suggestedPrompt.pluginFlow.enabling",
-        "progress",
-      );
-      let installTimedOut = false;
-      let mutationCompleted = false;
-      const restoreInstallConfirmation = (errorMessage: string) => {
-        // 安装失败结果态会把操作入口一起收走；恢复同一 PopoverContent 并换新 operation，
-        // 既允许立即重试，也防止超时或失败的旧 operation 迟到覆盖新状态。
-        operation.abort.abort();
-        const retryOperation = createDraftSuggestedPluginOperation(requestVersion);
-        const retryFlow: DraftSuggestedPluginFlow = {
-          ...flow,
-          operationId: retryOperation.operationId,
-        };
-        activeOperationRef.current = retryOperation;
-        logger.warn("[v4-suggested-prompts] 推荐插件安装失败，恢复确认态以便重试", {
-          error: errorMessage,
-          operationId: flow.operationId,
-          pluginId: flow.plugin.stableId,
-          workspaceKey,
-        });
-        toast(
-          intl.formatMessage(
-            { id: "chat.draft.suggestedPrompt.pluginFlow.installFailureToast" },
-            { pluginLabel: flow.plugin.label, error: errorMessage },
-          ),
-          { variant: "warning" },
-        );
-        showMutationConfirmation(
-          retryFlow,
-          retryOperation,
-          requestVersion,
-          "install",
-          () => void runPluginMutation(retryFlow, requestVersion, "install"),
-        );
-      };
+      showPluginActionPopover(flow, "chat.draft.suggestedPrompt.pluginFlow.enabling", "progress");
       try {
-        if (kind === "install") {
-          let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-          const installRequest = resolution.services.pluginManagementService.installPlugin({
+        await trackDraftSuggestedPluginOperation(
+          operation,
+          resolution.services.pluginManagementService.setPluginEnabled({
             ...targetParams(),
             telemetry: {
               entry: "recommended_prompt",
               client_kind: isWebRemoteControl ? "mobile" : "desktop",
             },
-            pluginName: flow.result!.pluginName!,
-            marketplace: flow.result!.marketplace!,
-            scope: "user",
+            pluginId: flow.plugin.stableId,
+            enabled: true,
             operationId: flow.operationId,
-          });
-          const timedInstallRequest = installRequest.finally(() => {
-            if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
-          });
-          const timeoutRequest = new Promise<never>((_, reject) => {
-            // 安装超时后必须主动取消同一 operation；仅结束 UI 等待会允许远端迟到成功继续污染草稿。
-            timeoutHandle = setTimeout(() => {
-              installTimedOut = true;
-              void cancelOperation(operation);
-              reject(
-                new Error(
-                  intl.formatMessage({
-                    id: "chat.draft.suggestedPrompt.pluginFlow.installTimedOut",
-                  }),
-                ),
-              );
-            }, INSTALL_OPERATION_TIMEOUT_MS);
-          });
-          const result = await trackDraftSuggestedPluginOperation(
-            operation,
-            Promise.race([timedInstallRequest, timeoutRequest]),
-          );
-          const errorDiagnostic = result.diagnostics.find(
-            (diagnostic) => diagnostic.severity === "error",
-          );
-          if (errorDiagnostic || result.installedPlugins.length === 0) {
-            restoreInstallConfirmation(
-              errorDiagnostic?.message ??
-                intl.formatMessage({
-                  id: "chat.draft.suggestedPrompt.pluginFlow.installReturnedEmpty",
-                }),
-            );
-            return;
-          }
-        } else {
-          await trackDraftSuggestedPluginOperation(
-            operation,
-            resolution.services.pluginManagementService.setPluginEnabled({
-              ...targetParams(),
-              telemetry: {
-                entry: "recommended_prompt",
-                client_kind: isWebRemoteControl ? "mobile" : "desktop",
-              },
-              pluginId: flow.plugin.stableId,
-              enabled: true,
-              operationId: flow.operationId,
-            }),
-          );
-        }
-        mutationCompleted = true;
+          }),
+        );
+
         if (operation.abort.signal.aborted || requestVersion !== requestVersionRef.current) return;
         const composerRequestId = await trackDraftSuggestedPluginOperation(
           operation,
@@ -501,7 +401,7 @@ export function ConversationDraftSuggestedPromptsContainer({
         );
         if (operation.abort.signal.aborted || requestVersion !== requestVersionRef.current) return;
         if (composerRequestId === null) {
-          finishMutation(flow, kind, false);
+          finishMutation(flow, false);
           return;
         }
         const applied = await trackDraftSuggestedPluginOperation(
@@ -509,33 +409,23 @@ export function ConversationDraftSuggestedPromptsContainer({
           waitForComposerTextInsertApplied(composerRequestId, operation.abort.signal),
         );
         if (operation.abort.signal.aborted || requestVersion !== requestVersionRef.current) return;
-        finishMutation(flow, kind, applied);
+        finishMutation(flow, applied);
       } catch (error) {
-        if (
-          (operation.abort.signal.aborted && !installTimedOut) ||
-          requestVersion !== requestVersionRef.current
-        )
-          return;
-        if (kind === "install" && !mutationCompleted) {
-          restoreInstallConfirmation(toPluginMutationErrorMessage(error));
-          return;
-        }
-        logger.warn(`[v4-suggested-prompts] 推荐插件${kind === "install" ? "安装" : "启用"}失败`, {
+        if (operation.abort.signal.aborted || requestVersion !== requestVersionRef.current) return;
+        logger.warn("[v4-suggested-prompts] 推荐插件启用失败", {
           error: toPluginMutationErrorMessage(error),
           operationId: flow.operationId,
           pluginId: flow.plugin.stableId,
           workspaceKey,
         });
-        finishMutation(flow, kind, false);
+        finishMutation(flow, false);
       }
     },
     [
-      cancelOperation,
       finishMutation,
-      intl,
+      isWebRemoteControl,
       revalidateAndPrependPlugin,
       resolution.services.pluginManagementService,
-      showMutationConfirmation,
       showPluginActionPopover,
       targetParams,
       waitForComposerTextInsertApplied,
@@ -665,7 +555,7 @@ export function ConversationDraftSuggestedPromptsContainer({
           clearOperationFeedback(flow.operationId);
           return;
         }
-        if (flow.stage === "missing" || flow.stage === "disabled") {
+        if (flow.stage === "disabled") {
           // disabled 无需刷新 Marketplace，不一定有 Agent 进度通知；在写入纯 prompt 前也先让
           // 同一个 Popover 进入 checking，随后等待 Composer 落地并原地切换确认态。
           showPluginActionPopover(
@@ -692,13 +582,11 @@ export function ConversationDraftSuggestedPromptsContainer({
             activeOperationRef.current = null;
             return;
           }
-          const kind: PluginMutationKind = flow.stage === "missing" ? "install" : "enable";
           showMutationConfirmation(
             flow,
             operation,
             requestVersion,
-            kind,
-            () => void handleMutation(flow, requestVersion, kind),
+            () => void handleMutation(flow, requestVersion),
           );
           return;
         }

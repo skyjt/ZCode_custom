@@ -22,7 +22,7 @@ const task = (taskId: string) => ({
   pinned: false,
   updatedAt: 1,
 });
-async function fixture() {
+async function fixture(readBuddyReasoningLevel?: () => Promise<string | null>) {
   const tasks = [mainId, otherId, ordinary].map(task);
   const commands: CommandEnvelope[] = [];
   const view = {
@@ -36,7 +36,10 @@ async function fixture() {
         providerId: "local",
         config: {},
         models: [
-          { modelId: "model", config: { optionSpecs: { reasoningLevel: { values: ["medium"] } } } },
+          {
+            modelId: "model",
+            config: { optionSpecs: { reasoningLevel: { values: ["low", "medium", "high"] } } },
+          },
         ],
       },
     ],
@@ -48,6 +51,7 @@ async function fixture() {
     sourceServerId: "local",
     projects: { readTree: async () => ({ tasks, projects }), readProjects: async () => projects },
     models: { getView: async () => view },
+    readBuddyReasoningLevel,
     prepareCreation: async () => dirs,
     findCreationReceipts: async ({ commandId }: { commandId: string }) =>
       receipts.has(commandId) ? [{ sessionId: receipts.get(commandId), directories: dirs }] : [],
@@ -211,4 +215,29 @@ test("真实 Host 在启动 CLI 前拒绝普通 RPC 恢复工作会话的写入�
     );
   }
   await assert.rejects(bind(target.sessionId), { code: "forbidden" });
+});
+
+test("Buddy 代开仅继承目标模型支持的思考强度，保留显式档位和普通会话配置", async () => {
+  let level = "low";
+  let reads = 0;
+  const { bind, commands, control } = await fixture(async () => {
+    reads++;
+    return level;
+  });
+  const main = await bind(mainId);
+  const create = async (ctx: typeof main, expected: string, model?: string) => {
+    await control.createSession(ctx, { ...request, requestId: "start-" + commands.length, model });
+    const payload = commandPayloadSchemas.createSession.parse(commands.at(-1)?.payload);
+    assert.equal(payload.firstInput?.modelSelection?.options?.reasoningLevel, expected);
+    assert.equal(payload.config?.modelSelection?.options?.reasoningLevel, expected);
+    assert.equal(payload.config?.mode, "build");
+  };
+  await create(main, "low");
+  await create(main, "low", "local/model");
+  await create(main, "high", "local/model$high");
+  await create(await bind(ordinary), "medium");
+  assert.equal(reads, 2);
+  level = "unsupported";
+  await create(main, "medium");
+  await create(main, "high", "local/model");
 });

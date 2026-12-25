@@ -77,21 +77,8 @@ export interface SystemInfo {
 
 /**
  * 支持的界面语言（BCP-47）。顺序即设置页下拉的展示顺序。
- * 语言集合、顺序与 Z.ai 手机 App 的语言选择器保持一致（阿拉伯语手机端暂时隐藏，这里也不加）。
- * 新增语言的步骤见 docs/i18n/ui-locales.md。
  */
-export const SUPPORTED_LOCALES = [
-  "zh-CN",
-  "en-US",
-  "ja-JP",
-  "ko-KR",
-  "es-ES",
-  "pt-BR",
-  "ru-RU",
-  "id-ID",
-  "hi-IN",
-  "tr-TR",
-] as const;
+export const SUPPORTED_LOCALES = ["zh-CN", "en-US"] as const;
 
 /** 支持的语言 */
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -394,6 +381,8 @@ export interface AppSettings {
   buddyMemoryEnabled?: boolean;
   /** 本机主 Buddy 只保存引用，供应商服务独占连接配置。 */
   buddyModel?: BuddyModelRef | null;
+  /** 未设置或清除时沿用当前对话模型的初始档。 */
+  buddyReasoningLevel?: string | null;
   buddyPermissionMode?: BuddyPermissionMode;
   buddyRetrieval?: BuddyRetrieval;
   /** Agent 回复语言（自由文本，未设置时跟随对话语言）；只由 Main 写入，见 docs/i18n/agent-reply-language.md。 */

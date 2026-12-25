@@ -96,6 +96,8 @@ export interface AppControlServiceDependencies {
   >;
   agent: IAIbuddyAgentService;
   models: Pick<IModelSelectionService, "getView">;
+  /** 仅本机 Buddy 代开新会话时按需读取，不复制主根权限。 */
+  readBuddyReasoningLevel?: () => Promise<string | null | undefined>;
   controller?: Pick<IWindowControllerService, "getTaskMeta" | "listTaskList" | "mutateTask">;
   navigation?: AppControlNavigationPort;
   reserveFork?: (input: {

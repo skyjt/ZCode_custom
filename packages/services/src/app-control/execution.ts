@@ -138,9 +138,11 @@ export async function resolveAppForkBoundary(
 async function resolveModelSelection(
   models: AppControlServiceDependencies["models"],
   model: string | undefined,
+  readBuddyReasoningLevel?: AppControlServiceDependencies["readBuddyReasoningLevel"],
 ) {
   const view = await models.getView();
   let selection = view.preferredSelection;
+  let explicitLevel = false;
   if (model) {
     // Bug 根因：这里原先拿整个字符串匹配模型 id，ListModels 说明里的 `$<level>` 后缀因此匹配不上，
     // 调用方只能去掉后缀，于是永远拿到最高档。
@@ -157,8 +159,10 @@ async function resolveModelSelection(
         `\`${model}\` matches both the model \`${literal.providerId}/${literal.modelId}\` and the \`${level}\` level of \`${reference}\`. Pass the model without a level suffix, or pick a model whose id has no \`$\`.`,
       );
     }
-    if (suffix?.selection) selection = suffix.selection;
-    else if (literal) selection = completeNewModelSelection(view, literal);
+    if (suffix?.selection) {
+      selection = suffix.selection;
+      explicitLevel = true;
+    } else if (literal) selection = completeNewModelSelection(view, literal);
     else if (suffix?.error && exact.length === 0) throw suffix.error;
     else throw new SessionControlError("invalid_input", "Model selection is missing or ambiguous");
   }
@@ -174,6 +178,15 @@ async function resolveModelSelection(
       "unavailable",
       "A complete executable model selection is required",
     );
+  // 显式指定的 $档位优先。新任务模型由原解析器选择，只继承其目录明示支持的强度。
+  if (!explicitLevel && readBuddyReasoningLevel) {
+    const reasoningLevel = await readBuddyReasoningLevel();
+    if (
+      reasoningLevel &&
+      resolved.config.optionSpecs.reasoningLevel.values.includes(reasoningLevel)
+    )
+      return { ...selection, options: { ...selection.options, reasoningLevel } };
+  }
   return { ...selection, options: { ...selection.options } };
 }
 
@@ -399,13 +412,17 @@ export function createAppExecutionPorts(
       // 进入 facade 前检查；会话类的工具面没有这个字段，端口上收到即拒绝。
       if (input.mode && context.caller !== "client")
         throw new SessionControlError("invalid_input", "Only client callers can choose a mode");
+      const owner = buddyRoot(context);
       const submission = {
-        modelSelection: await resolveModelSelection(deps.models, input.model),
+        modelSelection: await resolveModelSelection(
+          deps.models,
+          input.model,
+          owner ? deps.readBuddyReasoningLevel : undefined,
+        ),
         mode: input.mode ?? ("build" as const),
         planEnabled: false,
       };
       // 客户端类（扩展）的首条输入带它的来源（§17.8）；会话类沿用原行为。
-      const owner = buddyRoot(context);
       if (owner && receipt && !isBuddyWorkOwner(owner, receipt.sessionId))
         throw new SessionControlError("conflict", "Creation receipt does not belong to this Buddy");
       const source = owner

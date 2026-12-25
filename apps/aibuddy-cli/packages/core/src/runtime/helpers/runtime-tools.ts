@@ -89,7 +89,7 @@ function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentR
     // 这里不能用端口在场做判据——十个工具的端口在任何 CLI 里都装配齐全，灰度是 Host 的决定。
     // 取值收在 tool-allowlist.ts，与分支刷新那个入口共用同一个推导。
     includeDynamicWorkflow: resolveRuntimeDynamicWorkflowToolsIncluded(runtime),
-    agentAlwaysBackground: resolveRuntimeAgentAlwaysBackground(runtime.config),
+    agentAlwaysBackground: resolveRuntimeAgentAlwaysBackground(runtime),
     includePluginDiscovery:
       Boolean(deps.pluginDiscoveryPort) && runtime.config.taskType !== "subagent_child",
     // 与 MCP 会话同门（agent-runtime 在有 mcpPort 时创建会话）；本轮是否可见由 getTools(model) 决定。

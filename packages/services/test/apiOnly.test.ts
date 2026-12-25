@@ -455,3 +455,27 @@ test("anonymous API requests preserve the upstream version header and AIbuddy id
   const response = await service.query({ locale: "zh-CN" });
   assert.deepEqual(response.deliveries, []);
 });
+
+test("saving preferences persists the change without logging the configuration", async (context) => {
+  const { createSettingService } = await import("../src/setting/settingService.js");
+  const previous = process.env.AIBUDDY_DESKTOP_HOME_DIR;
+  const home = await mkdtemp(join(tmpdir(), "aibuddy-log-check-"));
+  const calls = [
+    context.mock.method(console, "log", () => {}),
+    context.mock.method(console, "debug", () => {}),
+  ];
+  try {
+    process.env.AIBUDDY_DESKTOP_HOME_DIR = home;
+    const service = createSettingService();
+    const marker = "private-project-log-probe";
+    await service.update({ recentProjects: [marker] });
+    assert.deepEqual((await service.get()).recentProjects, [marker]);
+    for (const log of calls) {
+      assert.ok(log.mock.calls.every((call) => !JSON.stringify(call.arguments).includes(marker)));
+    }
+  } finally {
+    if (previous === undefined) delete process.env.AIBUDDY_DESKTOP_HOME_DIR;
+    else process.env.AIBUDDY_DESKTOP_HOME_DIR = previous;
+    await rm(home, { recursive: true, force: true });
+  }
+});

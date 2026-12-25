@@ -2428,7 +2428,11 @@ export function createLocalServices(options: {
       ]);
       return {
         mode: settings.buddyPermissionMode ?? "build",
-        modelSelection: resolveBuddyChatModel(view, settings.buddyModel),
+        modelSelection: resolveBuddyChatModel(
+          view,
+          settings.buddyModel,
+          settings.buddyReasoningLevel,
+        ),
       };
     },
     credentialCipherProvider,
@@ -2887,6 +2891,7 @@ export function createLocalServices(options: {
     tasks: aibuddyTaskService,
     agent: aibuddyAgentService,
     models: providerRuntime.modelSelection,
+    readBuddyReasoningLevel: async () => (await settingService.get()).buddyReasoningLevel,
     navigation: options?.appControlNavigation,
     prepareCreation: ({ projectId }) => projectService.prepareSession({ projectId }),
     findCreationReceipts: async (creationCommand) =>

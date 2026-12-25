@@ -7,7 +7,6 @@ import {
   LogOutIcon,
   MessageCirclePlus,
   MessageSquareIcon,
-  MoonIcon,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCwIcon,
@@ -15,7 +14,6 @@ import {
   ServerIcon,
   SettingsIcon,
   SquareTerminalIcon,
-  SunIcon,
   UsersIcon,
   WandSparkles,
 } from "lucide-react";
@@ -38,7 +36,5 @@ export const QUICK_PICK_ICON_BY_KIND = {
   sidebarClose: PanelLeftClose,
   sidebarOpen: PanelLeftOpen,
   skills: WandSparkles,
-  themeDark: MoonIcon,
-  themeLight: SunIcon,
   terminal: SquareTerminalIcon,
 } satisfies Record<QuickPickCommandIcon, typeof MessageCirclePlus>;

@@ -1,16 +1,7 @@
-import type { Theme } from "@/useTheme.js";
 import { useState } from "react";
-import { resolveTheme } from "@/useTheme.js";
 import { Card, CardContent } from "@/components/ui/card.js";
 import { Input } from "@/components/ui/input.js";
 import { Switch } from "@/components/ui/switch.js";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select.js";
 import {
   getThemeOptionLabel,
   SettingsRow,
@@ -20,7 +11,6 @@ import {
 import { getCodePreviewTheme } from "@/lib/codePreviewPreferences.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import type { CodePreviewSettings } from "@/store/index.js";
-import { THEME_MODES } from "@/settings/settingsPageConfig.js";
 import { MAX_UI_FONT_SIZE_PX, MIN_UI_FONT_SIZE_PX } from "@/lib/uiFontSize.js";
 
 function FontSizeInput({
@@ -81,8 +71,6 @@ function FontSizeInput({
 export function AppearanceSectionContent({
   codePreviewSettings,
   setCodePreviewSettings,
-  theme,
-  setTheme,
   uiFontSizePx,
   setUiFontSizePx,
   isMacDesktop,
@@ -91,8 +79,6 @@ export function AppearanceSectionContent({
 }: {
   codePreviewSettings: CodePreviewSettings;
   setCodePreviewSettings: (settings: Partial<CodePreviewSettings>) => void;
-  theme: Theme;
-  setTheme: (theme: Theme) => void;
   isMacDesktop: boolean;
   fontSmoothingEnabled: boolean;
   setFontSmoothingEnabled: (enabled: boolean) => void;
@@ -100,7 +86,6 @@ export function AppearanceSectionContent({
   setUiFontSizePx: (fontSizePx: number) => void;
 }) {
   const { intl } = useAIbuddyIntl();
-  const activePreviewMode = resolveTheme(theme);
 
   return (
     <>
@@ -117,32 +102,6 @@ export function AppearanceSectionContent({
         </div>
         <Card className="border border-border bg-card py-0 shadow-none">
           <CardContent className="space-y-0 px-0">
-            <SettingsRow
-              searchId="settings.themeMode"
-              label={intl.formatMessage({ id: "settings.themeMode" })}
-              description={intl.formatMessage({
-                id: "settings.themeModeDescription",
-              })}
-              control={
-                <Select value={theme} onValueChange={(value) => setTheme(value as Theme)}>
-                  <SelectTrigger size="lg" className="w-[260px] min-w-0 justify-between">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {THEME_MODES.map(({ mode, icon: Icon }) => (
-                      <SelectItem key={mode} value={mode}>
-                        <div className="flex items-center gap-2">
-                          <Icon className="size-4" />
-                          {intl.formatMessage({
-                            id: `settings.themeMode.${mode}`,
-                          })}
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              }
-            />
             <SettingsRow
               searchId="settings.uiFontSize"
               label={intl.formatMessage({ id: "settings.uiFontSize" })}
@@ -207,19 +166,6 @@ export function AppearanceSectionContent({
                 }
               />
               <SettingsRow
-                searchId="settings.darkTheme"
-                label={intl.formatMessage({ id: "settings.darkTheme" })}
-                description={intl.formatMessage({
-                  id: "settings.darkThemeDescription",
-                })}
-                control={
-                  <ThemeSelect
-                    value={codePreviewSettings.darkTheme}
-                    onValueChange={(value) => setCodePreviewSettings({ darkTheme: value })}
-                  />
-                }
-              />
-              <SettingsRow
                 searchId="settings.showLineNumbers"
                 label={intl.formatMessage({ id: "settings.showLineNumbers" })}
                 description={intl.formatMessage({
@@ -279,23 +225,13 @@ export function AppearanceSectionContent({
               {intl.formatMessage({ id: "settings.previewDescription" })}
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
             <ThemePreviewCard
               mode="light"
               title={intl.formatMessage({ id: "settings.previewLight" })}
               themeName={getThemeOptionLabel(codePreviewSettings.lightTheme)}
               theme={getCodePreviewTheme("light", codePreviewSettings)}
-              isActive={activePreviewMode === "light"}
-              showLineNumbers={codePreviewSettings.showLineNumbers}
-              wrapLongLines={codePreviewSettings.wrapLongLines}
-              fontSizePx={codePreviewSettings.fontSizePx}
-            />
-            <ThemePreviewCard
-              mode="dark"
-              title={intl.formatMessage({ id: "settings.previewDark" })}
-              themeName={getThemeOptionLabel(codePreviewSettings.darkTheme)}
-              theme={getCodePreviewTheme("dark", codePreviewSettings)}
-              isActive={activePreviewMode === "dark"}
+              isActive
               showLineNumbers={codePreviewSettings.showLineNumbers}
               wrapLongLines={codePreviewSettings.wrapLongLines}
               fontSizePx={codePreviewSettings.fontSizePx}

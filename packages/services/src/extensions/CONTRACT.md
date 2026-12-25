@@ -24,3 +24,5 @@
 - `composer.mention`（§16.6，`mentionItems.ts`）：`provideMentionItems({ entry, query, scope, seq })` 只认静态表里该插槽的可用条目。command 条目调扩展命令（`args: { query }`），返回值按 `EXTENSION_SLOTS["composer.mention"].commandResult` 校验；tool 条目要会话作用域，调 `IAIbuddyAgentService.getPluginMentionItems`（CLI plugins/mentionItems，会话的授权链）。结果是 `{ seq, status: ok | unsupported | error }`，错误折成稳定码，不抛给 Renderer。不设计取消，seq 原样带回。日志不记 query 与候选内容。
 
 内网版的 Window Host 先发布静态清单，只有首次出现可激活扩展声明才通知 Main 牵线。此后的增删、重载和崩溃恢复沿用原声明通道。见 [桌面空闲内存](../../../../specs/desktop-idle-memory.md)。
+
+内网桌面可向 `announceReady` 传入当前窗口预热完成信号。它只约束首次自动读取，预热失败也会读取。主动刷新仍立即排入原串行队列。已刷新或窗口已释放时忽略迟到的启动信号。

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } fro
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { type WebRemoteControlMobileNavigationIntent } from "@aibuddy/shared";
 import { Button } from "@/components/ui/button.js";
-import { WebRemoteControlThemeMenu } from "@/WebRemoteControlThemeMenu.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import { WebRemoteControlTaskViewReporter } from "@/web-remote-control/index.js";
 import type { WebRemoteControlTerminalTransportState } from "@/root/types.js";
@@ -184,7 +183,6 @@ export function WebRemoteControlMobileShell({
                 <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
                   {intl.formatMessage({ id: "webRemoteControl.mobileShell.chatTitle" })}
                 </span>
-                <WebRemoteControlThemeMenu />
               </div>
               {renderChatHeader({ onBackHome: navigateHome })}
               <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

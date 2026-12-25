@@ -7,7 +7,7 @@ import {
   type ConversationShareManagedItem,
   type ConversationShareManagedUpdateRequest,
 } from "@aibuddy/shared";
-import { applyTheme, type Theme } from "@aibuddy/ui/useTheme";
+import type { Theme } from "@aibuddy/ui/useTheme";
 import { Button } from "@aibuddy/ui/button";
 import {
   AlertDialog,
@@ -43,7 +43,6 @@ import type { WebOAuthProviderId } from "#src/auth/contract.js";
 import {
   ConversationShareLandingStatus,
   ShareBrandMark,
-  ShareThemeToggle,
   type ConversationShareLandingLocale,
   type ConversationShareLandingState,
 } from "../share/ConversationShareLandingPage.js";
@@ -336,7 +335,6 @@ export function ConversationShareManageLoader({
   onLogin,
   onLogout,
   locale,
-  theme,
 }: {
   client: ConversationShareManageApi;
   getAccessToken: () => string | null;
@@ -362,17 +360,10 @@ export function ConversationShareManageLoader({
   const [rowErrors, setRowErrors] = useState<Readonly<Record<string, string>>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
-  const [activeTheme, setActiveTheme] = useState<Theme>(theme ?? "zai-light");
 
   useEffect(() => {
     document.title = `${copy.pageTitle} · ${copy.brand}`;
   }, [copy.brand, copy.pageTitle]);
-
-  const handleThemeChange = useCallback((nextTheme: Theme) => {
-    localStorage.setItem("aibuddy-theme", nextTheme);
-    setActiveTheme(nextTheme);
-    applyTheme(nextTheme);
-  }, []);
 
   const requireSignedOut = useCallback(() => {
     onLogout();
@@ -580,7 +571,6 @@ export function ConversationShareManageLoader({
             <ShareBrandMark />
           </div>
           <h1 className="min-w-0 flex-1 truncate text-ui-lg font-medium">{copy.pageTitle}</h1>
-          <ShareThemeToggle theme={activeTheme} copy={copy} onThemeChange={handleThemeChange} />
         </div>
       </header>
       <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8">

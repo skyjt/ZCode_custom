@@ -34,7 +34,8 @@ import {
 import { logger } from "@/logger.js";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useWorkspaceServicesResolution } from "@/hooks/useWorkspaceServices.js";
-import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
+import { setPendingSettingsPluginIntent } from "@/lib/settingsNavigation.js";
+import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
 import { useScopedPluginManagementStore } from "@/store/pluginManagementStore.js";
 
 const DESIGN_PLUGIN_ID = "design@zcode-plugins-official";
@@ -132,6 +133,7 @@ export function useBrowserDesignMode({
   webviewGeneration: number;
 }) {
   const { intl } = useAIbuddyIntl();
+  const openSettings = useOptionalTabStore((state) => state.openSettingsTab);
   const pageKey = toDesignPageKey(currentUrl);
   // 元素引用的 workspaceKey 在本地也有值，不能把它当远程身份，否则本地查询会走断连代理。
   const {
@@ -586,7 +588,10 @@ export function useBrowserDesignMode({
         },
         controller.signal,
       );
-      if (confirmed && !controller.signal.aborted) requestPluginStoreOpen(DESIGN_PLUGIN_ID);
+      if (confirmed && !controller.signal.aborted) {
+        setPendingSettingsPluginIntent("plugins");
+        openSettings();
+      }
     } finally {
       if (pendingSelection.current === controller) pendingSelection.current = null;
     }
@@ -594,6 +599,7 @@ export function useBrowserDesignMode({
     chipTarget,
     confirm,
     initializePlugin,
+    openSettings,
     intl,
     isVisible,
     pluginStore,

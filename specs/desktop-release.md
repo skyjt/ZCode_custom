@@ -60,3 +60,15 @@ flowchart LR
 ## 验收边界
 
 CI 成包启动、终端、SQLite 和 OfficeCLI 文档读写成功代表这些基础能力兼容；真实 API、GPU、音视频、系统权限、Office/WPS 排版效果及 UOS 20 实机性能仍需目标环境验证。
+
+## Linux 成包终端尺寸
+
+Linux x64 和 arm64 桌面包使用现有 `@lydell/node-pty-linux-*` 预编译绑定。其 `resize` 需要宽高像素参数，原 `node-pty` 的三参数调用会在每次打开或调整终端时失败。打包器是平台资产的唯一所有者，终端业务接口继续只传行列数。
+
+```text
+Linux 目标平台 → 已锁定的平台包 → beforePack 提供 pty.node
+                            → afterPack 解出的临时 ASAR 目录使用同包 unixTerminal.js
+                            → 原 sourcemap 清理及重打包 → Debian 10 真机进程验证尺寸
+```
+
+仅覆盖成包暂存目录内的 Unix 适配文件。不得改写工作区已安装的 JS、共享分发包或其他平台产物。平台文件缺失则阻止出包。验收覆盖两个 Linux 架构资产来源、非 Linux 跳过、打包后无 sourceMappingURL，以及 Linux 真实 shell 的 `stty size` 回显与 resize 目标一致。保持原 macOS 和 Windows 测试。

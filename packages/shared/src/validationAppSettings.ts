@@ -52,6 +52,11 @@ const appSettingsOccupationSchema = z.enum([
 export const appSettingsOccupationEnum = appSettingsOccupationSchema;
 
 const nonEmptyStringSchema = z.string().trim().min(1);
+const buddyReasoningLevelSchema = nonEmptyStringSchema
+  .max(512)
+  .regex(/^[^\p{Cc}]+$/u)
+  .nullable()
+  .optional();
 
 export const localeSchema = z.enum(SUPPORTED_LOCALES);
 export const localePreferenceSchema = z.enum(["system", ...SUPPORTED_LOCALES]);
@@ -317,12 +322,10 @@ function applyPersistedUiLocaleFields(value: unknown): unknown {
     return value;
   }
   const raw = value as Record<string, unknown>;
-  if (!("uiLocale" in raw) && !("uiLocalePreference" in raw)) {
-    return value;
-  }
-  const merged: Record<string, unknown> = { ...raw };
   const locale = resolvePersistedUiLocale(raw);
   const localePreference = resolvePersistedUiLocalePreference(raw);
+  if (locale === raw.locale && localePreference === raw.localePreference) return value;
+  const merged: Record<string, unknown> = { ...raw };
   if (locale !== undefined) merged.locale = locale;
   if (localePreference !== undefined) merged.localePreference = localePreference;
   return merged;
@@ -604,6 +607,7 @@ const appSettingsObjectSchema = z.object({
   memoryEnabled: z.boolean().default(false),
   buddyMemoryEnabled: z.boolean().default(true),
   buddyModel: buddyModelRefSchema.nullable().optional(),
+  buddyReasoningLevel: buddyReasoningLevelSchema.catch(undefined),
   buddyPermissionMode: buddyPermissionModeSchema.optional(),
   buddyRetrieval: buddyRetrievalSchema.optional(),
   // 手改出的非法值（空串、超长）按未设置处理，不能让这一项把整份设置读坏。
@@ -729,6 +733,7 @@ export const appSettingsPatchSchema = z.object({
   memoryEnabled: z.boolean().optional(),
   buddyMemoryEnabled: z.boolean().optional(),
   buddyModel: buddyModelRefSchema.nullable().optional(),
+  buddyReasoningLevel: buddyReasoningLevelSchema,
   buddyPermissionMode: buddyPermissionModeSchema.optional(),
   buddyRetrieval: buddyRetrievalSchema.optional(),
   replyLanguage: replyLanguageSchema.optional(),

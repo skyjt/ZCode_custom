@@ -10,9 +10,8 @@ import { useStore } from "zustand";
 import { useCodingPlanUpgradeDialog } from "@/settings/CodingPlanUpgradeDialogProvider.js";
 import { useOpenRewards } from "@/rewards/RewardsProvider.js";
 import { useWorkspaceSidebarFooterUsageSummaryState } from "@/WorkspaceSidebarFooterUsageSummary.js";
-import { useTabStore, useTabStoreApi } from "@/store/TabStoreProvider.js";
+import { useTabStore } from "@/store/TabStoreProvider.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
-import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
 import {
   requestMarketingNavigation,
   marketingNavigation,
@@ -62,7 +61,6 @@ export function MarketingTouchProvider({
   const services = useServices();
   const platform = usePlatform();
   const openSettingsTab = useTabStore((state) => state.openSettingsTab);
-  const tabStore = useTabStoreApi();
   const { openCodingPlanUpgrade } = useCodingPlanUpgradeDialog();
   const workspacePath = useTabStore((state) => state.activeWorkspacePath);
   const workspaceIdentity = useTabStore((state) => state.activeWorkspaceIdentity);
@@ -200,17 +198,7 @@ export function MarketingTouchProvider({
                       );
                     openSettingsTab();
                   } else if (action.args.page === "plugin_marketplace") {
-                    const tabs = tabStore.getState();
-                    if (!tabs.activeWorkspacePath)
-                      throw new Error("marketing_navigation_unavailable");
-                    requestPluginStoreOpen(action.args.plugin_id);
-                    // 市场在工作区内；仅发事件会在设置层后挂载，必须退出设置并激活原工作区。
-                    if (
-                      !tabs.activateTabByPath(tabs.activeWorkspacePath, {
-                        workspaceIdentity: tabs.activeWorkspaceIdentity ?? undefined,
-                      })
-                    )
-                      throw new Error("marketing_navigation_unavailable");
+                    throw new Error("marketing_navigation_unavailable");
                   }
                 });
               } finally {
@@ -320,7 +308,6 @@ export function MarketingTouchProvider({
     requestLogin,
     desktop,
     openSettingsTab,
-    tabStore,
     openCodingPlanUpgrade,
   ]);
   const [runtime, setRuntime] = useState<ReturnType<typeof createRuntime>>(null);

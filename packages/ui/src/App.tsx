@@ -3,7 +3,11 @@ import { PluginUiWorkspaceProvider } from "@/plugin-ui/index.js";
 /* eslint-disable max-lines -- App 当前集中编排 workspace 级状态、导航、Git 派生数据和 shell wiring；已将新增 side pane memory 桥接抽出，剩余拆分需要按 shell 边界单独重构。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { resolveWorkspaceKey, type GitChangeSourceId, type WorkspacePurpose } from "@aibuddy/shared";
+import {
+  resolveWorkspaceKey,
+  type GitChangeSourceId,
+  type WorkspacePurpose,
+} from "@aibuddy/shared";
 import { useAIbuddyStore } from "@/store/StoreProvider.js";
 import { getVisibleTaskMetas, useAIbuddySessionStore } from "@/store/aibuddySessionStore.js";
 import { useTaskQueryCacheStore } from "@/store/taskQueryCacheStore.js";
@@ -22,10 +26,6 @@ import type { TaskChatMessage as TestChatMessage } from "@/lib/taskChatMessageTy
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import { getPathLeaf } from "@/lib/path.js";
-import {
-  addPluginStoreOpenListener,
-  type PluginStoreOpenTarget,
-} from "@/lib/pluginStoreNavigation.js";
 import { resolveWorkspaceSwitchDraftProvider } from "@/lib/workspaceDraftProvider.js";
 import { useTestActions } from "@/test-actions.js";
 import type { TestActions } from "@/test-actions.js";
@@ -57,7 +57,6 @@ import {
 import { runWorkspaceVisibleCommand } from "@/lib/workspaceVisibleCommand.js";
 import { AIBUDDY_PRODUCT_DOCS_URL } from "@/lib/productDocs.js";
 import appLogoUrl from "@/assets/aibuddy-icon.png";
-import { resolveTheme } from "@/useTheme.js";
 import { WorkspaceShellLayout } from "@/app-shell/WorkspaceShellLayout.js";
 import { useAppChromeState } from "@/app-shell/useAppChromeState.js";
 import { useWorkspaceSessionReload } from "@/app-shell/useWorkspaceSessionReload.js";
@@ -249,7 +248,6 @@ export function App({
     handleOpenFileManager,
     handleNavigateFileManager,
     handleCodeViewerFocusRequestApplied,
-    handleOpenPluginMarket,
     handleOpenTerminalTab,
     handleOpenSubagentSession,
     handleOpenBackgroundBash,
@@ -755,10 +753,6 @@ export function App({
   const handleOpenProductDocs = useCallback(() => {
     platform.openExternal(AIBUDDY_PRODUCT_DOCS_URL);
   }, [platform]);
-  const themeTarget = resolveTheme(theme) === "dark" ? "light" : "dark";
-  const handleSwitchTheme = useCallback(() => {
-    setTheme(themeTarget);
-  }, [setTheme, themeTarget]);
   const handleOpenSettingsSection = useCallback(
     (section: SettingsSectionId) => {
       setPendingSettingsSection(section);
@@ -907,11 +901,10 @@ export function App({
   const [openAutomationTab, setOpenAutomationTab] = useState<NonNullable<
     AutomationsNavigationTarget["automationTab"]
   > | null>(null);
-  const [pluginStoreOpenVersion, setPluginStoreOpenVersion] = useState(0);
   const handleNavigateToTaskMain = useCallback(() => {
     setWorkspaceMainView("chat");
   }, []);
-  // 能力 workbench.startDraft（docs/plugins/extension-host.md §18.1 H2）：与插件市场「试用」同一条新建任务路径，
+  // 能力 workbench.startDraft（docs/plugins/extension-host.md §18.1 H2）：复用新建任务路径，
   // 只预填不发送。先回到工作区与对话主视图（与 Shell 的 handleCreateTaskInChat 相同），新草稿才可见。
   // 只读判断同 handleCreateTaskInChat：没有指定工作区时看当前工作区；指定时由 Root 按目标判断。
   const handleStartExtensionDraft = useCallback<StartExtensionDraft>(
@@ -925,7 +918,7 @@ export function App({
     },
     [handleNavigateToTaskMain, onCreateTask, runVisibleWorkspaceCommand, workspaceReadOnlyReason],
   );
-  const { preserveNextSettingsExit } = useWorkspaceMainViewSettingsExit({
+  useWorkspaceMainViewSettingsExit({
     isWorkspaceVisible,
     workspaceMainView,
     onExitSettings: handleNavigateToTaskMain,
@@ -935,11 +928,6 @@ export function App({
     setOpenAutomationTab(target.automationTab ?? null);
     setWorkspaceMainView("automations");
   }, []);
-  const handleNavigateToPluginStoreMain = useCallback(() => {
-    setPluginStoreOpenVersion((version) => version + 1);
-    preserveNextSettingsExit();
-    setWorkspaceMainView("plugin-store");
-  }, [preserveNextSettingsExit]);
   const handleOpenAutomationConsumed = useCallback(() => {
     setOpenAutomationId(null);
     setOpenAutomationTab(null);
@@ -950,7 +938,6 @@ export function App({
   const {
     handleSelectTask,
     handleOpenAutomations,
-    handleOpenPluginStore,
     handleTaskNavBack,
     handleTaskNavForward,
     canGoBack,
@@ -965,7 +952,6 @@ export function App({
     activateTabByPath,
     onNavigateToTask: handleNavigateToTaskMain,
     onNavigateToAutomations: handleNavigateToAutomationsMain,
-    onNavigateToPluginStore: handleNavigateToPluginStoreMain,
   });
   // 完成卡「已保存」芯片的落点（docs/dynamic-workflow/transcript-and-notifications.md「Saving the
   // run, and running it again」）：走「自动化」入口的同一条导航（进历史、切主视图），落在「工作流」
@@ -989,21 +975,6 @@ export function App({
       handleOpenAutomations(undefined, "workflow");
     },
     [handleOpenAutomations],
-  );
-  const handleOpenPluginStoreForScope = useCallback(
-    (_target: PluginStoreOpenTarget = {}) => {
-      // 管理范围由市场内视图持有，重复打开只重置市场导航。
-      if (workspaceMainView === "plugin-store") {
-        setPluginStoreOpenVersion((version) => version + 1);
-        return;
-      }
-      handleOpenPluginStore();
-    },
-    [handleOpenPluginStore, workspaceMainView],
-  );
-  useEffect(
-    () => addPluginStoreOpenListener(handleOpenPluginStoreForScope),
-    [handleOpenPluginStoreForScope],
   );
   const handleSelectAdjacentConversation = useCallback(
     (direction: "previous" | "next") => {
@@ -1049,9 +1020,6 @@ export function App({
   const handleSelectNextConversation = useCallback(() => {
     handleSelectAdjacentConversation("next");
   }, [handleSelectAdjacentConversation]);
-  const handlePrimaryNavigationBack =
-    workspaceMainView === "plugin-store" ? handleNavigateToTaskMain : handleTaskNavBack;
-  const canPrimaryNavigationBack = workspaceMainView === "plugin-store" || canTaskNavBack;
   const shellPanelIds = useMemo(() => ["sidebar", "content"], []);
 
   useAppKeyboard({
@@ -1060,7 +1028,6 @@ export function App({
     openSettings: openSettingsTab,
     findInTask: handleOpenTaskFind,
     toggleSidebar: () => runVisibleWorkspaceCommand(handleToggleSidebar),
-    switchTheme: handleSwitchTheme,
     toggleTerminal: () => runVisibleWorkspaceCommand(handleToggleTerminalIfWritable),
     // ⌥⌘B 与 header 最右侧按钮共用同一条 toggle 入口，
     // 避免快捷键和按钮行为漂移；空面板的展示统一由 Open tab 空态承接。
@@ -1070,9 +1037,7 @@ export function App({
       : null,
     previousConversation: handleSelectPreviousConversation,
     nextConversation: handleSelectNextConversation,
-    navigateBack: canPrimaryNavigationBack
-      ? () => runVisibleWorkspaceCommand(handlePrimaryNavigationBack)
-      : null,
+    navigateBack: canTaskNavBack ? () => runVisibleWorkspaceCommand(handleTaskNavBack) : null,
     navigateForward: canTaskNavForward
       ? () => runVisibleWorkspaceCommand(handleTaskNavForward)
       : null,
@@ -1111,7 +1076,6 @@ export function App({
         // quick pick 命令只关心登录态布尔值。
         // 如果依赖完整 user 对象，auth store 返回等价新引用时会重建整组 command/run 闭包。
         isLoggedIn,
-        themeTarget,
         shortcuts: {
           newTask: newTaskShortcutLabel,
           openWorkspace: openWorkspaceShortcutLabel,
@@ -1130,7 +1094,6 @@ export function App({
             setPendingSettingsPluginIntent("mcps");
             openSettingsTab();
           },
-          switchTheme: handleSwitchTheme,
           openFeedback: handleOpenFeedback,
           openCommunity: handleOpenCommunity,
           openProductDocs: handleOpenProductDocs,
@@ -1161,7 +1124,6 @@ export function App({
       handleOpenFeedback,
       handleOpenProductDocs,
       handleOpenSettingsSection,
-      handleSwitchTheme,
       handleOpenBrowserTab,
       handleOpenGitIfWritable,
       handleOpenTerminalTabIfWritable,
@@ -1181,7 +1143,6 @@ export function App({
       supportsEmbeddedBrowser,
       toggleSidebarShortcutLabel,
       toggleTerminalShortcutLabel,
-      themeTarget,
     ],
   );
   const taskFindDialogProps = useMemo<TaskFindDialogProps>(
@@ -1307,7 +1268,6 @@ export function App({
             services={services}
             workspaceReadOnlyReason={workspaceReadOnlyReason}
             workspaceMainView={workspaceMainView}
-            pluginStoreOpenVersion={pluginStoreOpenVersion}
             openAutomationId={openAutomationId}
             openAutomationTab={openAutomationTab}
             openWorkflow={openWorkflow}
@@ -1316,7 +1276,6 @@ export function App({
             onWorkspaceMainViewChange={setWorkspaceMainView}
             onOpenAutomationConsumed={handleOpenAutomationConsumed}
             handleOpenAutomations={handleOpenAutomations}
-            handleOpenPluginStore={handleOpenPluginStoreForScope}
             onConnectRemote={onConnectRemote}
             onSelectRemoteProject={onSelectRemoteProject}
             onCancelRemoteProject={onCancelRemoteProject}
@@ -1434,7 +1393,6 @@ export function App({
             handleOpenFileManager={handleOpenFileManager}
             handleNavigateFileManager={handleNavigateFileManager}
             handleCodeViewerFocusRequestApplied={handleCodeViewerFocusRequestApplied}
-            handleOpenPluginMarket={handleOpenPluginMarket}
             handleOpenTerminalTab={handleOpenTerminalTabIfWritable}
             handleToggleGit={handleToggleGitIfWritable}
             handleToggleSidePane={handleToggleSidePane}

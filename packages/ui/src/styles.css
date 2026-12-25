@@ -187,66 +187,6 @@ body {
     "Microsoft YaHei UI", "PingFang SC", monospace;
 }
 
-/*
- * Bugfix: macOS 日文界面（lang=ja）下显示中文内容时，同一句话被两种字体混排：日文字体里有的汉字用
- * Hiragino，缺的简体字（这、问、题……）回退到苹方。两者字面大小和字重档位不同，font-weight: 500 时
- * Hiragino 按 W3、苹方按 Medium 渲染，看起来像字号不一致。system-ui 的回退链由系统决定，
- * 写在它后面的字体不会生效，所以用带 unicode-range 的 @font-face 只接管汉字和 CJK 标点：
- * 日文汉字仍用 Hiragino Sans（保持日文字形），缺的简体字用同家族的 Hiragino Sans GB 补，
- * 西文和假名不在 unicode-range 内，仍走原有系统字体。只引用本地字体，Windows / Linux 上找不到时
- * 自动失效并回到原有回退。见 docs/ui/ja-locale-han-font-pairing.md。
- */
-@font-face {
-  font-family: "AIbuddy Han JP";
-  font-weight: 400;
-  src: local("HiraginoSans-W3"), local("Hiragino Sans W3");
-  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
-}
-
-@font-face {
-  font-family: "AIbuddy Han JP";
-  font-weight: 700;
-  src: local("HiraginoSans-W6"), local("Hiragino Sans W6");
-  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
-}
-
-@font-face {
-  font-family: "AIbuddy Han SC";
-  font-weight: 400;
-  src: local("HiraginoSansGB-W3"), local("Hiragino Sans GB W3");
-  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
-}
-
-@font-face {
-  font-family: "AIbuddy Han SC";
-  font-weight: 700;
-  src: local("HiraginoSansGB-W6"), local("Hiragino Sans GB W6");
-  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
-}
-
-:root:lang(ja) {
-  --font-sans:
-    "AIbuddy Han JP", "AIbuddy Han SC", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
-    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --default-font-family: var(--font-sans);
-}
-
-/*
- * 日文界面里显式标了其他语言的局部元素（如语言选择列表里 lang="zh-CN" 的「简体中文」）
- * 是特意要按本语言显示字形的，不能被上面的 Hiragino 字体栈接管，这里恢复默认字体栈，
- * 让浏览器按元素自身的 lang 选字形。放在 base 层是为了不压过 font-mono 等工具类
- * （不分层的规则优先级高于所有 @layer，会把等宽字体也改掉）。
- */
-@layer base {
-  :root:lang(ja) [lang]:not(:lang(ja)) {
-    --font-sans:
-      ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
-      "Segoe UI Symbol", "Noto Color Emoji";
-    --default-font-family: var(--font-sans);
-    font-family: var(--font-sans);
-  }
-}
-
 /* === 主题变量 === */
 
 @theme {
@@ -278,6 +218,7 @@ body {
   --color-background-alt: color-mix(in oklab, var(--color-neutral-100) 60%, transparent);
   --color-background-win-alt: var(--color-neutral-200);
   --color-brand: var(--color-sky-400);
+  --color-buddy: var(--color-teal-700);
   --color-resize-handle: var(--color-sky-500);
   /* 未读提醒不能复用 brand：Zai 的黑白品牌色会丢失 Sky 提醒色。 */
   --color-workspace-admission-unread: var(--color-sky-500);
@@ -458,6 +399,7 @@ body {
   --color-background-alt: color-mix(in oklab, var(--color-neutral-800) 60%, transparent);
   --color-background-win-alt: var(--color-neutral-800);
   --color-brand: var(--color-sky-500);
+  --color-buddy: var(--color-teal-300);
   --color-resize-handle: var(--color-sky-400);
   --color-workspace-admission-unread: var(--color-sky-400);
   /* 深色主题：设计稿底色 Sky 950、波形 Sky 300 */
@@ -2425,30 +2367,7 @@ body {
   padding-top: 0;
 }
 
-/* 只在新回复首次出现时运行一次，休眠中的长会话没有持续动画。 */
-@media (prefers-reduced-motion: no-preference) {
-  .buddy-avatar .shell {
-    transform-origin: center;
-    animation: buddy-nod 520ms ease-out;
-  }
-  .buddy-avatar .eyes {
-    transform-origin: 25px 28px;
-    animation: buddy-blink 700ms ease-out;
-  }
-}
-@keyframes buddy-nod {
-  40% {
-    transform: translateY(2px) rotate(-5deg);
-  }
-}
-@keyframes buddy-blink {
-  0%,
-  50%,
-  72%,
-  100% {
-    transform: scaleY(1);
-  }
-  60% {
-    transform: scaleY(0.16);
-  }
+.buddy-conversation [data-v4-user-input-bubble] {
+  background-color: color-mix(in oklab, var(--color-buddy) 10%, var(--color-background));
+  border-color: transparent;
 }

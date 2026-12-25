@@ -1,5 +1,13 @@
 import { Plus, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { IServiceAccessor } from "@aibuddy/services";
 import { TID_TERMINAL, TID_TERMINAL_CLOSE_BUTTON } from "@aibuddy/shared/test-ids";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
@@ -9,7 +17,6 @@ import { Button } from "@/components/ui/button.js";
 import { Tabs, TabsContent, TabsList } from "@/components/ui/tabs.js";
 import { getPathLeaf } from "@/lib/path.js";
 import { TerminalTabTrigger } from "@/terminal/TerminalTabTrigger.js";
-import { TerminalSession } from "@/terminal/TerminalSession.js";
 import {
   closeTerminalSession,
   createTerminalSession,
@@ -22,6 +29,26 @@ import {
   type TerminalPanelState,
   type TerminalSessionDescriptor,
 } from "@/terminal/terminalPanelState.js";
+
+// 底部和侧栏复用同一个延迟入口。仅延后解析 xterm，不改变已打开终端的保活和 PTY 所有权。
+const TerminalSession = lazy(() =>
+  import("@/terminal/TerminalSession.js").then((module) => ({ default: module.TerminalSession })),
+);
+
+export function LazyTerminalSession(props: ComponentProps<typeof TerminalSession>) {
+  const { intl } = useAIbuddyIntl();
+  return (
+    <Suspense
+      fallback={
+        <span role="status" className="text-ui-base text-foreground-subtle">
+          {intl.formatMessage({ id: "common.loading" })}
+        </span>
+      }
+    >
+      <TerminalSession {...props} />
+    </Suspense>
+  );
+}
 
 export function Terminal({
   services,
@@ -352,7 +379,7 @@ export function Terminal({
               forceMount
               className="h-full min-h-0 flex-1 data-[state=inactive]:hidden"
             >
-              <TerminalSession
+              <LazyTerminalSession
                 sessionId={session.id}
                 services={session.services}
                 cwd={session.cwd}

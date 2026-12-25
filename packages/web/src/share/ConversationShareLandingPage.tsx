@@ -8,14 +8,14 @@ import {
   type CSSProperties,
   type MouseEvent,
 } from "react";
-import { ArrowUpRightIcon, MoonIcon, SunIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import type { ConversationSharePreview } from "@aibuddy/shared";
 import { ConversationShareReadonlyTimeline } from "@aibuddy/ui/conversation-share-readonly";
 import {
   WebRegionalLoginActions,
   type WebRegionalLoginActionsProps,
 } from "#src/auth/WebRegionalLoginActions.js";
-import { applyTheme, resolveTheme, type Theme } from "@aibuddy/ui/useTheme";
+import { APP_THEME, type Theme } from "@aibuddy/ui/useTheme";
 import "./conversationShareLandingPage.css";
 import {
   buildShareImportDeepLink,
@@ -87,8 +87,6 @@ interface Copy {
   unavailableDescription: string;
   retry: string;
   continueInAIbuddy: string;
-  switchToDarkTheme: string;
-  switchToLightTheme: string;
   continueHelp: string;
   retryOpen: string;
   /** 结果物计数；{count} 占位。中文无复数，英文分单复数。 */
@@ -132,8 +130,6 @@ const COPY: Record<ConversationShareLandingLocale, Copy> = {
     unavailableDescription: "当前账号没有权限，或者分享内容已不存在。",
     retry: "重试",
     continueInAIbuddy: "去 AIbuddy 继续",
-    switchToDarkTheme: "切换到深色主题",
-    switchToLightTheme: "切换到浅色主题",
     continueHelp: "如果没有自动打开 AIbuddy，请确认客户端已安装，或再次尝试打开。",
     artifactCountOne: "{count} 个结果物",
     artifactCountOther: "{count} 个结果物",
@@ -177,8 +173,6 @@ const COPY: Record<ConversationShareLandingLocale, Copy> = {
       "This account is not allowed to view the share, or it no longer exists.",
     retry: "Try again",
     continueInAIbuddy: "Continue in AIbuddy",
-    switchToDarkTheme: "Switch to dark theme",
-    switchToLightTheme: "Switch to light theme",
     continueHelp:
       "If AIbuddy did not open, make sure the app is installed or try opening it again.",
     artifactCountOne: "{count} artifact",
@@ -206,37 +200,6 @@ const SHARE_CONTINUE_MEASURE_CLASS =
   "inline-flex max-w-none items-center gap-2 rounded-xl bg-primary px-4 py-2 text-ui-base font-medium text-primary-foreground sm:gap-3 sm:px-5 sm:py-2.5";
 const SHARE_CONTINUE_COMPACT_CLASS =
   "inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/80 focus-visible:ring-2 focus-visible:ring-input-border-focused";
-const SHARE_THEME_TOGGLE_CLASS =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-input-border-focused";
-
-export function ShareThemeToggle({
-  theme,
-  copy,
-  onThemeChange,
-}: {
-  theme: Theme;
-  copy: Pick<Copy, "switchToDarkTheme" | "switchToLightTheme">;
-  onThemeChange?: (theme: Theme) => void;
-}) {
-  const resolvedTheme = resolveTheme(theme);
-  const nextTheme = resolvedTheme === "dark" ? "zai-light" : "zai-dark";
-  const label = resolvedTheme === "dark" ? copy.switchToLightTheme : copy.switchToDarkTheme;
-  const Icon = resolvedTheme === "dark" ? SunIcon : MoonIcon;
-
-  return (
-    <button
-      type="button"
-      data-share-theme-toggle="true"
-      className={SHARE_THEME_TOGGLE_CLASS}
-      aria-label={label}
-      title={label}
-      onClick={() => onThemeChange?.(nextTheme)}
-    >
-      <Icon className="size-4" aria-hidden="true" />
-    </button>
-  );
-}
-
 /** 应用图标 + 字标。分享落地页与分享管理页共用，定位由各自的外层容器决定。 */
 export function ShareBrandMark() {
   return (
@@ -324,8 +287,6 @@ export function ConversationShareLandingPage({
   shareCode,
   preview,
   locale,
-  theme,
-  onThemeChange,
   manageHref,
 }: {
   shareCode: string;
@@ -338,7 +299,6 @@ export function ConversationShareLandingPage({
 }) {
   const resolvedLocale = localeOf(locale);
   const copy = COPY[resolvedLocale];
-  const activeTheme = theme ?? "zai-light";
   // preview 到手后把会话标题写进浏览器标签；main.tsx 只能先给一个语言正确的兜底标题。
   const shareTitle = preview.share.title;
   useEffect(() => {
@@ -502,11 +462,6 @@ export function ConversationShareLandingPage({
                   }
                 >
                   <div className="flex items-center gap-2">
-                    <ShareThemeToggle
-                      theme={activeTheme}
-                      copy={copy}
-                      onThemeChange={onThemeChange}
-                    />
                     {importLink && headerView.continueVisible ? (
                       <a
                         data-share-continue-link="true"
@@ -542,9 +497,6 @@ export function ConversationShareLandingPage({
                     aria-hidden="true"
                     tabIndex={-1}
                   >
-                    <span className={SHARE_THEME_TOGGLE_CLASS}>
-                      <MoonIcon className="size-4" aria-hidden="true" />
-                    </span>
                     {importLink ? (
                       <span className={SHARE_CONTINUE_MEASURE_CLASS}>
                         <span>{copy.continueInAIbuddy}</span>
@@ -562,9 +514,6 @@ export function ConversationShareLandingPage({
                     aria-hidden="true"
                     tabIndex={-1}
                   >
-                    <span className={SHARE_THEME_TOGGLE_CLASS}>
-                      <MoonIcon className="size-4" aria-hidden="true" />
-                    </span>
                     {importLink ? (
                       <span className={SHARE_CONTINUE_COMPACT_CLASS}>
                         <ArrowUpRightIcon className="size-4" aria-hidden="true" />
@@ -625,7 +574,7 @@ export function ConversationShareLandingPage({
           contentBlocks={preview.content_blocks}
           unsupportedRowCount={preview.unsupportedRowCount}
           locale={resolvedLocale}
-          theme={theme}
+          theme={APP_THEME}
           artifactUrls={artifactUrls}
           artifactNames={artifactNames}
         />
@@ -782,7 +731,6 @@ export function ConversationShareLandingLoader({
   shareCode,
   client,
   locale,
-  theme,
 }: {
   shareCode: string;
   client: {
@@ -792,19 +740,6 @@ export function ConversationShareLandingLoader({
   theme?: Theme;
 }) {
   const [state, setState] = useState<ConversationShareLandingState>({ kind: "loading" });
-  const [activeTheme, setActiveTheme] = useState<Theme>(theme ?? "zai-light");
-  const handleThemeChange = useCallback((nextTheme: Theme) => {
-    localStorage.setItem("aibuddy-theme", nextTheme);
-    setActiveTheme(nextTheme);
-    applyTheme(nextTheme);
-  }, []);
-  useEffect(() => {
-    if (activeTheme !== "system") return;
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleSystemThemeChange = () => applyTheme("system");
-    mediaQuery.addEventListener("change", handleSystemThemeChange);
-    return () => mediaQuery.removeEventListener("change", handleSystemThemeChange);
-  }, [activeTheme]);
   const load = useCallback(async () => {
     setState({ kind: "loading" });
     // AIbuddy 只接受公开分享，预览请求不附带账号或浏览器凭据。
@@ -839,13 +774,7 @@ export function ConversationShareLandingLoader({
   }, [load]);
   if (state.kind === "ready")
     return (
-      <ConversationShareLandingPage
-        shareCode={shareCode}
-        preview={state.preview}
-        locale={locale}
-        theme={activeTheme}
-        onThemeChange={handleThemeChange}
-      />
+      <ConversationShareLandingPage shareCode={shareCode} preview={state.preview} locale={locale} />
     );
   return (
     <ConversationShareLandingStatus state={state} locale={locale} onRetry={() => void load()} />

@@ -42,7 +42,7 @@ export function refreshBranchAwareBuiltInTools(runtime: AgentRuntimeInternal): v
     // 共用同一个 helper，不能在这里重写一遍判断。
     includeDynamicWorkflow: resolveRuntimeDynamicWorkflowToolsIncluded(runtime),
     // Agent 后台开关同样「缺席即开启」，省略会在刷新时把关闭开关的 Agent 换回总在后台的形态。
-    agentAlwaysBackground: resolveRuntimeAgentAlwaysBackground(runtime.config),
+    agentAlwaysBackground: resolveRuntimeAgentAlwaysBackground(runtime),
     // 会话工具同名两种实现，刷新必须沿用首次装配选定的运行位置，不能回落到另一种。
     sessionControlKind: runtime.sessionControlKind,
     allowedTools: resolveBuiltInToolAllowlist(runtime.config),

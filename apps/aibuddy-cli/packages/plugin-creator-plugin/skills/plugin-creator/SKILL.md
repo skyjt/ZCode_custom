@@ -1,13 +1,11 @@
 ---
 name: plugin-creator
-description: Create or update AIbuddy plugin source and a local test marketplace, then guide the user to add, install, update and try it in the app. Use for new plugins or changes to an existing plugin's capabilities, manifest or local distribution.
+description: Create, validate or update an AIbuddy plugin in a local project, then explain how to review and try it in a new session.
 ---
 
 # Plugin Creator
 
-Deliver implemented plugin source, a local dev marketplace catalog, and precise UI instructions for the user to add the market, install/update the plugin and try it. Use AIbuddy manifests.
-
-The current handoff is manual. Do not register markets, install/update/enable plugins, or publish as part of this skill. Ordinary Desktop users are not expected to have a global `aibuddy` CLI or `node` command. Use existing file tools when helper runtimes are unavailable; do not ask users to install development tooling to complete the UI steps. A skill reference alone has no plugin requirements: ask what the plugin should do before generating files.
+Deliver working plugin source with an offline smoke test. Keep the user's manual trust decision separate from authoring. Never update a trust record or change global plugin permissions. Use existing file tools if Node or the AIbuddy CLI is unavailable.
 
 ## 1. Define the outcome and source
 
@@ -31,28 +29,10 @@ Check manifest JSON, declared resource existence, directory/name consistency, pa
 
 In an existing developer environment, `scripts/validate-plugin.mjs` can additionally invoke `aibuddy plugins validate`; use its `--cli` override only when an actual working entry is already known. This is optional developer verification, not a prerequisite or a command to give ordinary Desktop users. File inspection alone does not prove AIbuddy schema validation or runtime execution.
 
-## 4. Prepare the local test marketplace
+## 4. Make the plugin available to the project
 
-Unless the user requested source-only delivery, create or update `<workspace>/plugins/marketplace.json` beside the plugin directories. Its entry uses the plugin manifest's name, version and description, a relative source path, and appropriate display/localized metadata. Preserve unrelated entries, metadata and order.
+Read [project setup and trial](references/installing-and-updating.md). For a requested project integration, append the plugin root to the project's `plugins.dirs` without replacing other configuration. For source-only work, leave configuration alone. Use no remote installer.
 
-When Node is available, use `scripts/upsert-dev-marketplace.mjs` with the actual plugin path. It returns the marketplace ID, full plugin ID and paths; its directory-based dev ID is stable. Pass an existing chosen catalog explicitly with `--marketplace-path` to retain its name. Without Node, use the file tools and the reference's catalog format, choose a distinct `dev-` prefixed name for a new market, and retain that saved name on later edits. Resolve same-name/different-source conflicts rather than replacing another entry or market.
+## 5. Hand off
 
-Read [manual installation, updates and trial](references/installing-and-updating.md) for every handoff. This step is complete when the catalog and plugin files exist and their IDs, versions and paths agree. Creating the catalog does not register a market or install a plugin.
-
-## 5. Guide the user's UI actions
-
-Provide the actual market root directory and instruct the user to open **Plugin Marketplace → Add → Add Plugin Marketplace**, paste that directory, and add it. Then use **Personal → the actual market name → plugin → Install**. Follow the reference for updates and failures.
-
-Give a concrete new-task trial prompt with its expected result. For a skill, tell the user to select the installed plugin/skill from the composer picker after installation. Only provide an installed `SKILL.md` reference if its actual path has been observed; a source path is not an installed reference. Preserve the user's disabled choices and explain any needed manual enable/configuration step.
-
-## 6. Deliver with accurate status
-
-Reply in the user's language with:
-
-- Actual absolute source directory, marketplace root to paste, and catalog file path.
-- Actual marketplace name, full plugin ID and source version.
-- The manual add/install or refresh/update steps, and **Settings → Plugins** as the installed management entry.
-- The trial prompt and expected result, plus checks completed and checks pending.
-- Explicit status: market awaiting manual addition, plugin awaiting installation/update, and trial pending, unless completion has been observed or reported by the user. Mark an existing but unverified installation as unverified.
-
-If the user has not completed the UI steps, stop with a usable handoff rather than performing them automatically or claiming success. For a reported error, keep the source, inspect the error and correct the relevant source/catalog issue. Public release remains separate from local testing.
+List the source location, version, what changed, the test result and any unverified behavior. Explain which hooks, servers and commands the user is about to trust. Tell the user how to review it under **Settings → Plugins** in the correct project and try the representative prompt in a new session.

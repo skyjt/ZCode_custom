@@ -2,7 +2,11 @@
  * useSettingService —— 设置服务 hooks
  */
 import { useState, useEffect, useCallback } from "react";
-import { APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL, type AppSettings } from "@aibuddy/shared";
+import {
+  APP_RUNTIME_PREFERENCES_CHANGED_BROADCAST_CHANNEL,
+  type AppSettings,
+} from "@aibuddy/shared";
+import { jsonValueEqual } from "@aibuddy/shared/aibuddy-protocol-v4";
 import type { IServiceAccessor, ISettingService } from "@aibuddy/services";
 import { useServices } from "./useServices.js";
 import { usePlatform } from "./usePlatform.js";
@@ -19,7 +23,9 @@ const INITIAL_SETTINGS_SNAPSHOT: SettingsSnapshot = {
   error: null,
 };
 const snapshots = new Map<string, SettingsSnapshot>();
-const inflightRefreshes = new Map<string, Promise<void>>();
+type SettingsRead = () => Promise<AppSettings>;
+type SettingsRefresh = { next?: SettingsRead; done: Promise<void> };
+const inflightRefreshes = new Map<string, SettingsRefresh>();
 const listenersByKey = new Map<string, Set<(snapshot: SettingsSnapshot) => void>>();
 const defaultCacheKeyByServices = new WeakMap<object, string>();
 let nextDefaultCacheKey = 0;
@@ -57,40 +63,56 @@ function setSettingsSnapshot(cacheKey: string, snapshot: SettingsSnapshot): void
   }
 }
 
-async function refreshSharedSettings(cacheKey: string, getSettings: () => Promise<AppSettings>) {
-  const inflight = inflightRefreshes.get(cacheKey);
-  if (inflight) {
-    return inflight;
+function refreshSharedSettings(
+  cacheKey: string,
+  getSettings: SettingsRead,
+  reason: "refresh" | "mount" = "refresh",
+) {
+  const previous = getSettingsSnapshot(cacheKey);
+  // 新挂载的设置项也会重读配置。只有主动刷新才让已有窗口组件一起进入加载态。
+  if (reason === "refresh" && !previous.loading) {
+    setSettingsSnapshot(cacheKey, { ...previous, loading: true, error: null });
   }
 
-  setSettingsSnapshot(cacheKey, {
-    ...getSettingsSnapshot(cacheKey),
-    loading: true,
-    error: null,
-  });
-
-  const refreshPromise = (async () => {
-    try {
-      const result = await getSettings();
-      setSettingsSnapshot(cacheKey, {
-        settings: result,
-        loading: false,
-        error: null,
-      });
-    } catch (error) {
-      setSettingsSnapshot(cacheKey, {
-        // 修复原因：设置读取失败时保留旧快照，避免一次刷新错误把已可用的设置页降级为空状态。
-        settings: getSettingsSnapshot(cacheKey).settings,
-        loading: false,
-        error,
-      });
-    }
-  })().finally(() => {
-    inflightRefreshes.delete(cacheKey);
-  });
-  inflightRefreshes.set(cacheKey, refreshPromise);
-
-  return refreshPromise;
+  const current = inflightRefreshes.get(cacheKey);
+  if (current) {
+    // 已发出的读取可能早于最新保存或跨窗口通知。补读合并到下一轮，不能复用过期结果。
+    if (reason === "refresh") current.next = getSettings;
+    return current.done;
+  }
+  const request: SettingsRefresh = {
+    next: getSettings,
+    // 同一轮的多个订阅者收到广播时，在调用服务前合为一次。
+    done: Promise.resolve().then(async () => {
+      try {
+        while (request.next) {
+          const read = request.next;
+          request.next = undefined;
+          try {
+            const result = await read();
+            if (request.next) continue;
+            const snapshot = getSettingsSnapshot(cacheKey);
+            const settings = jsonValueEqual(snapshot.settings, result) ? snapshot.settings : result;
+            if (snapshot.loading || snapshot.error || settings !== snapshot.settings) {
+              setSettingsSnapshot(cacheKey, { settings, loading: false, error: null });
+            }
+          } catch (error) {
+            if (request.next) continue;
+            // 读取失败仍保留上一次可用的配置。
+            setSettingsSnapshot(cacheKey, {
+              settings: getSettingsSnapshot(cacheKey).settings,
+              loading: false,
+              error,
+            });
+          }
+        }
+      } finally {
+        inflightRefreshes.delete(cacheKey);
+      }
+    }),
+  };
+  inflightRefreshes.set(cacheKey, request);
+  return request.done;
 }
 
 export async function updateSettingsAndRefreshSnapshot(params: {
@@ -111,28 +133,36 @@ export function useSettings(options: { cacheKey?: string; services?: IServiceAcc
   const { botsService, broadcastService, settingService, aibuddyAgentService } = settingsServices;
   const platform = usePlatform();
   const cacheKey = resolveSettingsCacheKey(options.cacheKey, settingService);
-  const [snapshot, setSnapshot] = useState<SettingsSnapshot>(() => getSettingsSnapshot(cacheKey));
+  const [observed, setObserved] = useState<{ key: string; value: SettingsSnapshot }>();
+  const snapshot =
+    observed?.key === cacheKey
+      ? observed.value
+      : { settings: getSettingsSnapshot(cacheKey).settings, loading: true, error: null };
 
   const refresh = useCallback(async () => {
     await refreshSharedSettings(cacheKey, () => settingService.get());
   }, [cacheKey, settingService]);
 
   useEffect(() => {
-    const listener = (nextSnapshot: SettingsSnapshot) => {
-      setSnapshot(nextSnapshot);
+    const listener = (value: SettingsSnapshot) => {
+      setObserved((old) =>
+        old?.key === cacheKey && old.value === value ? old : { key: cacheKey, value },
+      );
     };
 
     const listeners = listenersByKey.get(cacheKey) ?? new Set();
     listeners.add(listener);
     listenersByKey.set(cacheKey, listeners);
-    setSnapshot(getSettingsSnapshot(cacheKey));
-    void refresh();
+    void refreshSharedSettings(cacheKey, () => settingService.get(), "mount").then(() => {
+      // 快照未变化时只结束当前控件的等待，不重绘 Root、工作区和输入框。
+      if (listeners.has(listener)) listener(getSettingsSnapshot(cacheKey));
+    });
 
     return () => {
       listeners.delete(listener);
       if (listeners.size === 0) listenersByKey.delete(cacheKey);
     };
-  }, [cacheKey, refresh]);
+  }, [cacheKey, settingService]);
 
   useEffect(() => {
     return (
@@ -190,7 +220,15 @@ export function useSettings(options: { cacheKey?: string; services?: IServiceAcc
         }
       }
     },
-    [botsService, broadcastService, cacheKey, settingService, aibuddyAgentService, platform, refresh],
+    [
+      botsService,
+      broadcastService,
+      cacheKey,
+      settingService,
+      aibuddyAgentService,
+      platform,
+      refresh,
+    ],
   );
 
   return {

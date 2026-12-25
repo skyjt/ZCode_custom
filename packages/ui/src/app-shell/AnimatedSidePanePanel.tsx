@@ -1,7 +1,6 @@
 /* eslint-disable max-lines -- Side pane 当前集中承载 tabs、browser/git/code-viewer 内容；完整拆分需按 pane 功能边界继续推进。 */
 import { toast } from "@/components/ui/toast.js";
 import { NewTabLauncher } from "@/new-tab-launcher/index.js";
-import type { CreateTaskRequest } from "@/app-shell/types.js";
 import { ServiceProvider, useComposerClientNamespace } from "@/hooks/useServices.js";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { PanelImperativeHandle } from "react-resizable-panels";
@@ -44,7 +43,6 @@ import { GitSessionReviewPane, GitRepositoryReviewPane } from "@/GitPane.js";
 import { TreemappingPane } from "@/TreemappingPane.js";
 import { WhiteboardPane } from "@/WhiteboardPane.js";
 import { ModelTrajectoryPane } from "@/ModelTrajectoryPane.js";
-import { PluginStorePage } from "@/settings/PluginStorePage.js";
 import { DeveloperToolsPane } from "@/DeveloperToolsPane.js";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
@@ -118,7 +116,6 @@ import { getVisibleSidePaneTabs } from "@/lib/workspaceSidePane.js";
 import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import {
   BugIcon,
-  ChevronRightIcon,
   FileDiffIcon,
   FolderOpenIcon,
   GlobeIcon,
@@ -309,7 +306,6 @@ export function AnimatedSidePanePanel({
   services,
   isDesktop,
   isWindowsDesktop,
-  isMacDesktop,
   isVisible,
   sidePaneState,
   recentClosedSidePaneTabs,
@@ -348,8 +344,6 @@ export function AnimatedSidePanePanel({
   onOpenFileManager,
   onNavigateFileManager,
   onCodeViewerFocusRequestApplied,
-  onOpenPluginMarket,
-  onCreateTask,
   onOpenTerminalTab,
   onOpenReviewTab,
   onOpenSelectionSideConversation,
@@ -399,7 +393,6 @@ export function AnimatedSidePanePanel({
   fullViewSlotRef?: (element: HTMLDivElement | null) => void;
   isDesktop?: boolean;
   isWindowsDesktop?: boolean;
-  isMacDesktop?: boolean;
   isVisible: boolean;
   sidePaneState: WorkspaceSidePaneState | null;
   recentClosedSidePaneTabs: RecentClosedSidePaneTab[];
@@ -441,8 +434,6 @@ export function AnimatedSidePanePanel({
   onOpenFileManager: (target?: FileManagerTarget) => void;
   onNavigateFileManager: (tabId: string, source: CodeViewerSource) => void;
   onCodeViewerFocusRequestApplied: (tabId: string, requestId: string) => void;
-  onOpenPluginMarket?: () => void;
-  onCreateTask?: (request?: CreateTaskRequest) => void;
   onOpenTerminalTab: () => void;
   onOpenReviewTab: () => void;
   onOpenSelectionSideConversation: () => void;
@@ -532,16 +523,6 @@ export function AnimatedSidePanePanel({
     fullView?.onSelectSurface("side-pane");
     onActivateTab(tabId);
   };
-  const [marketReturnTarget, setMarketReturnTarget] = useState<{
-    workspaceKey: string;
-    ownerId: string | null;
-    tabId: string;
-  } | null>(null);
-  useEffect(() => {
-    if (!visibleTabs.some((tab) => tab.type === "plugin-market")) {
-      setMarketReturnTarget(null);
-    }
-  }, [visibleTabs]);
   const hasVisibleTabs = visibleTabs.length > 0;
   const tabsScrollViewportRef = useRef<HTMLDivElement | null>(null);
   const tabsScrollContentRef = useRef<HTMLDivElement | null>(null);
@@ -851,31 +832,12 @@ export function AnimatedSidePanePanel({
           {/* 草稿已有真实预热 session；按正式 task 判断会隐藏整个插件入口。 */}
           {pluginUiTarget.sessionId ? (
             <>
-              <div aria-hidden="true" className="my-4 h-px w-24 self-center bg-border" />
-              <section className="min-w-0" data-testid="side-pane-ui-recommendations">
+              <section className="min-w-0 has-[.grid:empty]:hidden" data-testid="side-pane-ui-plugins">
+                <div aria-hidden="true" className="mx-auto my-4 h-px w-24 bg-border" />
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
                   <h2 className="pl-2 text-ui-lg font-semibold text-foreground">
                     {intl.formatMessage({ id: "settings.plugins.store.ui.title" })}
                   </h2>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0 text-foreground-subtle"
-                    data-testid="side-pane-plugin-market"
-                    onClick={() => {
-                      if (!onOpenPluginMarket) return;
-                      setMarketReturnTarget({
-                        workspaceKey,
-                        ownerId: sidePaneOwnerId ?? null,
-                        tabId: visibleActiveTabId,
-                      });
-                      onOpenPluginMarket();
-                    }}
-                  >
-                    {intl.formatMessage({ id: "sidePane.launcher.viewAllPlugins" })}
-                    <ChevronRightIcon className="size-3.5" aria-hidden="true" />
-                  </Button>
                 </div>
                 <div className="mt-2 grid min-w-0 grid-cols-1 gap-x-8 gap-y-1 @min-[36rem]/launcher:grid-cols-2">
                   {onOpenPluginUi ? (
@@ -930,7 +892,6 @@ export function AnimatedSidePanePanel({
           id: "modelTrajectory.title",
         }),
         newTabTitle: intl.formatMessage({ id: "sidePane.newTab" }),
-        pluginMarketTitle: intl.formatMessage({ id: "workspace.openPluginsSettings" }),
         developerToolsTitle: intl.formatMessage({
           id: "developerTools.title",
         }),
@@ -1451,39 +1412,6 @@ export function AnimatedSidePanePanel({
                           />
                         ) : tab.type === "new-tab" ? (
                           openTabLauncher
-                        ) : tab.type === "plugin-market" ? (
-                          <ServiceProvider services={services}>
-                            <div className="h-full min-w-0 overflow-y-auto p-4">
-                              <PluginStorePage
-                                onBack={
-                                  marketReturnTarget?.workspaceKey === workspaceKey &&
-                                  marketReturnTarget.ownerId === (sidePaneOwnerId ?? null)
-                                    ? () => {
-                                        const targetId = marketReturnTarget.tabId;
-                                        setMarketReturnTarget(null);
-                                        onCloseTab(tab.id);
-                                        if (visibleTabs.some((item) => item.id === targetId)) {
-                                          onActivateTab(targetId);
-                                        } else {
-                                          onOpenNewTab();
-                                        }
-                                      }
-                                    : undefined
-                                }
-                                embedded
-                                onCreateTask={onCreateTask}
-                                workspacePath={pluginUiTarget.workspacePath}
-                                workspaceIdentity={pluginUiTarget.workspaceIdentity}
-                                remoteSessionId={pluginUiTarget.remoteSessionId ?? undefined}
-                                sessionId={pluginUiTarget.sessionId}
-                                paneId={pluginUiTarget.paneId}
-                                isDesktop={isDesktop}
-                                isWindowsDesktop={isWindowsDesktop}
-                                isMacDesktop={isMacDesktop}
-                                isWebRemoteControl={mobileOverlay}
-                              />
-                            </div>
-                          </ServiceProvider>
                         ) : tab.type === "developer-tools" ? (
                           <ServiceProvider services={services}>
                             <DeveloperToolsPane

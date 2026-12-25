@@ -971,7 +971,6 @@ modules:
       - packages/shared/src/plugin-store-visibility.ts
       - packages/shared/src/aibuddy-protocol-v4/pluginInstall.ts
       - packages/ui/src/v4/PluginInstallCard.tsx
-      - packages/ui/src/settings/PluginAutoRecommendationSetting.tsx
     managed: true
     requires: [shared, ui]
     publicEntrypoints:
@@ -979,7 +978,6 @@ modules:
       - packages/shared/src/plugin-store-visibility.ts
       - packages/shared/src/aibuddy-protocol-v4/pluginInstall.ts
       - packages/ui/src/v4/PluginInstallCard.tsx
-      - packages/ui/src/settings/PluginAutoRecommendationSetting.tsx
     layers: {app: .}
     owner: plugin
   - id: tool-discovery
@@ -2180,6 +2178,12 @@ global:
   acceptedUpstreamSnapshot: scripts/architecture/upstream-snapshot.json
 
 exceptions:
+  - id: intranet-light-existing-views
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/WebRemoteControlMobileShell.tsx
+      - packages/desktop/src/renderer/src/resource-manager.tsx
+    reason: 两个现有窗口入口仅删除换肤菜单和独立的深色初始化，复用现有 UI 浅色入口。保留原有模块归属和边界。
   - id: buddy-settings-provider-binding
     rule: unmanaged-new-file
     paths:
@@ -2506,9 +2510,10 @@ exceptions:
     rule: unmanaged-new-file
     paths:
       - packages/ui/src/settings/SourceServerDeviceRow.tsx
+      - packages/ui/src/settings/SourceServerManagementPanel.tsx
       - packages/ui/src/settings/sourceServerDeviceList.ts
       - packages/ui/src/lib/remoteConnectionPresentation.ts
-    reason: Settings remote device list (RDUX-13) splits the presentational row and pure ordering/search helpers out of the existing SourceServerManagementPanel, and removes the now-unused settings navigation status aggregate from the admitted presentation model; adopting packages/ui/src/settings or packages/ui/src/lib needs a separate module boundary refactor (same pattern as settings-machine-unmanaged-edit).
+    reason: Settings remote device list (RDUX-13) splits the presentational row and pure ordering/search helpers out of the existing SourceServerManagementPanel, and removes the now-unused settings navigation status aggregate from the admitted presentation model; adopting packages/ui/src/settings or packages/ui/src/lib needs a separate module boundary refactor (same pattern as settings-machine-unmanaged-edit). The existing SourceServerManagementPanel predates this change on the branch and now passes the workspace tab ID from its own device snapshot to avoid a duplicate subscription in SettingsPage (specs/settings-on-demand.md).
   - id: workflow-share-unmanaged-new-files
     rule: unmanaged-new-file
     paths:
@@ -2679,15 +2684,7 @@ exceptions:
       - packages/shared/src/locale.ts
       - packages/desktop/src/main/desktopApplicationLocaleBootstrap.ts
       - packages/ui/src/i18n/localeMessages.ts
-      - packages/ui/src/i18n/locales/ja-JP.ts
-      - packages/ui/src/i18n/locales/ko-KR.ts
-      - packages/ui/src/i18n/locales/ru-RU.ts
-      - packages/ui/src/i18n/locales/es-ES.ts
-      - packages/ui/src/i18n/locales/pt-BR.ts
-      - packages/ui/src/i18n/locales/id-ID.ts
-      - packages/ui/src/i18n/locales/hi-IN.ts
-      - packages/ui/src/i18n/locales/tr-TR.ts
-    reason: 新增中英以外的界面语言（日/俄/韩，以及与 Z.ai 手机 App 对齐的西/巴葡/印尼/印地/土耳其语，docs/i18n/ui-locales.md）。locale.ts 是语言解析与回退的唯一事实源；Main 冷启动只读 setting.json 取界面语言；localeMessages 只装配各语言文案表；各文案表与 en-US/zh-CN 同构，单文件远超 800 行上限，登记 managed 模块也须另加行数例外。接管整个 ui/shared/desktop 目录不在本次范围内。
+    reason: 保留双语偏好解析、旧版本设置迁移、桌面冷启动与本地中英字典入口。
   - id: visualize-plugin-icon-existing-edit
     rule: unmanaged-new-file
     paths: [packages/ui/src/lib/pluginIconSource.ts]

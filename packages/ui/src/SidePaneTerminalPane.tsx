@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { IServiceAccessor } from "@aibuddy/services";
-import { TerminalSession } from "@/terminal/TerminalSession.js";
+import { LazyTerminalSession } from "@/Terminal.js";
 
 export function SidePaneTerminalPane({
   services,
@@ -35,7 +35,7 @@ export function SidePaneTerminalPane({
 
   return (
     <section className="h-full min-h-0 overflow-hidden bg-background p-3">
-      <TerminalSession
+      <LazyTerminalSession
         sessionId={sessionId}
         persistentKey={sessionId}
         workspaceKey={workspaceKey}

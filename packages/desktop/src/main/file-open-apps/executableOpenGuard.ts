@@ -114,62 +114,6 @@ const MESSAGES: Record<
     open: "Open anyway",
     cancel: "Cancel",
   },
-  "ja-JP": {
-    message: "このファイルを開くとコマンドが実行される可能性があります",
-    detail: (name) =>
-      `「${name}」はプログラムまたはスクリプトとして実行されます。入手元を信頼できる場合のみ続行してください。`,
-    open: "開く",
-    cancel: "キャンセル",
-  },
-  "ru-RU": {
-    message: "Открытие этого файла может выполнить команды",
-    detail: (name) =>
-      `Система запустит «${name}» как программу или скрипт. Продолжайте, только если доверяете источнику.`,
-    open: "Всё равно открыть",
-    cancel: "Отмена",
-  },
-  "ko-KR": {
-    message: "이 파일을 열면 명령이 실행될 수 있습니다",
-    detail: (name) =>
-      `"${name}"은(는) 프로그램 또는 스크립트로 실행됩니다. 출처를 신뢰하는 경우에만 계속하세요.`,
-    open: "그래도 열기",
-    cancel: "취소",
-  },
-  "es-ES": {
-    message: "Abrir este archivo puede ejecutar comandos",
-    detail: (name) =>
-      `El sistema ejecutará "${name}" como un programa o script. Continúa solo si confías en su origen.`,
-    open: "Abrir de todos modos",
-    cancel: "Cancelar",
-  },
-  "pt-BR": {
-    message: "Abrir este arquivo pode executar comandos",
-    detail: (name) =>
-      `O sistema vai executar "${name}" como um programa ou script. Continue somente se você confiar na origem.`,
-    open: "Abrir mesmo assim",
-    cancel: "Cancelar",
-  },
-  "id-ID": {
-    message: "Membuka file ini dapat menjalankan perintah",
-    detail: (name) =>
-      `Sistem akan menjalankan "${name}" sebagai program atau skrip. Lanjutkan hanya jika Anda memercayai sumbernya.`,
-    open: "Tetap buka",
-    cancel: "Batal",
-  },
-  "hi-IN": {
-    message: "इस फ़ाइल को खोलने से कमांड चल सकते हैं",
-    detail: (name) =>
-      `सिस्टम "${name}" को प्रोग्राम या स्क्रिप्ट के रूप में चलाएगा। केवल तभी जारी रखें जब आपको इसके स्रोत पर भरोसा हो।`,
-    open: "फिर भी खोलें",
-    cancel: "रद्द करें",
-  },
-  "tr-TR": {
-    message: "Bu dosyayı açmak komut çalıştırabilir",
-    detail: (name) =>
-      `Sistem "${name}" dosyasını bir program veya betik olarak çalıştıracak. Yalnızca kaynağına güveniyorsanız devam edin.`,
-    open: "Yine de aç",
-    cancel: "İptal",
-  },
 };
 
 /** 用户确认后返回 true；默认按钮与 Esc 都是取消。 */

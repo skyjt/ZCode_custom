@@ -56,9 +56,14 @@ const { _electron } = require("playwright-core");
       const pty = appRequire("node-pty");
       const terminal = await new Promise((resolveTerminal, reject) => {
         const win = process.platform === "win32";
+        const linux = process.platform === "linux";
+        // Linux shell 等待 resize 后再读取实际窗口尺寸，避免子进程先退出。
+        const script = linux
+          ? "read ready && stty size && printf AIBUDDY_PTY_OK"
+          : "printf AIBUDDY_PTY_OK";
         const child = pty.spawn(
           win ? process.env.ComSpec || "cmd.exe" : "/bin/sh",
-          win ? ["/d", "/c", "echo AIBUDDY_PTY_OK"] : ["-c", "printf AIBUDDY_PTY_OK"],
+          win ? ["/d", "/c", "echo AIBUDDY_PTY_OK"] : ["-c", script],
           { cwd: app.getPath("home"), env: process.env },
         );
         let text = "";
@@ -71,9 +76,24 @@ const { _electron } = require("playwright-core");
         });
         child.onExit(({ exitCode }) => {
           clearTimeout(timeout);
-          if (exitCode === 0 && text.includes("AIBUDDY_PTY_OK")) resolveTerminal(true);
+          if (
+            exitCode === 0 &&
+            text.includes("AIBUDDY_PTY_OK") &&
+            (!linux || text.includes("37 101"))
+          )
+            resolveTerminal(true);
           else reject(new Error(`PTY failed (${exitCode}): ${text}`));
         });
+        if (linux) {
+          try {
+            child.resize(101, 37);
+            child.write("go\r");
+          } catch (error) {
+            clearTimeout(timeout);
+            child.kill();
+            reject(error);
+          }
+        }
       });
       const { join: joinPath } = process.getBuiltinModule("node:path");
       const run = process

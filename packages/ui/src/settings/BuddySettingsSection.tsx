@@ -11,6 +11,10 @@ import {
   type BuddyProbeResult,
   type BuddyRetrieval,
 } from "@aibuddy/shared";
+import { getModelReasoningLevels, resolveBuddyChatModel } from "@aibuddy/provider";
+import { thoughtLevelLabelId } from "@/chat-input-toolbar/thoughtLevelLabels.js";
+import { useModelSelectionServiceView } from "@/hooks/useModelSelectionView.js";
+import { useServices } from "@/hooks/useServices.js";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import {
@@ -31,7 +35,7 @@ import { BuddyProviderDialog } from "./BuddyProviderDialog.js";
 import { SettingsGroupCard, SettingsRow } from "./SettingsPageParts.js";
 
 type Catalog = ReturnType<typeof useModelProviders>;
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; disabled?: boolean };
 function Choice({
   value,
   options,
@@ -61,7 +65,7 @@ function Choice({
           </SelectItem>
         ) : null}
         {options.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
+          <SelectItem key={item.value} value={item.value} disabled={item.disabled}>
             <span className="truncate" title={item.label}>
               {item.label}
             </span>
@@ -339,6 +343,81 @@ function RetrievalRow({
   );
 }
 
+function BuddyReasoningSetting({
+  settings,
+  disabled,
+  save,
+}: {
+  settings: AppSettings;
+  disabled: boolean;
+  save: (patch: Partial<AppSettings>) => Promise<void>;
+}) {
+  const { intl } = useAIbuddyIntl();
+  const t = (id: string) => intl.formatMessage({ id });
+  const label = (value: string) => {
+    const id = thoughtLevelLabelId(value);
+    return id ? t(id) : value;
+  };
+  // 编辑用供应商视图不含首选模型。只在此行订阅本机可执行目录，沿用主对话解析规则。
+  const read = useModelSelectionServiceView(useServices().modelSelectionService);
+  const view = read.state.status === "ready" ? read.state.view : undefined;
+  const model = view && resolveBuddyChatModel(view, settings.buddyModel);
+  const levels = view && model ? getModelReasoningLevels(view, model) : [];
+  const initial = model?.options?.reasoningLevel;
+  const saved = settings.buddyReasoningLevel;
+  const stale = Boolean(initial && saved && !levels.includes(saved));
+  const title = t("settings.buddy.reasoning");
+  const fallback = initial
+    ? intl.formatMessage({ id: "settings.buddy.reasoningDefault" }, { level: label(initial) })
+    : t(read.state.status === "loading" ? "common.loading" : "settings.buddy.missing");
+  const options: Option[] = [
+    {
+      value: "default",
+      label: stale ? t("settings.modelProvider.restoreDefaultAction") : fallback,
+    },
+  ];
+  // 原始档名可以是 default，使用独立的选择值，不能覆盖恢复默认的入口。
+  if (stale) options.push({ value: "stale", label: fallback, disabled: true });
+  for (const level of levels) options.push({ value: "level:" + level, label: label(level) });
+  return (
+    <SettingsRow
+      label={title}
+      searchId="settings.buddy.reasoning"
+      description={t(
+        stale
+          ? "settings.buddy.reasoningChanged"
+          : view && !initial
+            ? "buddy.chatModelUnavailable"
+            : levels.length === 1
+              ? "settings.buddy.reasoningFixed"
+              : "settings.buddy.reasoningDescription",
+      )}
+      controlLayout="wide"
+      control={
+        read.state.status === "error" ||
+        (read.state.status === "ready" && read.state.refreshError) ? (
+          <Button variant="outline" onClick={read.reload}>
+            {t("common.retry")}
+          </Button>
+        ) : (
+          <Choice
+            label={title}
+            testId="buddy-reasoning-level"
+            disabled={disabled || !initial || (levels.length === 1 && !saved)}
+            value={stale ? "stale" : initial && saved ? "level:" + saved : "default"}
+            options={options}
+            onChange={(value) =>
+              void save({
+                buddyReasoningLevel: levels.find((level) => "level:" + level === value) ?? null,
+              })
+            }
+          />
+        )
+      }
+    />
+  );
+}
+
 const modelValue = (model: BuddyModelRef) => JSON.stringify([model.providerId, model.modelId]);
 export function BuddySettingsSection({ onManageProviders }: { onManageProviders: () => void }) {
   const { intl } = useAIbuddyIntl();
@@ -413,11 +492,15 @@ export function BuddySettingsSection({ onManageProviders }: { onManageProviders:
               value={settings.buddyModel ? modelValue(settings.buddyModel) : "default"}
               options={[{ value: "default", label: t("settings.buddy.follow") }, ...models]}
               onChange={(value) =>
-                void save({ buddyModel: models.find((m) => m.value === value)?.ref ?? null })
+                void save({
+                  buddyModel: models.find((m) => m.value === value)?.ref ?? null,
+                  buddyReasoningLevel: null,
+                })
               }
             />
           }
         />
+        <BuddyReasoningSetting settings={settings} disabled={disabled} save={save} />
         <SettingsRow
           label={t("settings.buddy.permission")}
           searchId="settings.buddy.permission"

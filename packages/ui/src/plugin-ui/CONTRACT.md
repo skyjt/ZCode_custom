@@ -35,3 +35,5 @@ Renderer 模块，层序 `domain → app → adapters → components`；公开�
 窗口级接收器通过本地桌面专用服务事件接收当前成功 UI 工具结果，即使会话未挂载也向唯一页面管理器申请创建；与卡片共享逻辑键和准入 Promise。历史回放不主动创建，后台结果只更新工具数据，不改变展示锚点或抢焦点。
 
 手动固定状态的订阅快照按 sessionKey 隔离。时间线从 `getPluginUiDisclosureSnapshot(sessionKey)` 读取不可变映射；无关会话的固定操作不使当前时间线失效。单卡仍按 toolCallId 读取同一状态 owner。
+
+内网启动器只从当前工作区 listSurfaces 读取可用面板，不展示市场推荐或安装动作。启动器不维护第二份插件目录。

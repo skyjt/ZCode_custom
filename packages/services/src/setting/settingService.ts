@@ -222,7 +222,8 @@ async function writeSettingsAt(
   migration?: { selectionId?: string; runRename?: AtomicWriteTextOptions["runRename"] },
 ): Promise<void> {
   const settingsDir = dirname(settingsFile);
-  log("writing settings to:", settingsFile, JSON.stringify(settings));
+  // 仅为实际写盘序列化一次，避免每次保存还把完整偏好与项目列表传到主进程日志。
+  debugLog("writing settings");
   maybeThrowInjectedFsFault({ operation: "mkdir", path: settingsDir });
   await mkdir(settingsDir, { recursive: true });
   if (!shouldCommit()) return;
@@ -259,7 +260,7 @@ async function writeSettingsAt(
       enterCommitPhase();
     },
   });
-  log("write done");
+  debugLog("write done");
 }
 
 export function createSettingService(): ISettingService {

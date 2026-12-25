@@ -1,3 +1,4 @@
+import { applyTheme, APP_THEME } from "@aibuddy/ui/useTheme";
 // 远控 / 分享网页运行在用户自己的浏览器里，版本不受我们控制。
 // ZCT-2118215639243444224：Chrome 109 没有 Array.prototype.toSorted，Hook 详情组件渲染时抛
 // TypeError，区域错误边界显示“这块界面出了点问题”。Vite 只降级语法、不补运行时 API，
@@ -30,7 +31,6 @@ import {
   generateMobileDeviceFingerprint,
   setStreamClientId,
   setWebRemoteControlTerminalTransportState,
-  type Theme,
   type WebRemoteControlTerminalTransportState as UiWebRemoteControlTerminalTransportState,
 } from "@aibuddy/ui";
 import "./styles.css";
@@ -89,8 +89,6 @@ import {
   createWebRemoteControlAppPayloadRequester,
   createWebRemoteControlRelayRequestRecovery,
   createWebRemoteControlLifecycleRecovery,
-  WEB_REMOTE_CONTROL_DEFAULT_THEME,
-  resolveWebRemoteControlInitialTheme,
   collectWebRemoteControlMobileDeviceInfo,
   createWebRemoteControlVersionGuard,
   resolveWebRemoteControlRoutePath,
@@ -188,40 +186,7 @@ async function markOpenedWebRemoteControlBridgeTaskRead({
   }
 }
 
-function resolveWebThemePreference(defaultTheme: Theme = WEB_REMOTE_CONTROL_DEFAULT_THEME): Theme {
-  const saved = localStorage.getItem("aibuddy-theme");
-  return resolveWebRemoteControlInitialTheme({ storedTheme: saved, defaultTheme });
-}
-
-// 初始化主题：默认 Zai dark，后续由 useTheme hook 接管
-// system 模式下需要查询系统偏好；非 system 模式直接用存储值
-{
-  // 分享页没有本地主题配置时使用浅色，已有配置仍然沿用；其他 Web 页面继续默认深色。
-  const saved = resolveWebThemePreference(
-    isConversationSharePath(window.location.pathname) ? "zai-light" : undefined,
-  );
-  const resolved =
-    saved === "system"
-      ? window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-      : saved === "dark" || saved === "zai-dark"
-        ? "dark"
-        : "light";
-  const appliedTheme =
-    saved === "system"
-      ? resolved === "dark"
-        ? "zai-dark"
-        : "zai-light"
-      : saved === "dark"
-        ? "zai-dark"
-        : saved === "light"
-          ? "zai-light"
-          : saved;
-  document.documentElement.classList.toggle("dark", resolved === "dark");
-  document.documentElement.classList.toggle("theme-zai-light", appliedTheme === "zai-light");
-  document.documentElement.classList.toggle("theme-zai-dark", appliedTheme === "zai-dark");
-}
+applyTheme(APP_THEME);
 
 const root = createRoot(document.getElementById("root")!);
 const webAuthService = createWebAuthService();
@@ -317,12 +282,7 @@ async function renderConversationSharePage(): Promise<void> {
       ).MockConversationSharePreviewClient()
     : new ConversationSharePreviewClient({ baseUrl: `${endpointOrigin}/api/v1` });
   root.render(
-    <ConversationShareLandingLoader
-      shareCode={shareCode}
-      client={client}
-      locale={routeLocale}
-      theme={resolveWebThemePreference("zai-light")}
-    />,
+    <ConversationShareLandingLoader shareCode={shareCode} client={client} locale={routeLocale} />,
   );
 }
 

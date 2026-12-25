@@ -7,14 +7,6 @@ import { SUPPORTED_LOCALES, type Locale, type LocalePreference } from "./protoco
 export const LOCALE_NATIVE_NAMES: Record<Locale, string> = {
   "zh-CN": "简体中文",
   "en-US": "English",
-  "ja-JP": "日本語",
-  "ko-KR": "한국어",
-  "es-ES": "Español",
-  "pt-BR": "Português (Brasil)",
-  "ru-RU": "Русский",
-  "id-ID": "Bahasa Indonesia",
-  "hi-IN": "हिन्दी",
-  "tr-TR": "Türkçe",
 };
 
 export function isLocale(value: unknown): value is Locale {
@@ -25,43 +17,9 @@ export function isLocalePreference(value: unknown): value is LocalePreference {
   return value === "system" || isLocale(value);
 }
 
-/**
- * 把系统/浏览器语言标签（如 navigator.language、app.getLocale()、Intl locale）映射到支持的界面语言。
- * 「跟随系统」统一走这里，规则与 Z.ai 手机 App 一致：
- * zh*→zh-CN（含繁体）、ja*→ja-JP、ko*→ko-KR、es*→es-ES、ru*→ru-RU、id* 和 in*→id-ID、hi*→hi-IN、tr*→tr-TR；
- * pt 只认巴西或不带地区（pt-PT 等其它地区→en-US）；其它和空值→en-US。
- * 以前各处各自写 `startsWith("zh") ? "zh-CN" : "en-US"`，新增语言时容易漏改。
- */
+/** 中文标签包含繁体和脚本子标签，其他系统语言使用英语。 */
 export function resolveLocaleFromLanguageTag(tag: string | null | undefined): Locale {
-  const lower = tag?.trim().toLowerCase().replaceAll("_", "-") ?? "";
-  const subtags = lower.split("-").filter(Boolean);
-  const primary = subtags[0] ?? "";
-  switch (primary) {
-    case "zh":
-      return "zh-CN";
-    case "ja":
-      return "ja-JP";
-    case "ko":
-      return "ko-KR";
-    case "es":
-      return "es-ES";
-    case "pt": {
-      // 地区子标签是两位字母（跳过 Latn 这类四位书写系统子标签）。
-      const region = subtags.slice(1).find((part) => /^[a-z]{2}$/.test(part));
-      return region === undefined || region === "br" ? "pt-BR" : "en-US";
-    }
-    case "ru":
-      return "ru-RU";
-    case "id":
-    case "in":
-      return "id-ID";
-    case "hi":
-      return "hi-IN";
-    case "tr":
-      return "tr-TR";
-    default:
-      return "en-US";
-  }
+  return /^zh(?:[-_]|$)/i.test(tag?.trim() ?? "") ? "zh-CN" : "en-US";
 }
 
 /**
@@ -72,21 +30,22 @@ export function toZhOrEnLocale(locale: Locale | null | undefined): "zh-CN" | "en
   return locale === "zh-CN" ? "zh-CN" : "en-US";
 }
 
-/*
- * ---- setting.json 界面语言存储格式（降级兼容） ----
- *
- * 原因：v3.17.x 及更早版本的设置 schema 是 `locale: z.enum(["zh-CN","en-US"])`、
- * `localePreference: z.enum(["system","zh-CN","en-US"])` 且没有 catch；读到 ja-JP 等新值时
- * safeParse 失败，settingService 会把**整份设置**当默认值返回，下一次任意写入还会把默认值写回磁盘。
- * 降级或测试版/正式版共用 setting.json 时就会丢光全部设置。
- *
- * 所以落盘时：
- * - 旧字段 `locale` / `localePreference` 只写旧版本认识的值（中英或 system）；
- * - 新字段 `uiLocale` / `uiLocalePreference` 保存真实选择（旧版本 z.object 默认 strip，会忽略它们）。
- * 读取时新字段优先，缺失或与旧字段对不上时才回落旧字段。内存里的 AppSettings.locale /
- * localePreference 始终是真实语言，所以 X-Client-Language 等消费方不需要感知这层转换。
- * 详见 docs/i18n/ui-locales.md「setting.json 存储格式与降级兼容」。
- */
+// 保留旧客户端的双字段格式。曾经支持的界面语言在 schema 校验之前迁移，
+// 避免只因一种旧语言就把用户的模型、项目等整份设置重置为默认值。
+const retiredLocales = new Set([
+  "ja-JP",
+  "ko-KR",
+  "es-ES",
+  "pt-BR",
+  "ru-RU",
+  "id-ID",
+  "hi-IN",
+  "tr-TR",
+]);
+
+function migrateLocale(value: unknown): unknown {
+  return typeof value === "string" && retiredLocales.has(value) ? "en-US" : value;
+}
 
 /** 旧版本（v3.17.x 及更早）设置 schema 能识别的 locale 值。 */
 export type LegacyPersistedLocale = "zh-CN" | "en-US";
@@ -137,16 +96,10 @@ export function toPersistedSettingsLocaleFields(settings: {
   };
 }
 
-/**
- * setting.json 原始字段 → 真实界面语言（新字段优先）。
- *
- * 新字段只有在「降级后等于旧字段」时才采信：旧版本会 strip 掉新字段，正常不会出现不一致；
- * 若用户手改了旧字段（或未来某个只认旧字段的写入者改了它），以旧字段为准，避免新字段把它盖回去。
- * 旧字段缺失时直接用新字段。旧字段本身是 ja-JP 等新值（本特性开发期间内部测试写入）时照常识别，
- * 下次写盘由 toPersistedSettingsLocaleFields 迁移成新格式。
- */
+/** 旧字段与新字段冲突时仍尊重旧客户端最新写入的字段。 */
 export function resolvePersistedUiLocale(raw: Record<string, unknown>): unknown {
-  const { uiLocale, locale } = raw;
+  const uiLocale = migrateLocale(raw.uiLocale);
+  const locale = migrateLocale(raw.locale);
   if (isLocale(uiLocale) && (locale === undefined || toZhOrEnLocale(uiLocale) === locale)) {
     return uiLocale;
   }
@@ -155,7 +108,8 @@ export function resolvePersistedUiLocale(raw: Record<string, unknown>): unknown 
 
 /** 同 resolvePersistedUiLocale，作用于 localePreference / uiLocalePreference。 */
 export function resolvePersistedUiLocalePreference(raw: Record<string, unknown>): unknown {
-  const { uiLocalePreference, localePreference } = raw;
+  const uiLocalePreference = migrateLocale(raw.uiLocalePreference);
+  const localePreference = migrateLocale(raw.localePreference);
   if (
     isLocalePreference(uiLocalePreference) &&
     (localePreference === undefined ||
@@ -170,6 +124,8 @@ export function resolvePersistedUiLocalePreference(raw: Record<string, unknown>)
 export function hasLegacyIncompatiblePersistedLocale(raw: Record<string, unknown>): boolean {
   const { locale, localePreference } = raw;
   return (
+    migrateLocale(raw.uiLocale) !== raw.uiLocale ||
+    migrateLocale(raw.uiLocalePreference) !== raw.uiLocalePreference ||
     (locale !== undefined && locale !== "zh-CN" && locale !== "en-US") ||
     (localePreference !== undefined &&
       localePreference !== "system" &&

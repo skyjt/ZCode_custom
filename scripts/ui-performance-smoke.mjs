@@ -12,10 +12,34 @@ const fixtureId = "virtual:ui-performance-smoke";
 const fixtureSource = `
 import { createElement as h, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AIbuddyIntlProvider } from "@/i18n/IntlProvider.js";
+import { AIbuddyIntlProvider, useAIbuddyIntl } from "@/i18n/IntlProvider.js";
 import { MermaidBlock } from "@/components/ai-elements/mermaid-block.js";
 import { useCodingPlanBillingDiscountFromService } from "@/CodingPlanBillingDiscount.js";
+import { applyTheme } from "@/useTheme.js";
+import { ClientSceneLucideIcon } from "@/components/ClientSceneLucideIcon.js";
+import { CodeViewer } from "@/components/ui/code-viewer.js";
+import { DiffViewer } from "@/components/ui/diff-viewer.js";
+import { DiffsWorkerPoolProvider } from "@/root/DiffsWorkerPoolProvider.js";
+import { StoreProvider } from "@/store/StoreProvider.js";
 import "@/styles.css";
+function StartupProbe() {
+  const { intl, setLocale } = useAIbuddyIntl();
+  const [views, setViews] = useState(0);
+  return h(StoreProvider, { broadcastService: { send: async () => {}, onMessage: () => ({dispose() {}}) } },
+    h(DiffsWorkerPoolProvider, null,
+      h("button", { id: "en", onClick: () => setLocale("en-US") }, "English"),
+      h("button", { id: "cn", onClick: () => setLocale("zh-CN") }, "中文"),
+      h("output", { id: "locale" }, intl.formatMessage({ id: "appError.retry" }), " ",
+        intl.formatMessage({ id: "settings.buddy.testLocal" })),
+      views > 0 && h(ClientSceneLucideIcon, { name: "bot", fallback: "…" }),
+      h("button", { id: "views", onClick: () => setViews(n => (n+1)%4) }, "代码预览"),
+      (views === 1 || views === 2) && h(CodeViewer, { code: "let visible = 1", language: "javascript" }),
+      (views === 2 || views === 3) && h(DiffViewer, {
+        oldFile: { name: "a.js", contents: "let before = 1" },
+        newFile: { name: "a.js", contents: "let after = 2" },
+      })
+    ));
+}
 let discountRequests = 0;
 const billingService = {
   async getBillingDiscount() {
@@ -34,18 +58,14 @@ function DiscountProbe() {
 }
 function Fixture() {
   const [code, setCode] = useState(null);
-  const [theme, setTheme] = useState("light");
+  const theme = "light";
   const [previews, setPreviews] = useState(0);
-  const switchTheme = () => {
-    const next = theme === "light" ? "dark" : "light";
-    document.documentElement.classList.toggle("dark", next === "dark");
-    setTheme(next);
-  };
   return h(AIbuddyIntlProvider, { initialLocale: "zh-CN" },
-    h("div", { className: theme === "dark" ? "dark" : "", style: { padding: 16 } },
+    h("div", { style: { padding: 16 } },
       h(DiscountProbe),
+      h(StartupProbe),
       h("button", { id: "show", onClick: () => setCode("graph TD; A[开始]-->B[完成]") }, "图表"),
-      h("button", { id: "theme", onClick: switchTheme }, "主题"),
+      h("button", { id: "theme", onClick: () => applyTheme("zai-dark") }, "主题"),
       h("button", { id: "invalid", onClick: () => setCode("invalid diagram") }, "无效语法"),
       h("button", { id: "replace", onClick: () => setCode("graph LR; C[更新]-->D[最新]") }, "替换"),
       h("output", { id: "previews" }, previews),
@@ -54,11 +74,14 @@ function Fixture() {
       code && h(MermaidBlock, { code, theme, onOpenPreview: () => setPreviews(value => value + 1) })
     ));
 }
+applyTheme("light");
 createRoot(document.getElementById("root")).render(h(Fixture));
 `;
 const server = await createServer({
   configFile: resolve(root, "packages/desktop/vite.config.ts"),
-  server: { host: "127.0.0.1", port: 0, strictPort: false, open: false },
+  server: { host: "127.0.0.1", port: 0, strictPort: false, open: false, hmr: false },
+  // 首次打开代码块时由 Worker 导入。开发服务器重做预打包会重载正在验证的页面。
+  optimizeDeps: { include: ["@pierre/diffs/worker/worker.js"] },
   plugins: [
     {
       name: "ui-performance-smoke",
@@ -76,7 +99,7 @@ const server = await createServer({
             res.end(
               await vite.transformIndexHtml(
                 req.url,
-                `<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@id/${fixtureId}"></script></body></html>`,
+                `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@id/${fixtureId}"></script></body></html>`,
               ),
             );
           } catch (error) {
@@ -113,8 +136,50 @@ try {
     false,
     "Mermaid must stay unloaded before a diagram is requested",
   );
+  const diffsWorkers = () =>
+    page.workers().filter((worker) => worker.url().includes("diffs.worker"));
+  assert.equal(diffsWorkers().length, 0, "Home must not start code workers");
+  assert.equal(
+    requests.some((url) => url.includes("/locales/ja-JP")),
+    false,
+  );
+  assert.equal(
+    requests.some((url) => url.includes("lucide-react_dynamic")),
+    false,
+  );
+  await page.locator("#en").click();
+  await page.locator("#locale").filter({ hasText: "Test local memory" }).waitFor();
+  await page.locator("#cn").click();
+  await page.locator("#locale").filter({ hasText: "测试本机记忆" }).waitFor();
+  const nextView = () => page.locator("#views").click();
+  const started = page.waitForEvent("worker", (worker) => worker.url().includes("diffs.worker"));
+  await nextView();
+  await started;
+  await page.locator('[data-client-scene-lucide-icon="bot"]').waitFor();
+  await page.locator("diffs-container").getByText("visible", { exact: false }).first().waitFor();
+  await nextView();
+  await page.locator("[data-diff-viewer]").getByText("after", { exact: false }).first().waitFor();
+  const sharedWorkers = diffsWorkers();
+  assert.ok(sharedWorkers.length > 0 && sharedWorkers.length <= 2);
+  await nextView();
+  assert.deepEqual(diffsWorkers(), sharedWorkers);
+  const closed = Promise.all(
+    sharedWorkers.map((worker) => new Promise((resolve) => worker.once("close", resolve))),
+  );
+  await nextView();
+  await closed;
+  assert.equal(diffsWorkers().length, 0);
   for (const theme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: theme });
     if (theme === "dark") await page.locator("#theme").click();
+    assert.equal(
+      await page
+        .locator("html")
+        .evaluate(
+          (el) => el.classList.contains("theme-zai-light") && !el.classList.contains("dark"),
+        ),
+      true,
+    );
     for (const reducedMotion of ["no-preference", "reduce"]) {
       await page.emulateMedia({ reducedMotion });
       const statuses = await page.locator("[data-status]").evaluateAll((elements) =>
@@ -159,15 +224,7 @@ try {
   assert.match(await diagram.textContent(), /开始/);
   await page.locator('[data-mermaid-block] [role="img"]').dblclick();
   assert.equal(await page.locator("#previews").textContent(), "1");
-  const darkNodeFill = await diagram
-    .locator(".node rect")
-    .first()
-    .evaluate((node) => getComputedStyle(node).fill);
-  await page.locator("#theme").click();
-  await page.waitForFunction((previous) => {
-    const node = document.querySelector('[data-mermaid-block] [role="img"] svg .node rect');
-    return node && getComputedStyle(node).fill !== previous;
-  }, darkNodeFill);
+  assert.ok(await diagram.locator(".node rect").first().isVisible());
   await page.locator("#invalid").click();
   await page.locator("[data-mermaid-block] pre").waitFor();
   assert.equal(await page.locator("[data-mermaid-block] pre").textContent(), "invalid diagram");
@@ -216,11 +273,15 @@ if (process.argv.includes("--desktop")) {
     // Electron file:// 下 Resource Timing 为空，直接检查 V8 实际加载的模块。
     const cdp = await page.context().newCDPSession(page);
     const settingsModules = new Set();
+    let hasTerminal = false;
     cdp.on("Debugger.scriptParsed", ({ url }) => {
+      if (/\/TerminalSession-[^/]+\.js/.test(url)) hasTerminal = true;
       if (/\/SettingsPage-[^/]+\.js/.test(url)) settingsModules.add(url);
     });
     await cdp.send("Debugger.enable");
     await page.locator("[data-v4-draft-greeting]").waitFor({ timeout: 60_000 });
+    assert.ok(!page.workers().some((worker) => worker.url().includes("diffs.worker")));
+    assert.equal(hasTerminal, false);
     assert.equal(settingsModules.size, 0, "Settings must stay unloaded on the home screen");
     await page.keyboard.press(process.platform === "darwin" ? "Meta+," : "Control+,");
     await page.getByTestId("settings-page").waitFor();
@@ -235,6 +296,13 @@ if (process.argv.includes("--desktop")) {
     await page.getByTestId("settings-page").waitFor();
     assert.equal(settingsModules.size, settingsLoads, "Reopening settings must reuse the module");
     await page.screenshot({ path: join(output, "desktop-settings.png") });
+    await page.getByTestId("settings-back-button").click();
+    await page.getByTestId("terminal-toggle").click();
+    await page.locator(".xterm-screen").first().waitFor();
+    assert.equal(hasTerminal, true);
+    await page.getByTestId("terminal-close-button").click();
+    await page.getByTestId("terminal-toggle").click();
+    await page.locator(".xterm-screen").first().waitFor();
     await writeFile(
       join(output, "desktop-result.json"),
       JSON.stringify({ passed: true, settingsLoads }),

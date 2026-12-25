@@ -1,5 +1,4 @@
 // I18N-ERR-01/02：原来写死中文的报错改为按界面语言显示（MR !3884）。
-// 与手机 App 对齐新增的五种语言（es-ES、pt-BR、id-ID、hi-IN、tr-TR）也逐一覆盖，不能退回英文。
 // 证据层 L3：真实设置页 MCP JSON 模式 / 真实 composer paste File → eager upload 失败。
 // 英文界面不能出现中文，中文界面意思不变；附件「没有可读内容」必须直接失败、不进自动重试。
 // 会话 runtime 回收重连额度耗尽、反馈截图读取失败、远程 workspace bind 失败等路径在 E2E 里
@@ -25,8 +24,8 @@ import {
   prepareV4ConversationE2E,
 } from "#e2e/helpers/v4-conversation";
 
-type Locale = "zh-CN" | "en-US" | "es-ES" | "pt-BR" | "id-ID" | "hi-IN" | "tr-TR";
-const LOCALES: readonly Locale[] = ["en-US", "zh-CN", "es-ES", "pt-BR", "id-ID", "hi-IN", "tr-TR"];
+import { SUPPORTED_LOCALES as LOCALES, type Locale } from "@aibuddy/shared";
+
 type I18nTestWindow = Window & {
   __testActions?: { setLocale(locale: Locale): void };
   __i18nUploadStatusLog?: Array<{ name: string; status: string | undefined }>;
@@ -41,23 +40,10 @@ const artifactDir =
 const MCP_EXPECTED: Record<Locale, string> = {
   "en-US": "JSON mode can only edit one MCP server at a time",
   "zh-CN": "JSON 模式暂时只支持一次编辑一个 MCP server",
-  "es-ES": "El modo JSON solo puede editar un servidor MCP a la vez",
-  "pt-BR": "O modo JSON só pode editar um servidor MCP por vez",
-  "id-ID": "Mode JSON hanya dapat mengedit satu server MCP dalam satu waktu",
-  "hi-IN": "JSON मोड में एक बार में केवल एक MCP सर्वर संपादित किया जा सकता है",
-  "tr-TR": "JSON modu aynı anda yalnızca bir MCP sunucusunu düzenleyebilir",
 };
 const ATTACHMENT_EXPECTED: Record<Locale, RegExp> = {
   "en-US": /Attachment i18n-unreadable-en-US\.zip has no readable content\. Please add it again\./u,
   "zh-CN": /附件 i18n-unreadable-zh-CN\.zip 缺少可读取的内容，请重新添加。/u,
-  "es-ES":
-    /El adjunto i18n-unreadable-es-ES\.zip no tiene contenido legible\. Vuelve a añadirlo\./u,
-  "pt-BR": /O anexo i18n-unreadable-pt-BR\.zip não tem conteúdo legível\. Adicione-o novamente\./u,
-  "id-ID":
-    /Lampiran i18n-unreadable-id-ID\.zip tidak memiliki konten yang dapat dibaca\. Tambahkan kembali lampiran tersebut\./u,
-  "hi-IN": /अटैचमेंट i18n-unreadable-hi-IN\.zip में पढ़ने लायक कोई सामग्री नहीं है। कृपया इसे फिर से जोड़ें।/u,
-  "tr-TR":
-    /i18n-unreadable-tr-TR\.zip adlı ekin okunabilir içeriği yok\. Lütfen eki yeniden ekleyin\./u,
 };
 
 async function setLocale(locale: Locale): Promise<void> {

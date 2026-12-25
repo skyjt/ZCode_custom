@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html
+  lang="en"
+  class="theme-zai-light"
+  data-aibuddy-bootstrap-theme="light"
+  data-aibuddy-browser-theme-surface="light"
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#161616" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#f8f8f8" />
+    <meta name="color-scheme" content="light" />
     <!-- Bugfix: Chrome dev 下可能不发 favicon 网络请求；内嵌小尺寸 App 图标，避免标签页回退到默认图标。 -->
     <link
       rel="icon"
@@ -15,95 +20,25 @@
     <title>AIbuddy</title>
     <script>
       (() => {
-        // Bugfix: Web 远控跨 workspace 跳转时，JS bundle 还没执行前就会先渲染启动壳。
-        // 这里提前按本地主题偏好决定首屏底色，避免 dark 用户在这一帧看到白底闪烁。
-        const STORAGE_KEY = "aibuddy-theme";
-        const DEFAULT_THEME = "zai-dark";
-        const BROWSER_THEME_COLORS = {
-          dark: "#161616",
-          light: "#f8f8f8",
-        };
-        const BOOTSTRAP_SNAPSHOT_KEY = "aibuddy:web-remote-control:bootstrap-shell";
-
-        const normalizeResolvedTheme = (theme) => {
-          if (theme === "dark") return "dark";
-          if (theme === "light") return "light";
-          if (theme === "zai-dark") return "dark";
-          if (theme === "zai-light") return "light";
-          return theme;
-        };
-
-        const syncBrowserThemeSurface = (theme) => {
-          document.documentElement.setAttribute("data-aibuddy-browser-theme-surface", theme);
-          document.documentElement.style.colorScheme = theme;
-          document
-            .querySelector('meta[name="theme-color"]')
-            ?.setAttribute("content", BROWSER_THEME_COLORS[theme]);
-          document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", theme);
-        };
-
+        // 切换工作区可以复用浅色启动壳，旧深色快照不能覆盖首帧。
+        const key = "aibuddy:web-remote-control:bootstrap-shell";
         try {
-          let bootstrapTheme = null;
-          const bootstrapSnapshotRaw = window.sessionStorage.getItem(BOOTSTRAP_SNAPSHOT_KEY);
-          if (bootstrapSnapshotRaw) {
-            window.sessionStorage.removeItem(BOOTSTRAP_SNAPSHOT_KEY);
-            try {
-              const snapshot = JSON.parse(bootstrapSnapshotRaw);
-              if (snapshot && typeof snapshot === "object") {
-                const normalizedTheme = snapshot.theme === "dark" ? "dark" : "light";
-                bootstrapTheme = normalizedTheme;
-                document.documentElement.style.setProperty(
-                  "--aibuddy-bootstrap-bg",
-                  typeof snapshot.background === "string"
-                    ? snapshot.background
-                    : normalizedTheme === "dark"
-                      ? "#0f172a"
-                      : "#f8fafc",
-                );
-                document.documentElement.style.setProperty(
-                  "--aibuddy-bootstrap-fg",
-                  typeof snapshot.foreground === "string"
-                    ? snapshot.foreground
-                    : normalizedTheme === "dark"
-                      ? "#e2e8f0"
-                      : "#334155",
-                );
-                if (typeof snapshot.border === "string") {
-                  document.documentElement.style.setProperty(
-                    "--aibuddy-bootstrap-border",
-                    snapshot.border,
-                  );
-                }
-                if (typeof snapshot.card === "string") {
-                  document.documentElement.style.setProperty(
-                    "--aibuddy-bootstrap-card",
-                    snapshot.card,
-                  );
-                }
-              }
-            } catch {
-              // ignore invalid snapshot
-            }
-          }
-
-          const saved = localStorage.getItem(STORAGE_KEY) || DEFAULT_THEME;
-          const resolved =
-            saved === "system"
-              ? window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light"
-              : normalizeResolvedTheme(saved);
-          const fallbackTheme = resolved === "dark" ? "dark" : "light";
-          const finalTheme = bootstrapTheme ?? fallbackTheme;
-          document.documentElement.setAttribute("data-aibuddy-bootstrap-theme", finalTheme);
-          syncBrowserThemeSurface(finalTheme);
-          if (finalTheme === "dark") {
-            document.documentElement.classList.add("dark");
+          const raw = window.sessionStorage.getItem(key);
+          if (!raw) return;
+          window.sessionStorage.removeItem(key);
+          const snapshot = JSON.parse(raw);
+          if (snapshot?.theme !== "light") return;
+          for (const [name, value] of Object.entries({
+            bg: snapshot.background,
+            fg: snapshot.foreground,
+            border: snapshot.border,
+            card: snapshot.card,
+          })) {
+            if (typeof value === "string")
+              document.documentElement.style.setProperty("--aibuddy-bootstrap-" + name, value);
           }
         } catch {
-          document.documentElement.setAttribute("data-aibuddy-bootstrap-theme", "dark");
-          syncBrowserThemeSurface("dark");
-          document.documentElement.classList.add("dark");
+          // 无法读取会话缓存时沿用浅色默认值。
         }
       })();
     </script>
@@ -117,8 +52,8 @@
       }
 
       body {
-        background: var(--aibuddy-bootstrap-bg, var(--color-background, #0f172a));
-        color: var(--aibuddy-bootstrap-fg, var(--color-foreground, #e2e8f0));
+        background: var(--aibuddy-bootstrap-bg, var(--color-background, #f8fafc));
+        color: var(--aibuddy-bootstrap-fg, var(--color-foreground, #334155));
         font-family:
           Inter,
           -apple-system,
@@ -127,22 +62,11 @@
           sans-serif;
       }
 
-      html[data-aibuddy-bootstrap-theme="light"] body {
-        background: var(--aibuddy-bootstrap-bg, var(--color-background, #f8fafc));
-        color: var(--aibuddy-bootstrap-fg, var(--color-foreground, #334155));
-      }
-
       html[data-aibuddy-browser-theme-surface],
       html[data-aibuddy-browser-theme-surface] body,
       html[data-aibuddy-browser-theme-surface] #root {
         /* 修复原因：共享 UI 样式为 Electron vibrancy 强制透明根背景；浏览器入口必须用语义背景
            覆盖该桌面专属行为，否则浏览器工具栏、overscroll 和页面画布会回退为系统白色。 */
-        background: var(--color-background, var(--aibuddy-bootstrap-bg, #161616)) !important;
-      }
-
-      html[data-aibuddy-browser-theme-surface="light"],
-      html[data-aibuddy-browser-theme-surface="light"] body,
-      html[data-aibuddy-browser-theme-surface="light"] #root {
         background: var(--color-background, var(--aibuddy-bootstrap-bg, #f8f8f8)) !important;
       }
 
@@ -152,12 +76,6 @@
         justify-content: center;
         width: 100%;
         height: 100%;
-        /* Bugfix: UI 全局样式会把 body/#root 置为透明，预渲染壳必须自己承接主题背景，否则深色主题会露出浏览器白底。 */
-        background: var(--aibuddy-bootstrap-bg, var(--color-background, #0f172a));
-        color: var(--aibuddy-bootstrap-fg, var(--color-foreground, #e2e8f0));
-      }
-
-      html[data-aibuddy-bootstrap-theme="light"] .aibuddy-boot-loading {
         background: var(--aibuddy-bootstrap-bg, var(--color-background, #f8fafc));
         color: var(--aibuddy-bootstrap-fg, var(--color-foreground, #334155));
       }

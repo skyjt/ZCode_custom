@@ -8,6 +8,8 @@ import {
   BuddySideSessions,
 } from "@/project-sidebar/ProjectSidebarNavigation.js";
 import { BuddyAutomationOverview } from "@/project-sidebar/BuddyAutomationOverview.js";
+import { BuddyWelcome, BuddyExamples } from "@/v4/ConversationDraftEmptyState.js";
+import { getConversationContentWidthClassName } from "@/v4/conversationLayout.js";
 import { BuddyTaskIcon } from "@/components/TaskTitleOverflowText.js";
 import { selectProjectRows } from "@/project-sidebar/view.js";
 import { projectGroupedNodes } from "@/project-sidebar/grouped-view.js";
@@ -105,6 +107,11 @@ describe("Buddy desktop navigation", () => {
       />,
     );
     expect(get("buddy-open")).toBeNull();
+    expect(document.body.textContent).toContain("手动");
+  });
+  it("keeps installed extension navigation without the marketplace", () => {
+    mount(<ProjectSidebarNavigation props={{ workspacePath: "/work" }} onCreate={vi.fn()} />);
+    expect(get("plugin-store-sidebar-open")).toBeNull();
     expect(document.body.textContent).toContain("手动");
   });
   it("keeps the Buddy icon visible and prevents duplicate clicks while the host opens", () => {
@@ -261,4 +268,42 @@ it("Buddy 的审批保留允许和拒绝，不从对话切换权限", () => {
     pendingPermissionToLegacyRequest(id, prompt).options.map((option) => option.optionId);
   expect(actions("sess_buddy_main_" + "a".repeat(32))).toEqual(["allowOnce", "deny"]);
   expect(actions("project")).toEqual(["allowOnce", "deny", "fullAccess"]);
+});
+
+describe("Buddy 独立主对话", () => {
+  it("三个本地示例只回填草稿，不提交表单", () => {
+    const insert = vi.fn();
+    const submit = vi.fn();
+    mount(
+      <form onSubmit={submit}>
+        <BuddyWelcome />
+        <BuddyExamples onInsert={insert} />
+      </form>,
+    );
+    expect(get("buddy-welcome").querySelector("svg")).not.toBeNull();
+    expect(get("buddy-welcome").textContent).toContain("Buddy");
+    const buttons = get("buddy-examples").querySelectorAll("button");
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) {
+      expect(button.type).toBe("button");
+      act(() => button.click());
+    }
+    expect(insert.mock.calls.flat()).toEqual([
+      expect.stringContaining("提醒"),
+      expect.stringContaining("上次"),
+      expect.stringContaining("材料"),
+    ]);
+    expect(submit).not.toHaveBeenCalled();
+  });
+  it("仅 Buddy 历史采用阅读列，普通项目和空白会话的宽度保持不变", () => {
+    expect(getConversationContentWidthClassName({ centeredEmptyLayout: false })).toBe(
+      "w-full max-w-6xl",
+    );
+    expect(
+      getConversationContentWidthClassName({ centeredEmptyLayout: true, buddyChat: true }),
+    ).toBe("max-w-2xl");
+    expect(
+      getConversationContentWidthClassName({ centeredEmptyLayout: false, buddyChat: true }),
+    ).toBe("w-full max-w-3xl");
+  });
 });

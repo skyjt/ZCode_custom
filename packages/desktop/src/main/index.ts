@@ -14,7 +14,7 @@ import { createLocalTtftExporter } from "./localTtftExporter.js";
 /* eslint-disable max-lines */
 import "./desktopEarlyDataBaseDirBootstrap.js";
 import "./desktopEarlyChromiumHardwareAccelerationBootstrap.js";
-import { powerMonitor, powerSaveBlocker } from "electron";
+import { nativeTheme, powerMonitor, powerSaveBlocker } from "electron";
 import { crashCapturePaths } from "./appCrashCaptureBootstrap.js";
 import { armsInitPromise } from "./appARMSBootstrap.js";
 import {
@@ -83,9 +83,6 @@ import {
   getAIbuddyDataRootDir,
   normalizeRuntimeProcessEnv,
   setDataBaseDir,
-  migrateApplicationStorage,
-  resolveDefaultAIbuddyAgentCommand,
-  startupStorage,
 } from "@aibuddy/services/node";
 import {
   desktopMenuMessageIds,
@@ -2400,7 +2397,7 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
       if (host) extensionHostSupervisor?.trackWindowHost(host);
     },
     awaitFirstHostSpawnDecision,
-    spawnHostProcess: (win, label, initMessage) =>
+    spawnHostProcess: (win, label, initMessage, onPortReady) =>
       spawnHostProcess(
         win,
         label,
@@ -2463,6 +2460,7 @@ function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
           },
         },
         {
+          onPortReady,
           taskRealtime: {
             workspaceKeys: windowWorkspaceMap.get(win.id) ?? [],
             onHostId: (hostId) => {
@@ -2644,6 +2642,7 @@ app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
 });
 
 app.whenReady().then(async () => {
+  nativeTheme.themeSource = "light";
   markMainLaunchAppReady();
   await prepareLocalDictionaries();
   installRequestSecurityDiagnostics(session.defaultSession.webRequest, logger);

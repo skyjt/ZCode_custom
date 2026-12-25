@@ -1,13 +1,13 @@
 import { isBuddyMainSessionId, isBuddyWorkSessionId } from "@aibuddy/shared";
 import { getLocalTtftObserver } from "@/v4/telemetry/local-ttft/contract.js";
 import { GenUiMessageResponse } from "@/gen-ui/index.js";
+import { BuddyAvatar } from "@/components/ui/AIbuddyAboutLogo.js";
 import { ConversationUserInputBubble } from "@/v4/ConversationUserInputBubble.js";
 import { expandTopicInputMessages } from "@/v4/topicInputMessages.js";
 import { ConnectedBotGroupDeliveryAction } from "@/v4/BotGroupDeliveryAction.js";
 /* oxlint-disable eslint(max-lines) -- v4 逐行 row 渲染分发集中收口（每种 row 一个 memo 叶子 + timelineMarker 分隔线），拆分会打散行类型对照。 */
 import { useIsOfficeMode } from "@/hooks/useInterfaceMode.js";
 import {
-  useId,
   type ComponentProps,
   memo,
   useCallback,
@@ -1567,73 +1567,6 @@ export const ConversationAssistantTextActions = memo(function ConversationAssist
   );
 });
 
-const BuddyAvatar = memo(function BuddyAvatar() {
-  const id = "paint" + useId().replace(/[^a-zA-Z0-9]/g, "");
-  return (
-    <svg
-      className="buddy-avatar size-7 shrink-0"
-      role="img"
-      aria-label="Buddy"
-      viewBox="0 0 50 50"
-      stroke="none"
-      fill="none"
-    >
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0.25" y2="1">
-          <stop stopColor="#c9fff0" />
-          <stop offset=".55" stopColor="#70edd1" />
-          <stop offset="1" stopColor="#31beab" />
-        </linearGradient>
-      </defs>
-      <g className="shell">
-        <path d="M25 14V7" stroke="#183537" strokeWidth="3.2" strokeLinecap="round" />
-        <circle cx="25" cy="5.5" r="4.3" stroke="#183537" strokeWidth="1.8" fill="#ff8166" />
-        <path d="M24 4.2h.5" stroke="#fff1dd" strokeWidth="2" strokeLinecap="round" />
-        <rect
-          x="1.3"
-          y="23"
-          width="47.4"
-          height="13.4"
-          rx="5.3"
-          fill="#39c8af"
-          stroke="#183537"
-          strokeWidth="2.2"
-        />
-        <path
-          d="M5.8 27.5C5.8 16.6 12.5 11.4 25 11.4S44.2 16.6 44.2 27.5V32C44.2 41.1 38 45 25 45S5.8 41.1 5.8 32Z"
-          fill={"url(#" + id + ")"}
-          stroke="#183537"
-          strokeWidth="2.4"
-        />
-        <path
-          d="M12 18.8Q16 14.8 23 14.9"
-          stroke="white"
-          opacity=".84"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-        <rect x="9.8" y="19.2" width="30.4" height="20.5" rx="9.7" fill="#142d34" />
-        <g className="eyes" fill="#cefff6">
-          <rect x="16.5" y="24.7" width="4.1" height="7.2" rx="2.05" />
-          <rect x="29.4" y="24.7" width="4.1" height="7.2" rx="2.05" />
-        </g>
-        <path
-          d="M22 33.1Q25 36.6 28 33.1"
-          stroke="#8fefdd"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <path
-          d="M14.3 32.2h1.4m18.6 0h1.4"
-          stroke="#fa9a86"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </g>
-    </svg>
-  );
-});
-
 const AssistantTextRowView = memo(function AssistantTextRowView({
   row,
   context,
@@ -1726,7 +1659,7 @@ const AssistantTextRowView = memo(function AssistantTextRowView({
   return (
     <RowShell rowId={row.rowId} className="group/assistant-row">
       {isBuddyMainSessionId(context.sessionId) || isBuddyWorkSessionId(context.sessionId) ? (
-        <div className="mb-1 flex items-center gap-1.5 text-ui-caption font-medium text-foreground-muted">
+        <div className="mb-2 flex items-center gap-2 text-ui-base font-semibold text-foreground">
           <BuddyAvatar /> Buddy
         </div>
       ) : null}

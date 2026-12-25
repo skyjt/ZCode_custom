@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
@@ -38,6 +39,19 @@ export function restoreTargetNodePtyPrebuild({ desktopPackageRoot, targetPlatfor
     throw new Error(`node-pty 预编译产物恢复失败: ${targetBinaryPath}`);
 
   console.log(`[beforePack] node-pty prebuild restored: ${targetBinaryPath}`);
+}
+
+/** 只操作被解开的 ASAR 临时副本，不改开发环境或其他平台共用的 node-pty。 */
+export async function stageLinuxNodePtyBinding(stagingDir, platformKey) {
+  if (!platformKey.startsWith("linux-")) return false;
+  // 官方 1.1 的 JS 只传三参，Linux 预编译绑定还需要像素宽高，resize 会一直抛错。
+  // 同一平台包的 Unix 适配器会为未指定的像素尺寸传 0，业务层仍按列、行调用。
+  const sourceLib = dirname(require.resolve(`@lydell/node-pty-${platformKey}`));
+  await copyFile(
+    resolve(sourceLib, "unixTerminal.js"),
+    resolve(stagingDir, "node_modules/node-pty/lib/unixTerminal.js"),
+  );
+  return true;
 }
 
 export function resolveSourceNodePtyPrebuildPath({ sourcePackageName, platformKey }) {

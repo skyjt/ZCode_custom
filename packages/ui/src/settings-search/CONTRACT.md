@@ -7,3 +7,4 @@
 - 定位不操作控件，不保存配置，不更改 Host 或 workspace。查询与关闭对话框没有持久化副作用。
 - 新固定设置行在 settingsSearchIndex 中登记翻译 id、所属分类、说明和可见条件，并把相同 id 传给 SettingsRow。动态用户资源和条件授权操作由原页面管理。
 - 通过 index.ts 公开组件、定位上下文和 hook；contract.ts 公开导航结果与定位 id 类型。内部匹配与索引不作为其他模块的业务状态源。
+- 搜索内容实际挂载后才生成索引和结果。分区按需加载时，定位目标仍由 SettingsPage 跨加载过程持有，设置行实际挂载才消费目标。详见[设置按需加载](../../../../specs/settings-on-demand.md)。

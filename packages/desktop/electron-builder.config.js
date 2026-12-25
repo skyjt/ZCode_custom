@@ -20,6 +20,7 @@ import { collectRuntimeModuleClosureEntries } from "./scripts/runtime-dependency
 import {
   resolvePackagedNodePtyPrebuildPath,
   restoreTargetNodePtyPrebuild,
+  stageLinuxNodePtyBinding,
 } from "./scripts/node-pty-package-assets.mjs";
 import { cleanupPackagedSourcemaps } from "./scripts/packaged-sourcemap-cleanup.mjs";
 import { pruneIncompatiblePlatformPackages } from "./scripts/packaged-platform-dependency-prune.mjs";
@@ -499,6 +500,8 @@ async function stripPackagedSourcemapReferences(context) {
         targetPlatformKey: targetPlatform.key,
         runAsarCommand,
       }),
+    prepareStagingDirectory: (stagingDir) =>
+      stageLinuxNodePtyBinding(stagingDir, targetPlatform.key),
     pruneStagingDirectory:
       targetPlatform.key === "win32-x64" &&
       process.env.AIBUDDY_PRUNE_PACKAGED_PLATFORM_DEPENDENCIES === "1"

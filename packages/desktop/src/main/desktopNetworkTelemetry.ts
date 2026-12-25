@@ -26,6 +26,8 @@ interface NetworkGlobalContext {
   armsEnv: ReturnType<typeof mapAIbuddyEnvToArmsRumEnv>;
 }
 
+// 停止定时清空时也要停止写入统计桶，避免离线版积累无接收方的样本。
+const reportNetworkMetrics = Boolean(armsRum || process.env.AIBUDDY_E2E_RUN_ID);
 let globalContext: NetworkGlobalContext | null = null;
 let reportTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -125,7 +127,7 @@ function flushNetworkReports(logger: NetworkLogger): void {
 export function ingestArmsApiEventsFromBatch(
   events: Array<Record<string, unknown>> | undefined,
 ): void {
-  if (!events?.length) {
+  if (!reportNetworkMetrics || !events?.length) {
     return;
   }
   for (const event of events) {
@@ -134,6 +136,7 @@ export function ingestArmsApiEventsFromBatch(
 }
 
 export function ingestHostNetworkObservations(observations: NetworkObservation[]): void {
+  if (!reportNetworkMetrics) return;
   for (const observation of observations) {
     recordNetworkObservation(observation);
   }
@@ -147,6 +150,7 @@ export function noteWebRemoteRelayConnectAttempt(
   ok: boolean,
   options?: { error?: unknown; attempt?: number },
 ): void {
+  if (!reportNetworkMetrics) return;
   recordNetworkObservation({
     transport: "websocket",
     interface: WEB_REMOTE_RELAY_INTERFACE,
@@ -158,6 +162,7 @@ export function noteWebRemoteRelayConnectAttempt(
 }
 
 export function noteWebRemoteRelayReconnect(): void {
+  if (!reportNetworkMetrics) return;
   recordNetworkObservation({
     transport: "websocket",
     interface: WEB_REMOTE_RELAY_INTERFACE,
@@ -193,6 +198,7 @@ export function configureDesktopNetworkTelemetry(context: NetworkGlobalContext):
 export function registerDesktopNetworkTelemetry(logger: NetworkLogger): void {
   stopDesktopNetworkTelemetry();
   resetNetworkTelemetryAggregator();
+  if (!reportNetworkMetrics) return;
 
   reportTimer = setInterval(() => {
     try {

@@ -16,7 +16,7 @@ describe("bundled Plugin Creator", () => {
     const definition = OFFICIAL_PLUGIN_DEFINITIONS.find((item) => item.name === "plugin-creator");
     expect(definition).toMatchObject({
       defaultEnabled: true,
-      version: "0.1.1",
+      version: "0.1.2",
       listing: { displayName_i18n: { "zh-CN": "插件创建器" } },
     });
     const root = fileURLToPath(new URL("../../plugin-creator-plugin/", import.meta.url));
@@ -26,6 +26,15 @@ describe("bundled Plugin Creator", () => {
     const skill = await readFile(join(root, "skills/plugin-creator/SKILL.md"), "utf8");
     expect(skill).toContain("name: plugin-creator");
     expect(skill).toContain("aibuddy plugins validate");
+    expect(skill).toContain("plugins.dirs");
+    expect(skill).not.toContain("Plugin Marketplace");
+    const usage = await readFile(
+      join(root, "skills/plugin-creator/references/installing-and-updating.md"),
+      "utf8",
+    );
+    expect(usage).toContain("Settings → Plugins");
+    expect(usage).toContain("Trust");
+    expect(usage).not.toContain("添加插件市场");
   });
   it("provides Chinese descriptions for all bundled entries", () => {
     for (const definition of OFFICIAL_PLUGIN_DEFINITIONS) {

@@ -8,6 +8,7 @@ import { create } from "zustand";
 import type { IBroadcastService, BroadcastMessage } from "@aibuddy/services";
 import type { OAuthProviderId, UserInfo } from "@aibuddy/shared";
 import type { CodingPlanResetType } from "@aibuddy/shared";
+import { CODE_PREVIEW_THEME_OPTIONS } from "@/lib/codePreviewPreferences.js";
 import type { CodePreviewSettings } from "@/lib/codePreviewSettings.js";
 import type {
   CodingPlanQuotaResetUiEntries,
@@ -37,7 +38,7 @@ import {
   persistTaskNotificationSoundEnabled,
 } from "@/lib/taskNotificationPreferences.js";
 import type { Theme } from "../useTheme.js";
-import { applyTheme, normalizeThemePreference, resolveTheme } from "../useTheme.js";
+import { applyTheme, APP_THEME } from "../useTheme.js";
 
 import {
   INTERFACE_MODE_STORAGE_KEY,
@@ -109,6 +110,9 @@ function loadCodePreviewSettings(): CodePreviewSettings {
     return {
       ...DEFAULT_CODE_PREVIEW_SETTINGS,
       ...parsed,
+      lightTheme:
+        CODE_PREVIEW_THEME_OPTIONS.find((option) => option.value === parsed.lightTheme)?.value ??
+        DEFAULT_CODE_PREVIEW_SETTINGS.lightTheme,
       fontSizePx:
         typeof parsed.fontSizePx === "number"
           ? Math.min(20, Math.max(12, Math.round(parsed.fontSizePx)))
@@ -252,7 +256,6 @@ export interface AIbuddyState {
 // ============================================================================
 
 const BROADCAST_FIELDS = new Set([
-  "theme",
   "locale",
   "uiFontSizePx",
   "fontSmoothingEnabled",
@@ -262,7 +265,6 @@ const BROADCAST_FIELDS = new Set([
 ]);
 
 type BroadcastField =
-  | "theme"
   | "locale"
   | "uiFontSizePx"
   | "fontSmoothingEnabled"
@@ -293,8 +295,6 @@ export function createAIbuddyStore(
   /** 标记：正在应用来自广播的更新，此时不再重复广播（防止循环） */
   let applyingBroadcast = false;
   let loginEntryRequestSeq = 0;
-  let cleanupSystemThemeListener: (() => void) | null = null;
-  let syncSystemThemeListener = (_theme: Theme) => {};
 
   const useStore = create<AIbuddyState>()((set, get) => ({
     interfaceMode: normalizeInterfaceMode(readSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY)),
@@ -309,17 +309,8 @@ export function createAIbuddyStore(
       writeSafeLocalStorage(INTERFACE_MODE_STORAGE_KEY, interfaceMode);
       set({ interfaceMode });
     },
-    // 默认主题统一收敛到 Zai dark，避免首次启动时 store 与其他主题入口表现不一致。
-    // 仍然优先尊重 localStorage 中已保存的用户选择，不覆盖已有偏好。
-    theme: normalizeThemePreference((readSafeLocalStorage("aibuddy-theme") as Theme) || "zai-dark"),
-    setTheme: (theme: Theme) => {
-      const normalizedTheme = normalizeThemePreference(theme);
-      writeSafeLocalStorage("aibuddy-theme", normalizedTheme);
-      syncSystemThemeListener(normalizedTheme);
-      applyTheme(normalizedTheme);
-
-      set({ theme: normalizedTheme });
-    },
+    theme: APP_THEME,
+    setTheme: applyTheme,
 
     locale: readSafeLocalStorage("aibuddy-locale") || "zh-CN",
     setLocale: (locale: string) => {
@@ -484,41 +475,6 @@ export function createAIbuddyStore(
     clearOnboardingDialogRequest: () => set({ onboardingDialogRequested: false }),
   }));
 
-  syncSystemThemeListener = (theme: Theme) => {
-    cleanupSystemThemeListener?.();
-    cleanupSystemThemeListener = null;
-
-    if (theme !== "system" || typeof window === "undefined") {
-      return;
-    }
-
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleSystemThemeChange = () => {
-      if (useStore.getState().theme !== "system") {
-        return;
-      }
-
-      // system 模式需要持续订阅系统亮暗变化，不能只在切换到 system 的瞬间应用一次。
-      // 否则用户后续切系统主题时，DOM 上的 dark class 不会同步更新，看起来就像“跟随系统失效”。
-      applyTheme("system");
-    };
-
-    if (typeof mediaQuery.addEventListener === "function") {
-      mediaQuery.addEventListener("change", handleSystemThemeChange);
-      cleanupSystemThemeListener = () => {
-        mediaQuery.removeEventListener("change", handleSystemThemeChange);
-      };
-      return;
-    }
-
-    // 某些 Electron / Chromium 组合仍然只支持旧版 MediaQueryList listener API。
-    // 如果这里只调用 addEventListener，system 模式切系统主题时会完全收不到通知。
-    mediaQuery.addListener(handleSystemThemeChange);
-    cleanupSystemThemeListener = () => {
-      mediaQuery.removeListener(handleSystemThemeChange);
-    };
-  };
-
   // Zustand v5 的 setState 在 replace=true/false 上使用了不同重载，
   // 之前直接包一层并透传 replace，会在严格类型下落到互不兼容的签名分支。
   // 这里改成订阅状态变化后再广播，只比较真正需要跨窗口同步的字段，逻辑更直观，也避免重载冲突。
@@ -558,9 +514,7 @@ export function createAIbuddyStore(
     try {
       // 调用对应的 setter，确保副作用（localStorage、DOM）也执行
       const state = useStore.getState();
-      if (field === "theme" && typeof msg.payload === "string") {
-        state.setTheme(msg.payload as Theme);
-      } else if (field === "locale" && typeof msg.payload === "string") {
+      if (field === "locale" && typeof msg.payload === "string") {
         state.setLocale(msg.payload);
       } else if (
         field === "interfaceMode" &&
@@ -581,15 +535,9 @@ export function createAIbuddyStore(
     }
   });
 
-  syncSystemThemeListener(useStore.getState().theme);
   applyTheme(useStore.getState().theme);
   applyUiFontSizePx(useStore.getState().uiFontSizePx);
   applyFontSmoothing(useStore.getState().fontSmoothingEnabled);
-  document.documentElement.classList.toggle(
-    "dark",
-    resolveTheme(useStore.getState().theme) === "dark",
-  );
-
   return useStore;
 }
 

@@ -7,6 +7,7 @@ import type { FileContents, FileDiffOptions } from "@pierre/diffs";
 import { MultiFileDiff, PatchDiff } from "@pierre/diffs/react";
 
 import { cn } from "@/components/lib/utils.js";
+import { ViewerWorkers } from "@/root/DiffsWorkerPoolProvider.js";
 import { DIFFS_PREFERRED_HIGHLIGHTER } from "@/lib/diffsHighlighterEngine.js";
 
 type DiffViewerStyle = CSSProperties & {
@@ -132,7 +133,7 @@ function DiffViewerComponent(props: DiffViewerProps) {
       style={viewerStyle}
       {...divProps}
     >
-      {diffNode}
+      <ViewerWorkers disabled={disableWorkerPool}>{diffNode}</ViewerWorkers>
     </div>
   );
 }

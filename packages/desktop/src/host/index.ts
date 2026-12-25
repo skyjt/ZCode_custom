@@ -1,6 +1,10 @@
 import { resolvePreinstalledToolsRelease } from "@aibuddy/shared/preinstalled-tools";
 import { resolvePreinstalledToolsBinDir } from "@aibuddy/shared/preinstalled-tools/node";
-import { AIBUDDY_PRODUCT_FLAVOR, resolveAIbuddyRuntimeEnv } from "@aibuddy/shared";
+import {
+  AIBUDDY_ARMS_RUM_ENDPOINT,
+  AIBUDDY_PRODUCT_FLAVOR,
+  resolveAIbuddyRuntimeEnv,
+} from "@aibuddy/shared";
 import { normalizeRemoteConnectionError, sanitizeRemoteConnectionLog } from "@aibuddy/shared";
 import { createCredentialCipherBridge } from "@aibuddy/shared/credential-security";
 import { join } from "node:path";
@@ -1296,7 +1300,9 @@ async function dispatchManualAutomationRun(params: {
 // Node warning 不是远端连接失败，改成结构化 warn，避免默认 stderr 被误染成 error。
 process.on("warning", (warning) => logger.warn(`${warning.name}: ${warning.message}`));
 
-registerHostNetworkTelemetry(parentPort);
+// 离线版没有网络指标出口，逐次装饰 RPC、入队、跨进程汇总都无效。资源管理器的手动抓取独立运行。
+const reportNetworkMetrics = Boolean(AIBUDDY_ARMS_RUM_ENDPOINT || process.env.AIBUDDY_E2E_RUN_ID);
+if (reportNetworkMetrics) registerHostNetworkTelemetry(parentPort);
 // Host 进程自身的 60 秒采样：一次读数两个出口——门控后写本地
 // `[memory]` 行，同一次读数换算成 HostResourceSample 经 parentPort 送 main 作 heap 来源。
 // services 计数器由各 service 工厂自注册。
@@ -1762,7 +1768,7 @@ function warmUpAIbuddyAgent(
   services: ServiceCollection,
   context: { workspacePath?: string; workspaceIdentity?: string },
   reason: string,
-): void {
+): Promise<void> | undefined {
   if (!context.workspacePath) {
     return;
   }
@@ -1772,7 +1778,7 @@ function warmUpAIbuddyAgent(
   if (!aibuddySessionService) {
     return;
   }
-  void aibuddySessionService
+  return aibuddySessionService
     .initializeWorkspace({
       workspacePath,
       ...(workspaceIdentity ? { workspaceIdentity } : {}),
@@ -1802,7 +1808,7 @@ function warmUpAIbuddyAgent(
     });
 }
 
-// 后台输出轮询仍需独立的 debug logger，不能随其他日志调用方移除而丢失工厂导入。
+// 快速 RPC 只在开发调试时输出，沿用 ServiceLogger 的生产门控。
 const rpcDebugLogger = createServiceLogger("rpc");
 
 function logRpc(message: string, ...args: unknown[]): void {
@@ -2637,7 +2643,8 @@ const windowHostControllerRuntime = createWindowHostControllerRuntime({
             workspaceIdentity: scope.workspaceIdentity,
           },
           taskService:
-            connection?.services.aibuddyTaskService ?? registered!.services.get(IAIbuddyTaskService),
+            connection?.services.aibuddyTaskService ??
+            registered!.services.get(IAIbuddyTaskService),
           agentService:
             connection?.services.aibuddyAgentService ??
             registered!.services.getOptional(IAIbuddyAgentService),
@@ -2854,7 +2861,9 @@ function exposeServicesOnMessagePort(
   logger.info(`creating ChannelServer (deferInit=${deferInit})`);
   const rawServer = new ChannelServer(protocol, "host", 1000, deferInit);
   const loggedServer = new LoggingChannelServer(rawServer, logRpc);
-  const server = new NetworkTelemetryChannelServer(loggedServer);
+  const server = reportNetworkMetrics
+    ? new NetworkTelemetryChannelServer(loggedServer)
+    : loggedServer;
   const agentService = services.getOptional(IAIbuddyAgentService);
   const connectionContext = { connectionId: `host-rpc-${randomUUID()}`, clientMode };
   const connectionScope = agentService
@@ -3702,7 +3711,9 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
   if (msg.type === HostMessageTypes.SessionMessageDeliveryResult) {
     const aibuddyTaskService = activeServices?.getOptional(IAIbuddyTaskService);
     if (!aibuddyTaskService) {
-      logger.warn("session message delivery result received before AIbuddy task service initialized");
+      logger.warn(
+        "session message delivery result received before AIbuddy task service initialized",
+      );
       return;
     }
     void aibuddyTaskService.sendSessionMessageDeliveryResult(msg.result).catch((error) => {
@@ -4688,13 +4699,13 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
               : [];
         // Main 已把启动预热限制为 active workspace 1 个；Host 必须显式消费这份固定名单，
         // 不能让后续 task-list observer 再隐式扩大，也不能因失败扫描补位。
-        agentWarmupTargets.forEach((target, index) => {
+        const warmups = agentWarmupTargets.map((target, index) =>
           warmUpAIbuddyAgent(
             services,
             target,
             `local host init (${index + 1}/${agentWarmupTargets.length})`,
-          );
-        });
+          ),
+        );
         logger.info("exposing services on ChannelServer...");
         if (!basePortClosed)
           windowHostAttachmentRegistry.attach({
@@ -4706,8 +4717,8 @@ parentPort.on("message", async (e: Electron.MessageEvent) => {
           });
         logWindowHostTopology("base-attachment-ready");
         logger.info("local services ready, all channels registered");
-        // 服务就绪后请 Main 牵线扩展进程（首个就绪的 Window Host 会拉起它）。
-        windowHostExtensions.announceReady();
+        // 后台清单会另开一个管理 CLI，错开活动工作区的冷启动，不能阻塞服务或用户输入。
+        windowHostExtensions.announceReady(Promise.allSettled(warmups));
         // URL Host 复用相同启动开关与 Registry；项目发现不创建 logical workspace/Agent。
         void runStartupReconnectBatch({
           getSettings: () => services.get(ISettingService).get(),

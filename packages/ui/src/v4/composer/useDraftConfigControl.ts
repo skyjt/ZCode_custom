@@ -442,7 +442,11 @@ export function useDraftConfigControl(params: {
   const effectiveSelection = useMemo(() => {
     if (buddyChat)
       return modelSelectionView && sharedSettings && !sessionConfigPending
-        ? resolveBuddyChatModel(modelSelectionView, sharedSettings.buddyModel)
+        ? resolveBuddyChatModel(
+            modelSelectionView,
+            sharedSettings.buddyModel,
+            sharedSettings.buddyReasoningLevel,
+          )
         : undefined;
     return modelSelectionView && !sessionConfigPending
       ? (modelSelectionView.effectiveSelection ?? undefined)

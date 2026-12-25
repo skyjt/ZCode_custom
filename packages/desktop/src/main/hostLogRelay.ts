@@ -49,7 +49,7 @@ export function createHostLogRelay(
     logger.info(`[host-stdout] (${label}):`, rawLog.message);
   }
 
-  function emitStructuredLog(entry: EmitStructuredLogEntry): void {
+  function emitStructuredLog(entry: HostStructuredLog): void {
     const line = `[host-log] (${label}) [${entry.source}] ${entry.message}`;
     if (entry.level === "error") {
       logger.error(line);
@@ -84,7 +84,9 @@ export function createHostLogRelay(
     onStructuredLog(entry: HostStructuredLog): void {
       hasStructuredLog = true;
       rawLogs.length = 0;
-      const structuredEntry = {
+      emitStructuredLog(entry);
+      // 本地 Host 的日志只交给主日志，逐条格式化本地时间会阻塞启动期间的大量同步 IPC。
+      emitStructuredLogToRenderer?.({
         ...entry,
         timestamp: new Date().toLocaleTimeString(undefined, {
           hour12: false,
@@ -92,9 +94,7 @@ export function createHostLogRelay(
           minute: "2-digit",
           second: "2-digit",
         }),
-      } satisfies EmitStructuredLogEntry;
-      emitStructuredLog(structuredEntry);
-      emitStructuredLogToRenderer?.(structuredEntry);
+      });
     },
 
     flushRawLogs(): void {

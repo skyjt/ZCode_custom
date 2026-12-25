@@ -8,7 +8,7 @@ export interface DraftSuggestedPluginFlow {
   operationId: string;
   plugin: { stableId: string; label: string };
   result?: AIbuddyPluginsResolveSuggestedReferenceResult;
-  stage: "checking" | "missing" | "disabled" | "unavailable";
+  stage: "checking" | "disabled" | "unavailable";
 }
 
 export interface DraftSuggestedPluginOperation {
@@ -44,14 +44,15 @@ export function resolveDraftSuggestedPluginFlowStage(
 ): DraftSuggestedPluginFlow["stage"] {
   const { status } = result;
   if (
-    (status === "ready" || status === "disabled" || status === "missing") &&
+    (status === "ready" || status === "disabled") &&
     (result.marketplace !== AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE_ID ||
       result.sourceTrust !== "official" ||
       !result.pluginName)
   ) {
     return "unavailable";
   }
-  if (status === "missing" || status === "disabled") return status;
+  // 本地已有插件仍可启用。缺少插件时退回普通提示词，不从推荐卡触发市场安装。
+  if (status === "disabled") return status;
   return status === "ready" ? "checking" : "unavailable";
 }
 

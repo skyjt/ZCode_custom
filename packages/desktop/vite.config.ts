@@ -258,6 +258,16 @@ export default defineConfig(({ command, mode }) => {
       // 生产使用 hidden sourcemap：本地/发布流程保留 .map，不在产物里暴露映射入口。
       sourcemap: mode === "production" ? "hidden" : true,
       rollupOptions: {
+        // Electron 的 file:// 首屏原本逐个打开数百个小图标文件。只合并已引用的
+        // Lucide 模块，避免把设置、预览或其他入口的业务代码拉回主窗口。
+        output: {
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              { name: "lucide", minShareCount: 2, test: /[\\/]node_modules[\\/]lucide-react[\\/]/ },
+            ],
+          },
+        },
         // 多入口：主窗口 + 进程监控 + CUA 权限拖拽浮窗
         input: {
           index: resolve(__dirname, "src/renderer/index.html"),
