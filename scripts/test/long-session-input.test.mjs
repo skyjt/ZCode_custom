@@ -15,6 +15,7 @@ import { retainSelectionCommentsWithLiveSource } from "../../packages/ui/src/lib
 import {
   ConversationProjectionStore,
   getConversationRowsPartition,
+  hasPendingInputProjection,
 } from "../../packages/ui/src/v4/conversationProjectionStore.ts";
 import { PendingCommandRegistry } from "../../packages/ui/src/v4/pendingCommandRegistry.ts";
 import { useConversationProjection } from "../../packages/ui/src/v4/useConversationProjection.ts";
@@ -203,6 +204,21 @@ test("投影池忽略未加载的增量，较早的一条更新不遍历历史",
   assert.equal(read().rows.window[1].inputText, "已替换!");
   t.diagnostic("投影池与归约读取行号 " + reads.rowId + " 次");
   assert.ok(reads.rowId < 200);
+});
+
+test("停止后没有新输入锚点，恢复与输入框只等待尚未投影的发送和编辑", async (t) => {
+  const { store, update } = await openProjection(t, []);
+  const blocked = () => hasPendingInputProjection(store.getState().optimisticCommands);
+  store.markCommandPending({ type: "setFollowupMode", commandId: "mode", issuedAt: 0 });
+  store.markCommandPending({ type: "stop", commandId: "stop", issuedAt: 1 });
+  update({ op: "state.updated", patch: { control: { phase: "completedInterrupted" } } });
+  assert.equal(blocked(), false);
+  for (const type of ["sendText", "editUserQuery"]) {
+    store.markCommandPending({ type, commandId: type, issuedAt: 2 });
+    assert.equal(blocked(), true);
+    store.settleCommand(type);
+    assert.equal(blocked(), false);
+  }
 });
 
 test("等待 ACK 与编辑替换期间尾轮持续输出，历史段只建一次索引", async (t) => {

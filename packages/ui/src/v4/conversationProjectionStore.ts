@@ -79,6 +79,11 @@ export function requiresAcceptedInputProjection(type: string): boolean {
   return ACCEPTED_INPUT_COMMAND_TYPES.has(type);
 }
 
+/** 停止等控制命令不生成输入行，不能因其展示记录阻塞输入框或任务接续。 */
+export function hasPendingInputProjection(commands: readonly OptimisticCommand[]): boolean {
+  return commands.some((command) => requiresAcceptedInputProjection(command.type));
+}
+
 /** recovery flight 的起因。只由调用点显式给出，不从状态反推，否则日志会把两种原因混成一个。 */
 type RecoveryReason =
   | "staleAuthority"

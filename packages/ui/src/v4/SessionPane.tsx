@@ -292,6 +292,7 @@ import {
   formatConversationSubscriptionError,
   getConversationRowsPartition,
   hasOlderRows,
+  hasPendingInputProjection,
   requiresAcceptedInputProjection,
   shouldAutoLoadIncompleteLeadingTurn,
 } from "@/v4/conversationProjectionStore.js";
@@ -2612,10 +2613,12 @@ export function SessionPane({
           // target 发命令；统一 same-sub recovery 后才能基于同代 rowId/entityId 再裁决。
           commandLease?.store?.recoverFromStaleAuthority();
         }
-        // rejected/stale/failed 时若不 settle，optimistic overlay 会永久残留。
+        // 停止和跟进模式同步不产生输入行。ACK 后移除本地记录，是否已停止仍由权威 control 决定。
         if (
           commandLease &&
-          (editBlocked ||
+          (type === "stop" ||
+            type === "setFollowupMode" ||
+            editBlocked ||
             editControlAccepted ||
             (ack.status !== "accepted" && ack.status !== "duplicate"))
         ) {
@@ -6538,7 +6541,7 @@ export function SessionPane({
     !!recoverableCommand ||
     !!blockingInteractionId ||
     quotaBanner.state.blocksSubmit ||
-    !!state.optimisticCommands.length ||
+    hasPendingInputProjection(state.optimisticCommands) ||
     pendingCommandRegistry.list(sessionId).some((entry) => !entry.recoveryDismissed);
   const taskRecovery =
     sessionId &&
@@ -6563,7 +6566,7 @@ export function SessionPane({
                 !current ||
                 latest.status !== "live" ||
                 latest.projectionReady === false ||
-                latest.optimisticCommands.length ||
+                hasPendingInputProjection(latest.optimisticCommands) ||
                 current.sessionId !== sessionId ||
                 current.logEpoch !== snapshot.logEpoch ||
                 current.revision !== snapshot.revision ||
@@ -6679,9 +6682,7 @@ export function SessionPane({
       key="conversation-composer"
       // Snapshot 仍服务用量、路由与运行态；工具栏的 mode/model 只读下方 Composer Draft。
       snapshot={snapshot}
-      inputPending={state.optimisticCommands.some((command) =>
-        requiresAcceptedInputProjection(command.type),
-      )}
+      inputPending={hasPendingInputProjection(state.optimisticCommands)}
       lifecycle={state.lifecycle}
       sessionId={sessionId}
       selectionCommentEnabled={selectionCommentSupported}
