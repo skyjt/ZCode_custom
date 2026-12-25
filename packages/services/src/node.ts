@@ -496,8 +496,10 @@ import { resolveAIbuddyAgentPresentationSurface } from "./aibuddy-agent/aibuddyA
 import {
   createAIbuddyTaskServiceAdapter,
   isLocalBuddyCreation,
+  isLocalBuddyMain,
 } from "./aibuddy-agent/aibuddyTaskServiceAdapter.js";
 import { isBuddyMainSessionId } from "@aibuddy/shared";
+import { resolveBuddyChatModel } from "@aibuddy/provider";
 import { createAIbuddySessionService } from "./aibuddy-session/aibuddySessionService.js";
 import { createAIbuddyTaskIndexSyncer } from "./aibuddy-agent/aibuddyTaskIndexSyncer.js";
 import { TaskIndexRepo } from "./session/taskIndexRepo.js";
@@ -2404,6 +2406,19 @@ export function createLocalServices(options: {
       ? join(projectDataRoot(), "workspace", "buddy")
       : undefined;
   const aibuddyAgentService = createAIbuddyAgentService({
+    readBuddyChatSettings: async (target, sessionId) => {
+      // 保留 ID 不能单独授予本机 Buddy 权限，必须同时匹配 Host、目录和完整主会话身份。
+      if (!isLocalBuddyMain(buddyWorkspacePath, target, sessionId))
+        throw new Error("buddy.invalid-main-session");
+      const [settings, view] = await Promise.all([
+        settingService.get(),
+        providerRuntime.modelSelection.getView(),
+      ]);
+      return {
+        mode: settings.buddyPermissionMode ?? "build",
+        modelSelection: resolveBuddyChatModel(view, settings.buddyModel),
+      };
+    },
     credentialCipherProvider,
     reportPluginTelemetryEvent: options?.reportPluginTelemetryEvent,
     runSessionOperation: (target, operation) =>
@@ -2664,7 +2679,8 @@ export function createLocalServices(options: {
       ? { sessionRuntimePreferencesAuthority: "external" as const }
       : {
           sessionRuntimePreferencesAuthority: "local" as const,
-          resolveSessionRuntimePreferences: async (scope, localBuddy) => {
+          resolveSessionRuntimePreferences: async (scope, target, sessionId) => {
+            const localBuddy = isLocalBuddyMain(buddyWorkspacePath, target, sessionId);
             // 预算已统一，不能把可选远端配置作为本地/手机 shared-host 建会话的前置条件。
             const settings = await settingService.get();
             const modelContextBudgetStrategy = DEFAULT_AIBUDDY_MODEL_CONTEXT_BUDGET_STRATEGY;
@@ -2678,6 +2694,9 @@ export function createLocalServices(options: {
               memoryEnabled: localBuddy
                 ? settings.buddyMemoryEnabled !== false
                 : settings.memoryEnabled === true,
+              ...(localBuddy && settings.buddyMemoryEnabled !== false && settings.buddyRetrieval
+                ? { buddyRetrieval: settings.buddyRetrieval }
+                : {}),
               modelContextBudgetStrategy,
               // user-execution 只消费 Shell；共享默认策略是统一 result schema 的兼容占位，
               // 不会覆盖 runtime-materialization 阶段已经固定的 strategy。

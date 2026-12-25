@@ -13,6 +13,7 @@ import { selectProjectRows } from "@/project-sidebar/view.js";
 import { projectGroupedNodes } from "@/project-sidebar/grouped-view.js";
 import { selectBuddySidebarTree, selectBuddyWorkRows } from "@/project-sidebar/buddyWorkRows.js";
 import { attachTaskListRowActivity } from "@/v4/taskListRowActivity.js";
+import { pendingPermissionToLegacyRequest } from "@/v4/pendingInteractionAdapter.js";
 import type { ProjectTask } from "@/project-sidebar/contract.js";
 
 const view = vi.hoisted(() => ({
@@ -238,4 +239,26 @@ describe("Buddy desktop navigation", () => {
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     expect(get("buddy-empty-open")).toBeNull();
   });
+});
+
+it("Buddy 的审批保留允许和拒绝，不从对话切换权限", () => {
+  const prompt = {
+    interactionId: "restart",
+    payload: {
+      kind: "permission",
+      toolCallId: "t",
+      toolName: "run",
+      summary: "confirm",
+      detail: {},
+      modeSwitch: "fullAccessOnly",
+      options: [
+        { optionId: "allowOnce", label: "允许", kind: "allowOnce" },
+        { optionId: "deny", label: "拒绝", kind: "deny" },
+      ],
+    },
+  } as Parameters<typeof pendingPermissionToLegacyRequest>[1];
+  const actions = (id: string) =>
+    pendingPermissionToLegacyRequest(id, prompt).options.map((option) => option.optionId);
+  expect(actions("sess_buddy_main_" + "a".repeat(32))).toEqual(["allowOnce", "deny"]);
+  expect(actions("project")).toEqual(["allowOnce", "deny", "fullAccess"]);
 });

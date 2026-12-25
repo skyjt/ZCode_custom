@@ -19,6 +19,10 @@ const zhCN: Record<string, string> = {
   "codingPlan.credits.purchaseNoProducts": "当前没有可购买的加油包。",
   "codingPlan.credits.purchaseUnsupportedVersion": "当前套餐版本不支持购买加油包。",
 
+  "buddy.retryFailed": "未能重试，请检查 Buddy 设置后编辑原消息重新发送。",
+  "buddy.chatPlaceholder": "给 Buddy 发消息…",
+  "buddy.chatModelUnavailable": "Buddy 的对话模型不可用，请在 Buddy 设置中选择可用模型。",
+  "buddy.openSettings": "Buddy 设置",
   "buddy.session.readOnly": "Buddy 创建的会话，只读。需要调整时，请回到 Buddy 主对话。",
   "buddy.session.unavailable": "无法打开 Buddy。请检查本地 Agent 是否可用，然后重试。",
   "buddy.session.result": "Buddy 有新的回复，点击查看。",
@@ -3847,9 +3851,49 @@ const zhCN: Record<string, string> = {
   "settings.memory.pinned.failed": "无法读写固定要求，请检查本机目录权限后重试。",
   "settings.memory.pinned.stale": "其他窗口已更新。请先复制需要保留的内容，再刷新。",
   "settings.memory.workspaceMemory": "工作区记忆",
+  "settings.buddy.title": "Buddy",
+  "settings.buddy.model": "对话模型",
+  "settings.buddy.modelDescription": "用于 Buddy 主对话，从下一条消息生效。",
+  "settings.buddy.permission": "执行权限",
+  "settings.buddy.permissionDescription": "只控制 Buddy 的文件和命令操作。电脑控制需单独授权。",
+  "settings.buddy.follow": "跟随模型设置",
+  "settings.buddy.memoryLinkDescription": "管理 Buddy 的本机记忆、向量模型、重排模型和 Hindsight。",
+  "settings.buddy.open": "前往 Buddy 设置",
+  "settings.buddy.embedding": "向量模型",
+  "settings.buddy.embeddingDescription": "按含义查找本机记忆。向所选服务发送问题和记忆索引。",
+  "settings.buddy.rerank": "重排模型",
+  "settings.buddy.rerankDescription": "按相关性排序。向所选服务发送问题和候选记忆标题。",
+  "settings.buddy.hindsight": "Hindsight 记忆库",
+  "settings.buddy.hindsightDescription":
+    "用当前问题只读查询已有内网库。删除本机记忆不会删除库中内容。",
+  "settings.buddy.missing": "配置不可用，请重新选择",
+  "settings.buddy.addProvider": "新增供应商",
+  "settings.buddy.addDescription":
+    "填写内网服务的 API 根地址。新增后可在模型设置中管理，记忆服务无需添加对话模型。",
+  "settings.buddy.manage": "管理模型和供应商",
+  "settings.buddy.providerName": "供应商名称",
+  "settings.buddy.url": "服务地址（Base URL）",
+  "settings.buddy.invalidUrl": "请使用 HTTP 或 HTTPS 地址，去掉用户名、密码、查询参数和片段。",
+  "settings.buddy.key": "API Key（可选）",
+  "settings.buddy.saveFailed": "保存失败，请检查配置后重试。",
+  "settings.buddy.off": "未启用",
+  "settings.buddy.modelId": "模型 ID",
+  "settings.buddy.bankId": "记忆库 ID",
+  "settings.buddy.bankError": "请填写有效的记忆库 ID，不含路径或查询参数。",
+  "settings.buddy.placeholder.embedding": "如 bge-m3",
+  "settings.buddy.placeholder.rerank": "如 bge-reranker-v2-m3",
+  "settings.buddy.placeholder.hindsight": "default",
+  "settings.buddy.test": "测试连接",
+  "settings.buddy.testing": "测试中…",
+  "settings.buddy.result.ok": "连接成功",
+  "settings.buddy.result.unavailable": "供应商不可用，请检查模型设置。",
+  "settings.buddy.result.auth": "认证失败，请检查密钥和访问权限。",
+  "settings.buddy.result.format": "返回格式不兼容，请核对服务类型。",
+  "settings.buddy.result.request": "请求失败，请检查服务地址和 ID。",
+  "settings.buddy.result.timeout": "连接超时，请检查内网服务。",
   "settings.memory.buddy": "Buddy 长期记忆",
   "settings.memory.buddyDescription":
-    "在本机单独保存偏好和工作经验。可以直接让 Buddy 查看、修正或忘记。重启后生效，关闭会保留已有记忆。",
+    "在本机保存偏好和经验。可直接让 Buddy 查看、修正或忘记。关闭后停止检索和记录，保留已有记忆。",
   "settings.memoryDescription":
     "在工作区中保存并复用长期上下文，新会话生效。开启后可能增加模型调用和 Token 成本。",
   "settings.memory.viewer.remoteUnavailable": "暂不支持查看远程设备的记忆详情。",
@@ -8731,23 +8775,16 @@ const zhCN: Record<string, string> = {
     "选择「允许本次任务」后，AIbuddy 可将整屏截图发给当前模型，使用鼠标、键盘和剪贴板，无需再次确认。任务结束、停止、连接中断或 15 分钟未使用电脑控制时，授权失效。截图可能留存，请先隐藏敏感信息。",
   "settings.computerUse.uos.fullAccess.enable": "开启完全访问",
   "settings.computerUse.uos.fullAccess.hint":
-    "此项目今后的所有任务都可直接操作电脑。关闭后恢复按任务授权。",
+    "今后的本机任务都可直接操作电脑。关闭后恢复按任务授权。",
   "settings.computerUse.uos.fullAccess.warning":
-    "此项目的所有任务都可将整屏截图发送给当前模型，使用鼠标、键盘和剪贴板，无需再次确认。重启后仍然有效，直到你关闭完全访问或通用电脑操作。截图可能留存，请先隐藏敏感信息。",
-  "settings.computerUse.uos.vision.project":
-    "仅对本地项目「{project}」生效。更改后请新建或重启会话。",
-  "settings.computerUse.uos.vision.trust": "信任并启用",
-  "settings.computerUse.uos.vision.conflict":
-    "当前项目已有冲突的 MCP 配置，已保留原设置。请在「MCP 服务器」中查看。",
-  "settings.computerUse.uos.title": "仅操作控件",
-  "settings.computerUse.uos.scope":
-    "每次操作均需确认。可读取受支持应用的控件名称、点击按钮或填写空白单行输入框。此模式不截图。",
-  "settings.computerUse.uos.setup":
-    "复制配置后，前往「MCP 服务器」新增服务。选择本地项目，切换到 JSON，粘贴并保存。请先确认应用安装在 /opt/AIbuddy。",
-  "settings.computerUse.uos.copy": "复制控件配置",
+    "Buddy 和其他本机主会话中的所有任务都可将整屏截图发送给当前模型，使用鼠标、键盘和剪贴板，无需再次确认。重启后仍然有效，直到你关闭完全访问或通用电脑操作。截图可能留存，请先隐藏敏感信息。",
+  "settings.computerUse.uos.vision.global":
+    "适用于 Buddy 和所有本机会话，无需打开项目。远程会话无法操作本机。",
+  "settings.computerUse.uos.unavailable":
+    "无法读取或保存电脑控制设置。请检查本机 X11 桌面和用户目录权限。",
   "settings.computerUse.unsupported.title": "当前环境暂不支持电脑控制",
   "settings.computerUse.unsupported.remoteDescription":
-    "Computer Use 暂不支持 SSH、WSL、Docker 或其他远端环境。请切换到本机 macOS 或 Windows 工作区。",
+    "Computer Use 暂不支持 SSH、WSL、Docker 或其他远端环境。请切换到本机桌面。",
   "settings.computerUse.unsupported.linuxDescription":
     "在 UOS 20 x64 本机 X11 桌面上，前往「设置 → 电脑控制」开启通用电脑操作。",
   "settings.computerUse.unsupported.badge": "当前环境不可用",

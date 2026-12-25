@@ -5,6 +5,7 @@ import {
   type MemoryExtractionScheduler,
   type MemoryExtractionSnapshot,
 } from "../../memory/extraction.js";
+import { SECRET, TRANSIENT_OR_PRIVATE } from "../../memory/recall/buddy.js";
 import { runMemoryAgentLoop } from "../../memory/memory-agent-loop.js";
 import { scanMemoryManifest } from "../../memory/recall/index.js";
 import type { AgentRuntimeInternal } from "../internal.js";
@@ -43,11 +44,6 @@ const MAX_REQUEST_CHARS = 1800;
 const MAX_ANSWER_CHARS = 1200;
 const PREFERENCE_SIGNAL =
   /以后|今后|一律|始终|务必|每次|长期|记[住下]|偏好|习惯|常用|固定|默认|从现在起|\b(?:remember|always|prefer|usually|by default)\b/iu;
-const TRANSIENT_OR_PRIVATE =
-  /仅这次|这次|只此次|仅本次|临时|暂时|不用记|不要记|别记|忘[掉记]|不要保存|删除记忆|不再记|\b(?:forget|do not save|once only|just this time)\b/iu;
-const SECRET =
-  /口令|密码|密钥|验证码|访问令牌|私钥|\b(?:passw(?:or)?d|private key|bearer|api[-_ ]?key|secret|token|cookie)\b|\bsk-[a-z\d_-]{10,}/iu;
-
 function captureBuddyTurn(
   runtime: AgentRuntimeInternal,
   turn: VisibleTurn | undefined,

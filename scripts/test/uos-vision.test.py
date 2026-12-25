@@ -1,6 +1,5 @@
 """Protocol tests use an isolated fake worker and cannot connect to the user's display."""
 import base64
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -146,18 +145,15 @@ time.monotonic = lambda: _now() + (901 if os.path.isfile(os.path.join(BASE,'expi
         self.assertFalse(self.last().get('_authorized'))
 
     def full_access(self):
-        self.meta.update(turn_id='turn', uos_full_access_eligible=True)
-        path = os.getcwd()
-        identity = self.meta.get('workspace_identity') or path
+        self.meta.update(turn_id='turn', uos_desktop_full_access_eligible=True)
         directory = self.path/'.aibuddy'/'uos-full-access'
         directory.mkdir(mode=0o700, parents=True)
-        key = json.dumps([path, identity], ensure_ascii=False, separators=(',',':')).encode()
-        grant = directory/(hashlib.sha256(key).hexdigest()+'.json')
-        grant.write_text(json.dumps(dict(version=1, enabled=True, path=path, identity=identity)))
+        grant = directory/'desktop.json'
+        grant.write_text(json.dumps(dict(version=2, mode='full', scope='local-desktop')))
         grant.chmod(0o600)
         return grant
 
-    def test_persistent_grant_crosses_turns_but_not_projects(self):
+    def test_persistent_grant_crosses_projects_but_not_screenshot_tickets(self):
         self.meta['workspace_identity'] = '目录甲'
         grant = self.full_access()
         for turn in ('turn1','turn2'):
@@ -167,9 +163,13 @@ time.monotonic = lambda: _now() + (901 if os.path.isfile(os.path.join(BASE,'expi
             self.assertFalse(self.last().get('_offer_task'))
             self.call('click', screenshot_id=shot['screenshot_id'], x=0,y=0)
             self.assertTrue(self.last().get('_authorized'))
+        old = self.call('screenshot')
         self.meta['workspace_identity'] = '目录乙'
+        self.assertFalse(self.call('click', screenshot_id=old['screenshot_id'], x=0,y=0)['ok'])
         self.call('screenshot')
-        self.assertFalse(self.last().get('_authorized'))
+        self.assertTrue(self.last().get('_authorized'))
+        self.meta['workspace_identity'] = ' remote:broken '
+        self.assertEqual(self.call('screenshot')['error'], 'unsupported_context')
         self.meta['workspace_identity'] = '目录甲'
         shot = self.call('screenshot')
         grant.unlink()
@@ -182,14 +182,15 @@ time.monotonic = lambda: _now() + (901 if os.path.isfile(os.path.join(BASE,'expi
         grant = self.full_access()
         self.call('screenshot')
         self.assertTrue(self.last().get('_authorized'))
-        for key, value in [('uos_full_access_eligible', False), ('uos_full_access_eligible','true'),
+        self.meta['uos_full_access_eligible'] = True  # 旧客户端项目级标记不能替代本机全局授权。
+        for key, value in [('uos_desktop_full_access_eligible', False), ('uos_desktop_full_access_eligible','true'),
                            ('turn_id','')]:
             old = self.meta[key]
             self.meta[key] = value
             self.call('screenshot')
             self.assertFalse(self.last().get('_authorized'))
             self.meta[key] = old
-        self.assertFalse(self.call('screenshot', uos_full_access_eligible=True)['ok'])
+        self.assertFalse(self.call('screenshot', uos_desktop_full_access_eligible=True)['ok'])
         grant.chmod(0o644)
         self.call('screenshot')
         self.assertFalse(self.last().get('_authorized'))

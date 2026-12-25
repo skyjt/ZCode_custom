@@ -886,10 +886,6 @@ export default {
             ],
           },
           {
-            from: resolve(workspaceRoot, "packages/ui/src/settings/uosDesktopMcp.json"),
-            to: "uos-desktop/mcp.json",
-          },
-          {
             from: resolve(workspaceRoot, "packages/ui/src/settings/uosVisionMcp.json"),
             to: "uos-desktop/vision.json",
           },

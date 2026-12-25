@@ -1,5 +1,9 @@
-import { mkdir, stat } from "node:fs/promises";
-import { join, normalize } from "node:path";
+import { constants } from "node:fs";
+import { lstat, mkdir, open, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, normalize } from "node:path";
+import { isLocalUosX11 } from "@aibuddy/shared";
+import { bundledVisionServer, matchesVisionTemplate } from "./tool-catalog-cache.js";
 import type {
   Logger,
   McpConfigurationSnapshot,
@@ -42,9 +46,57 @@ export interface McpConfigurationLoaderOptions {
   logger?: Logger;
 }
 
+// 这里只判定是否发布冷目录。禁止沿用通用配置读取器的上次成功值；完全访问由本机工具逐次校验。
+async function hasDesktopVision(marker: string): Promise<boolean> {
+  try {
+    const file = await open(
+      marker,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      const info = await file.stat();
+      if (
+        !info.isFile() ||
+        info.size > 32768 ||
+        info.nlink !== 1 ||
+        info.uid !== process.getuid?.() ||
+        (info.mode & 0o777) !== 0o600
+      )
+        return false;
+      const directory = dirname(marker);
+      for (const folder of [directory, dirname(directory)]) {
+        const entry = await lstat(folder);
+        if (
+          !entry.isDirectory() ||
+          entry.uid !== info.uid ||
+          entry.mode & 0o022 ||
+          (folder === directory && (entry.mode & 0o777) !== 0o700)
+        )
+          return false;
+      }
+      const setting = JSON.parse(await file.readFile("utf8"));
+      return (
+        setting?.version === 2 &&
+        setting.scope === "local-desktop" &&
+        (setting.mode === "task" || setting.mode === "full")
+      );
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return false;
+  }
+}
+
 type StablePlugins = Map<string, { id: string; servers: Record<string, McpServerConfig> }>;
 
 export function createMcpConfigurationLoader(options: McpConfigurationLoaderOptions) {
+  const localLinux =
+    process.platform === "linux" && process.arch === "x64" && !options.explicitServers;
+  const desktopRoot =
+    localLinux && options.userConfigPath && isLocalUosX11(options.env ?? process.env)
+      ? join(homedir(), ".aibuddy")
+      : undefined;
   // 读文件的回退基础与 warn 去重由共享 reader 持有，只在结果被采纳时提交。
   const reader = createLiveFileReader({
     label: "MCP configuration",
@@ -165,6 +217,24 @@ export function createMcpConfigurationLoader(options: McpConfigurationLoaderOpti
       }
     }
     servers = { ...pluginServers, ...(options.explicitServers ?? servers) };
+    if (localLinux) {
+      // 旧项目开关曾在每个项目写入同名工具，可能造成关闭全局后从旧项目再次启动。
+      // 仅在运行时移除精确匹配的旧模板，保留磁盘文件与所有自定义配置。
+      const previous = servers.uos_vision;
+      if (
+        previous?.source?.kind === "workspace" &&
+        matchesVisionTemplate("uos_vision", previous, options.workingDirectory)
+      ) {
+        delete servers.uos_vision;
+      }
+      if (!servers.uos_vision && desktopRoot) {
+        const marker = join(desktopRoot, "uos-full-access", "desktop.json");
+        pass.files.add(marker);
+        if (await hasDesktopVision(marker)) {
+          servers.uos_vision = { ...bundledVisionServer, source: { kind: "builtin" } };
+        }
+      }
+    }
     const filesystem = servers.filesystem;
     // 配置重载发生在真正的执行环境；只补当前 workspace，不能丢掉首次创建时的目录授权。
     if (
@@ -208,5 +278,5 @@ export function createMcpConfigurationLoader(options: McpConfigurationLoaderOpti
     };
   }
 
-  return { load };
+  return { load, desktopRoot };
 }

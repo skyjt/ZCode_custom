@@ -77,16 +77,15 @@ def _directory(path, flags, **kwargs):
 
 def full_access_allowed(path, identity):
     """Read only the current user's local desktop grant, never a project declaration."""
-    import hashlib
     import json
     import stat
 
     home = os.environ.get("HOME", "")
-    if not os.path.isabs(home) or not os.path.isabs(path):
+    if (not os.path.isabs(home) or not os.path.isabs(path)
+            or not isinstance(identity, str) or identity.strip().startswith("remote:")):
         return False
-    key = json.dumps([path, identity], ensure_ascii=False, separators=(",", ":"))
     try:
-        filename = hashlib.sha256(key.encode("utf-8")).hexdigest() + ".json"
+        filename = "desktop.json"
         # 固定逐级打开的描述符，不能跟随项目植入的链接或读取管道、设备和共享许可。
         flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
         with _directory(os.path.join(home, ".aibuddy"), flags) as base:
@@ -105,8 +104,8 @@ def full_access_allowed(path, identity):
                             or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 32768):
                         return False
                     value = json.loads(handle.read(32769))
+        # 历史项目许可不推导全局授权，关闭或恢复按任务检查立即撤销此前许可。
         return (isinstance(value, dict) and type(value.get("version")) is int
-                and value["version"] == 1 and value.get("enabled") is True
-                and value.get("path") == path and value.get("identity") == identity)
+                and value == {"version": 2, "mode": "full", "scope": "local-desktop"})
     except (OSError, ValueError, RecursionError):
         return False

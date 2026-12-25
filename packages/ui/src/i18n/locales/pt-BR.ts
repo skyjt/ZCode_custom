@@ -9296,23 +9296,16 @@ const ptBR: Record<string, string> = {
     "A autorização da tarefa permite que o AIbuddy envie capturas de toda a área de trabalho ao modelo atual e use o mouse, o teclado e a área de transferência sem pedir nova confirmação. A autorização expira quando a tarefa termina ou é interrompida, a conexão cai ou o controle do computador fica 15 minutos sem uso. As capturas podem ser armazenadas. Oculte dados sensíveis antes de começar.",
   "settings.computerUse.uos.fullAccess.enable": "Ativar acesso total",
   "settings.computerUse.uos.fullAccess.hint":
-    "Permita que todas as tarefas futuras deste projeto controlem o computador. Desative para voltar a autorizar cada tarefa.",
+    "Permita que todas as tarefas locais futuras controlem o computador. Desative para voltar a autorizar cada tarefa.",
   "settings.computerUse.uos.fullAccess.warning":
-    "Todas as tarefas deste projeto poderão enviar capturas de toda a área de trabalho ao modelo atual e usar o mouse, o teclado e a área de transferência sem pedir nova confirmação. A autorização continua após reinicializações até você desativar o acesso total ou o controle geral do computador. As capturas podem ser armazenadas. Oculte dados sensíveis antes de começar.",
-  "settings.computerUse.uos.vision.project":
-    "Aplica-se apenas ao projeto local “{project}”. Inicie uma nova sessão ou reinicie a atual após a alteração.",
-  "settings.computerUse.uos.vision.trust": "Confiar e ativar",
-  "settings.computerUse.uos.vision.conflict":
-    "As configurações MCP em conflito foram mantidas. Confira em Servidores MCP.",
-  "settings.computerUse.uos.title": "Apenas controles",
-  "settings.computerUse.uos.scope":
-    "Confirme cada ação para ler nomes de controles, clicar em botões ou preencher campos vazios de uma linha em apps compatíveis. Nenhuma captura de tela é feita.",
-  "settings.computerUse.uos.setup":
-    "Para /opt/AIbuddy, adicione um servidor MCP ao projeto local, cole a configuração no modo JSON e salve.",
-  "settings.computerUse.uos.copy": "Copiar configuração de controles",
+    "O Buddy e todas as sessões principais locais poderão enviar capturas de toda a área de trabalho ao modelo atual e usar o mouse, o teclado e a área de transferência sem pedir nova confirmação. A autorização continua após reinicializações até você desativar o acesso total ou o controle geral do computador. As capturas podem ser armazenadas. Oculte dados sensíveis antes de começar.",
+  "settings.computerUse.uos.vision.global":
+    "Aplica-se ao Buddy e a todas as sessões locais, com ou sem projeto. Sessões remotas não podem controlar este computador.",
+  "settings.computerUse.uos.unavailable":
+    "Não foi possível ler ou salvar as configurações de controle. Verifique a sessão X11 local e as permissões do diretório pessoal.",
   "settings.computerUse.unsupported.title": "O Computer Use não está disponível aqui",
   "settings.computerUse.unsupported.remoteDescription":
-    "O Computer Use ainda não é compatível com SSH, WSL, Docker ou outros ambientes remotos. Mude para um espaço de trabalho local de macOS ou Windows.",
+    "O Computer Use ainda não é compatível com SSH, WSL, Docker ou outros ambientes remotos. Mude para a área de trabalho local.",
   "settings.computerUse.unsupported.linuxDescription":
     "Em um desktop X11 local do UOS 20 x64, ative o controle geral do computador em Configurações → Computer Use.",
   "settings.computerUse.unsupported.badge": "Indisponível aqui",

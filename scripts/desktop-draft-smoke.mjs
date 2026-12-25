@@ -15,6 +15,7 @@ try {
   await mkdir(dir, { recursive: true });
   const project = join(home, "Local Project");
   const configPath = join(project, ".aibuddy", "config.json");
+  const marker = join(home, ".aibuddy", "uos-full-access", "desktop.json");
   await mkdir(project);
   await writeFile(
     join(dir, "setting.json"),
@@ -144,8 +145,8 @@ try {
       .locator('[data-uos-full-access][aria-checked="' + checked + '"]:enabled')
       .waitFor({ timeout: 25000 });
   const legacy = page.locator("summary[data-uos-controls]");
-  await legacy.waitFor({ timeout: 4000 });
-  assert(await controls.isHidden(), "Manual setup should be collapsed by default");
+  assert.equal(await legacy.count(), 0);
+  assert.equal(await controls.count(), 0);
   assert((await page.locator("body").innerText()).includes("Cua Driver"));
   const warning = page.locator("#uos-vision-privacy");
   assert(await warning.isVisible());
@@ -164,7 +165,7 @@ try {
   await full.waitFor({ timeout: 4000 });
   assert(await full.isDisabled());
   assert.equal(await full.getAttribute("aria-checked"), "false");
-  assert((await page.locator("body").innerText()).includes(project), "Wrong project in settings");
+  assert(!(await vision.locator("xpath=ancestor::section[1]").innerText()).includes(project));
   assert(
     await vision.evaluate(
       (b) =>
@@ -173,38 +174,23 @@ try {
     ),
   );
   if (screenshots) await page.screenshot({ path: join(screenshots, "uos-" + locale + ".png") });
-  const script = "/opt/AIbuddy/resources/uos-desktop/server.py";
-  const readProject = async () => JSON.parse(await readFile(configPath, "utf8"));
-  const readVision = async () => (await readProject()).mcp.servers.uos_vision;
-  const trust = page.locator('[data-confirm-intent="workspace-mcp-trust"]');
-  await vision.click();
-  await trust.waitFor({ timeout: 30000 });
-  assert((await trust.innerText()).includes("uos_vision"));
-  assert((await trust.innerText()).includes(privacy));
-  assert.deepEqual(await readVision(), {
-    type: "stdio",
-    command: "/usr/bin/python3",
-    args: ["-I", "-B", "-S", script, "--vision"],
-    protocolVersion: "legacy",
-    isolation: "session",
-    alwaysLoad: false,
-    timeoutMs: 55000,
-    enabled: false,
-  });
-  await page.keyboard.press("Escape");
-  await state(false);
-  assert.equal((await readVision()).enabled, false);
-  await vision.click();
-  await trust.getByTestId("confirm-dialog-confirm").click({ timeout: 30000 });
-  await state(true);
-  assert.notEqual((await readVision()).enabled, false);
-  await fullState(false);
+  const readMode = async () => JSON.parse(await readFile(marker, "utf8")).mode;
+  const readProject = async () =>
+    readFile(configPath, "utf8").catch((e) => {
+      if (e.code === "ENOENT") return undefined;
+      throw e;
+    });
   const initialProject = await readProject();
+  await vision.click();
+  await state(true);
+  await fullState(false);
+  assert.equal(await readMode(), "task");
   const warningDialog = page.locator('[data-confirm-intent="uos-full-access"]');
   const enableFullAccess = async () => {
     await full.click();
     await warningDialog.waitFor();
-    assert((await warningDialog.innerText()).includes(project));
+    assert(!(await warningDialog.innerText()).includes(project));
+    assert((await warningDialog.innerText()).includes("Buddy"));
     await warningDialog.getByTestId("confirm-dialog-confirm").click();
     await fullState(true);
   };
@@ -221,6 +207,7 @@ try {
   await fullState(false);
   await enableFullAccess();
   assert.deepEqual(await readProject(), initialProject);
+  assert.equal(await readMode(), "full");
   assert.notEqual((await warning.innerText()).trim(), privacy);
   if (screenshots)
     await page.screenshot({ path: join(screenshots, "uos-full-" + locale + ".png") });
@@ -234,7 +221,7 @@ try {
   await enableFullAccess();
   await vision.click();
   await state(false);
-  assert.equal((await readVision()).enabled, false);
+  await assert.rejects(readMode(), { code: "ENOENT" });
   await vision.focus();
   await page.keyboard.press("Space");
   await state(true);
@@ -242,31 +229,8 @@ try {
   console.log("PASS", locale, "full access cancel, grant, reopen, revoke and disable cleanup");
   await vision.click();
   await state(false);
-  console.log("PASS", locale, "project-only vision setup, cancel, trust, disable and re-enable");
-  // 仅修改独立临时项目，模拟用户从外部手动调整声明。
-  const custom = await readProject();
-  custom.mcp.servers.uos_vision.env = { TEST_CUSTOM_SETTING: "keep" };
-  await writeFile(configPath, JSON.stringify(custom));
-  await vision.click();
-  await page.locator("[data-uos-vision-conflict]").waitFor();
-  assert.deepEqual(await readProject(), custom);
-  assert((await full.isHidden()) || (await full.isDisabled()));
-  await legacy.focus();
-  await page.keyboard.press("Enter");
-  await controls.waitFor({ timeout: 4000 });
-  await controls.click();
-  let clipboard = "";
-  for (let i = 0; i < 40; i++) {
-    clipboard = await app.evaluate(({ clipboard }) => clipboard.readText());
-    if (clipboard.includes('"uos_desktop"')) break;
-    await page.waitForTimeout(50);
-  }
-  assert(clipboard.includes('"uos_desktop"'), "Clipboard did not receive uos_desktop");
-  const { mcpServers } = JSON.parse(clipboard);
-  assert.deepEqual(Object.keys(mcpServers), ["uos_desktop"]);
-  assert.deepEqual(mcpServers.uos_desktop.args, ["-I", "-B", "-S", script]);
-  assert.equal(mcpServers.uos_desktop.command, "/usr/bin/python3");
-  console.log("PASS", locale, "custom configuration preserved and controls MCP copied");
+  assert.deepEqual(await readProject(), initialProject);
+  console.log("PASS", locale, "local desktop mode without project writes or controls setup");
 } catch (error) {
   const page = app?.windows()[0];
   if (page && screenshots)

@@ -9,7 +9,9 @@ import type {
   UserInfo,
 } from "@aibuddy/shared";
 import { useState } from "react";
-import { TID_WORKSPACE_HEADER } from "@aibuddy/shared/test-ids";
+import { Bot } from "lucide-react";
+import { isBuddyMainSessionId } from "@aibuddy/shared";
+import { TID_WORKSPACE_HEADER, TID_WORKSPACE_TITLE } from "@aibuddy/shared/test-ids";
 import type { ConversationDropTargetController } from "@/v4/composer/conversationDropTarget.js";
 import { cn } from "@/components/lib/utils.js";
 import {
@@ -184,7 +186,15 @@ export function WorkspaceHeader({
           headerWindowControlsPaddingClass,
         )}
       >
-        {variant === "task" || remoteTarget || workspaceIdentity || remoteSessionId ? (
+        {isBuddyMainSessionId(activeTaskId) ? (
+          <span
+            data-testid={TID_WORKSPACE_TITLE}
+            className="flex min-w-0 items-center gap-2 px-2 text-ui-base font-semibold text-foreground"
+          >
+            <Bot className="size-4" aria-hidden />
+            Buddy
+          </span>
+        ) : variant === "task" || remoteTarget || workspaceIdentity || remoteSessionId ? (
           <WorkspaceHeaderTitleSection
             variant={variant}
             readOnlyReason={readOnlyReason}

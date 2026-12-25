@@ -142,6 +142,19 @@ describe("Desktop Memory continuous 链路 WDIO", () => {
     expect(await readMemorySwitch()).toBe(false);
     expect((await readSettings()).memoryEnabled).toBe(false);
     expect(await hasTestId(TID_SETTINGS_MEMORY_REFRESH)).toBe(false);
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "buddy"), {
+      timeout: 15_000,
+      timeoutMsg: "设置缺少 Buddy 入口",
+    });
+    await browser.waitUntil(() => hasTestId("buddy-chat-model"));
+    for (const control of [
+      "buddy-permission",
+      "buddy-embedding-provider",
+      "buddy-rerank-provider",
+      "buddy-hindsight-provider",
+    ]) {
+      expect(await hasTestId(control)).toBe(true);
+    }
     const buddySwitch = "settings-buddy-memory-switch";
     expect(await readMemorySwitch(buddySwitch)).toBe(true);
     for (const enabled of [false, true]) {
@@ -154,9 +167,13 @@ describe("Desktop Memory continuous 链路 WDIO", () => {
           (await readSettings()).buddyMemoryEnabled === enabled &&
           (await readMemorySwitch(buddySwitch)) === enabled,
       );
-      expect(await readMemorySwitch()).toBe(false);
       expect((await readSettings()).memoryEnabled).toBe(false);
     }
+    await clickTestIdByDom(testId(TID_SETTINGS_SECTION_NAV, "memory"), {
+      timeout: 15_000,
+      timeoutMsg: "设置缺少项目记忆入口",
+    });
+    await browser.waitUntil(async () => (await readMemorySwitch()) === false);
     await closeSettings();
 
     await sendV4Prompt(DISABLED_PROMPT);

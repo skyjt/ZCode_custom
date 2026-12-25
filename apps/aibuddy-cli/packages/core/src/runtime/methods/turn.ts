@@ -85,6 +85,8 @@ import {
   startProjectMemoryRecallPrefetch,
 } from "../helpers/project-memory-recall.js";
 import { ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH } from "../../memory/project-memory-retrieval-branch.js";
+import { isLocalBuddy } from "../helpers/project-memory.js";
+import { refreshBuddyMemory } from "../helpers/buddy-recall.js";
 import { scheduleProjectMemoryExtraction } from "../helpers/project-memory-extraction.js";
 import { appendBrowserTurnScreenshot } from "./browser-turn-screenshot.js";
 import { clearBrowserTurnState } from "../../repl/browser-turn-state.js";
@@ -216,6 +218,16 @@ export async function executeTurnCommand(
   let targetRunHeartbeat: ReturnType<typeof setInterval> | undefined;
   let userMessageId: MessageId | undefined;
   let loopState: RegularTurnLoopState | undefined;
+  let buddyRecall: RegularTurnLoopState["buddyRecall"];
+  const visibleInput = !(
+    options?.skipInputRecord ||
+    options?.inputVisibility === "model-only" ||
+    options?.inputPresentation ||
+    options?.automationId ||
+    options?.backgroundSubagentResultConsumed ||
+    options?.workflowResultConsumed
+  );
+
   let shouldRetryTitleGenerationAfterTurn = false;
   // 线上“已工作 N 秒”但没有终态的根因候选是：内层 Turn try/catch 之前的 await
   // 拒绝直接穿出。记录当前阶段并区分是否已被内层处理，便于生产日志还原卡点。
@@ -416,6 +428,14 @@ export async function executeTurnCommand(
       // 并提前消费一次性 SessionStart。失败轮跳过它们，只复用后续输入持久化与终态主链。
       if (!creationFailure) {
         phaseStartedAt = startTurnPhase("context_initialization");
+        if (this.config.memory && isLocalBuddy(this)) {
+          const port = await refreshBuddyMemory(this, turnTraceContext, turnAbortSignal);
+          if (visibleInput)
+            buddyRecall = {
+              query: displayInput.slice(0, options?.epilogueStart),
+              port,
+            };
+        }
         if (this.contextInitialized) {
           // 每个后续 model step 都按该步骤实际持有的 Model 重新投影 Context；
           // Session Selection 只决定未来创建哪个 Model，不能充当执行事实。
@@ -856,6 +876,7 @@ export async function executeTurnCommand(
         );
         loopState = {
           activeTurn,
+          buddyRecall,
           ...(options?.automationId ? { automationId: options.automationId } : {}),
           // 闲时派发轮的身份进入 loop state，供工具执行边界 deny OffPeakCreate。
           ...(options?.offPeakTaskId ? { offPeakTaskId: options.offPeakTaskId } : {}),
@@ -1014,20 +1035,16 @@ export async function executeTurnCommand(
         if (options?.modelExecution?.memoryExtraction !== "skip") {
           scheduleProjectMemoryExtraction(this, {
             model: loopState.model,
-            ...(options?.skipInputRecord ||
-            options?.inputVisibility === "model-only" ||
-            options?.inputPresentation ||
-            options?.automationId ||
-            options?.backgroundSubagentResultConsumed ||
-            options?.workflowResultConsumed
-              ? {}
-              : {
+            ...(visibleInput
+              ? {
                   visibleTurn: {
-                    request: displayInput,
-                    response: loopState.modelResponse,
-                    usedTools: loopState.toolCallCount > 0,
+                    request: buddyRecall?.query ?? displayInput,
+                    // 外部记忆只读。避免把依赖外部结果的回答自动沉淀为本地事实。
+                    response: buddyRecall?.usedBank ? "" : loopState.modelResponse,
+                    usedTools: !buddyRecall?.usedBank && loopState.toolCallCount > 0,
                   },
-                }),
+                }
+              : {}),
             traceContext: turnTraceContext,
           });
         }

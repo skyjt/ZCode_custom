@@ -1,8 +1,10 @@
-import { access, readFile, mkdtemp, rm } from "node:fs/promises";
+import { access, readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AIBUDDY_OFFICIAL_PLUGIN_MARKETPLACE, type McpStdioServerConfig } from "@aibuddy/contracts";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { createDynamicMcpConfigSource } from "../src/mcp/config-source.js";
+import { createMcpConfigurationLoader } from "../src/mcp/config-loader.js";
 import { createMcpAdapter, createMcpAdapterConnectionPool } from "../src/mcp/index.js";
 import { ProcessTreeStdioClientTransport } from "../src/mcp/stdio-transport.js";
 import { createMcpTelemetryTracker } from "../src/mcp/telemetry.js";
@@ -211,11 +213,113 @@ const uos = async (): Promise<McpStdioServerConfig> => ({
   ...JSON.parse(await readFile(join(uosRoot, "ui/src/settings/uosVisionMcp.json"), "utf8"))
     .mcpServers[uosName],
   cwd: workspace,
-  source: { kind: "workspace" },
+  source: { kind: "builtin" },
 });
 
+it.runIf(process.platform === "linux" && process.arch === "x64")(
+  "updates a running local session on first enable and on disable without restarting the agent",
+  async () => {
+    const home = await mkdtemp(join(workspace, "live-"));
+    const base = join(home, ".aibuddy");
+    const userConfigPath = join(base, "cli", "config.json");
+    await mkdir(join(base, "cli"), { recursive: true });
+    const workingDirectory = join(home, "project");
+    await mkdir(workingDirectory);
+    vi.stubEnv("HOME", home);
+    const source = await createDynamicMcpConfigSource({
+      configPaths: [userConfigPath],
+      userConfigPath,
+      workingDirectory,
+      pluginStorageRoot: join(base, "cli", "plugins"),
+      pluginRoots: [],
+      env: { XDG_SESSION_TYPE: "x11", DISPLAY: ":81" },
+    });
+    try {
+      const current = () => source.getSnapshot().servers[uosName];
+      expect(current()).toBeUndefined();
+      await mkdir(join(base, "uos-full-access"), { mode: 0o700 });
+      const marker = join(base, "uos-full-access", "desktop.json");
+      await writeFile(
+        marker,
+        JSON.stringify({ version: 2, scope: "local-desktop", mode: "task" }),
+        { mode: 0o600 },
+      );
+      await vi.waitFor(() => expect(current()?.source?.kind).toBe("builtin"), { timeout: 5000 });
+      await rm(marker);
+      await vi.waitFor(() => expect(current()).toBeUndefined(), { timeout: 5000 });
+    } finally {
+      source.close();
+      vi.unstubAllEnvs();
+    }
+  },
+  15000,
+);
+
+it.runIf(process.platform === "linux" && process.arch === "x64")(
+  "loads one local desktop switch in both project and Buddy directories and leaves custom commands untouched",
+  async () => {
+    const home = await mkdtemp(join(workspace, "home-"));
+    const base = join(home, ".aibuddy");
+    const marker = join(base, "uos-full-access", "desktop.json");
+    const userConfigPath = join(base, "config.json");
+    await mkdir(join(base, "uos-full-access"), { recursive: true, mode: 0o700 });
+    const local = { XDG_SESSION_TYPE: "x11", DISPLAY: ":81" };
+    const load = (workingDirectory: string, env: Record<string, string> = local) =>
+      createMcpConfigurationLoader({
+        configPaths: [join(workingDirectory, ".aibuddy", "config.json"), userConfigPath],
+        userConfigPath,
+        workingDirectory,
+        pluginStorageRoot: join(base, "plugins"),
+        pluginRoots: [],
+        env,
+      }).load();
+    const project = join(home, "project");
+    const buddy = join(home, "buddy");
+    const config = join(project, ".aibuddy", "config.json");
+    await mkdir(join(project, ".aibuddy"), { recursive: true });
+    await mkdir(buddy);
+    const legacy = JSON.parse(
+      await readFile(join(uosRoot, "ui/src/settings/uosVisionMcp.json"), "utf8"),
+    ).mcpServers;
+    await writeFile(config, JSON.stringify({ mcp: { servers: legacy } }));
+    vi.stubEnv("HOME", home);
+    try {
+      expect((await load(project)).configuration.servers[uosName]).toBeUndefined();
+      expect((await load(buddy)).files.has(marker)).toBe(true);
+      await writeFile(
+        marker,
+        JSON.stringify({ version: 2, scope: "local-desktop", mode: "task" }),
+        { mode: 0o600 },
+      );
+      for (const path of [project, buddy]) {
+        expect((await load(path)).configuration.servers[uosName]).toEqual({
+          ...legacy[uosName],
+          source: { kind: "builtin" },
+        });
+      }
+      expect(
+        (await load(buddy, { ...local, SSH_CLIENT: "external" })).configuration.servers[uosName],
+      ).toBeUndefined();
+      await writeFile(
+        config,
+        JSON.stringify({
+          mcp: { servers: { [uosName]: { ...legacy[uosName], command: "/custom" } } },
+        }),
+      );
+      expect((await load(project)).configuration.servers[uosName]).toMatchObject({
+        command: "/custom",
+        source: { kind: "workspace" },
+      });
+      await rm(marker);
+      expect((await load(buddy)).configuration.servers[uosName]).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
+
 it.runIf(process.platform === "linux")(
-  "scopes cold vision discovery to the installed project template",
+  "scopes cold vision discovery to the local desktop template",
   async () => {
     const config = await uos();
     const start = vi
@@ -231,6 +335,7 @@ it.runIf(process.platform === "linux")(
       expect(start).not.toHaveBeenCalled();
       for (const patch of [
         { source: { kind: "user" } },
+        { source: { kind: "workspace" } },
         { isolation: "workspace" },
         { args: config.args!.slice(0, -1) },
         { command: "/usr/bin/other" },
@@ -310,7 +415,7 @@ it.runIf(process.platform === "linux")(
       const context = {
         serverName: uosName,
         toolName: "invalid_fixture_only",
-        arguments: { uos_full_access_eligible: true },
+        arguments: { uos_desktop_full_access_eligible: true },
         workspacePath: workspace,
         runtimeScope: "main" as const,
         clientMode: "desktop-continuous",
@@ -324,6 +429,7 @@ it.runIf(process.platform === "linux")(
       for (const extra of [
         {},
         { remoteSessionId: "remote" },
+        { workspaceIdentity: "remote:broken" },
         { runtimeScope: "subagent" },
         { deliveryKind: "web-remote-replayable" },
       ] as const) {
@@ -332,7 +438,7 @@ it.runIf(process.platform === "linux")(
           params: { _meta: Record<string, Record<string, unknown>> };
         };
         const meta = msg.params._meta["com.zcode/request-context"]!;
-        expect(meta.uos_full_access_eligible).toBe(
+        expect(meta.uos_desktop_full_access_eligible).toBe(
           Object.keys(extra).length === 0 ? true : undefined,
         );
       }

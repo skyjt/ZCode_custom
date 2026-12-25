@@ -98,6 +98,7 @@ import { SegmentPill } from "@/settings/PluginStoreListView.js";
 import { PluginsSection } from "@/settings/PluginsSection.js";
 import { HooksSection } from "@/settings/HooksSection.js";
 import { WorkspaceFileSearchSection } from "@/settings/WorkspaceFileSearchSection.js";
+import { BuddySettingsSection } from "@/settings/BuddySettingsSection.js";
 import { MemorySettingsPage } from "@/settings/MemorySettingsSection.js";
 import { PersonalizationSection } from "@/settings/PersonalizationSection.js";
 import { BrowserSettingsSection } from "@/settings/BrowserSettingsSection.js";
@@ -2138,8 +2139,13 @@ export function SettingsPage({
                               settingService={localHostServices.settingService}
                               isDesktop={Boolean(isDesktop)}
                             />
+                          ) : activeSection === "buddy" && isDesktop ? (
+                            <ServiceProvider services={localHostServices}>
+                              <BuddySettingsSection onManageProviders={handleOpenModelProviderSettings} />
+                            </ServiceProvider>
                           ) : activeSection === "memory" ? (
                             <MemorySettingsPage
+                              onOpenBuddy={() => navigateToSettingsSection("buddy")}
                               localProjectPath={
                                 isRemoteModelProviderWorkspace ? undefined : activeWorkspacePath
                               }

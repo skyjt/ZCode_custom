@@ -66,7 +66,7 @@ import type {
   DesktopZoomState,
   DesktopWindowChromeState,
   DesktopCommandId,
-  UosFullAccessRequest,
+  UosComputerUseRequest,
   DesktopTitleBarTheme,
   EmbeddedBrowserOpenUrlRequest,
   EmbeddedBrowserPermissionPromptEvent,
@@ -1078,7 +1078,7 @@ contextBridge.exposeInMainWorld("aibuddy", {
       options,
     }),
   /** 执行桌面窗口级命令 */
-  executeDesktopCommand: (command: DesktopCommandId, request?: UosFullAccessRequest) =>
+  executeDesktopCommand: (command: DesktopCommandId, request?: UosComputerUseRequest) =>
     ipcRenderer.invoke(
       PlatformChannels.ExecuteDesktopCommand,
       request === undefined ? command : { command, request },

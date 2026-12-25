@@ -1,3 +1,4 @@
+import type { AIbuddySessionRuntimePreferencesResult } from "@aibuddy/shared";
 import type { McpConfigSourceRegistry } from "@aibuddy/adapters/mcp";
 import type { SkillCatalogSourceRegistry } from "@aibuddy/adapters/skills/catalog";
 import type { OfficialPluginPreparation } from "./bundled-plugins.js";
@@ -197,6 +198,10 @@ export interface AIbuddyAppOptions {
   providerRuntimeHeadersPort?: ProviderRuntimeHeadersPort;
   /** 回复语言来源：向 Host 读回复语言设置。只给主 runtime；没有 Host（TUI/headless）时缺省。 */
   readReplyLanguage?: AgentRuntimeDeps["readReplyLanguage"];
+  readBuddyPreferences?: (input: {
+    trace: TraceContext;
+    signal: AbortSignal;
+  }) => Promise<Pick<AIbuddySessionRuntimePreferencesResult, "memoryEnabled" | "buddyRetrieval">>;
   loggerFactory?: LoggerFactory;
   officialPluginRoots?: string[];
   pluginStorageRoot?: string;

@@ -50,6 +50,7 @@ import {
   AIBUDDY_MCP_SERVER_REQUEST_ID_META_KEY,
 } from "@aibuddy/contracts";
 import {
+  remoteWorkspaceTrustIdentity,
   OFFICIAL_MCP_AUTH_META_KEY,
   AIBUDDY_OFFICIAL_MCP_AUTH_TYPE,
   type McpServerFailureKind,
@@ -1790,6 +1791,8 @@ class NodeMcpAdapter implements McpPort {
    */
   private admitBuiltinRestart(name: string, config: McpServerConfig): boolean {
     if (config.type !== "stdio" || config.source?.kind !== "builtin") return false;
+    // 电脑控制只在任务内按需启动，不能在异常退出后由官方插件重试逻辑恢复旧连接。
+    if (isBundledVisionServer(name, config, this.workingDirectory)) return false;
     const now = Date.now();
     const recent = (this.builtinRestarts.get(name) ?? []).filter(
       (restartedAt) => now - restartedAt < MCP_BUILTIN_RESTART_WINDOW_MS,
@@ -2867,7 +2870,7 @@ function mcpRequestMeta(
   // nodeRepl.requestMeta 暴露。AIbuddy 所有 MCP server 都可忽略这些扩展键；node_repl browser
   // bridge 则以它们作为回到当前 BrowserControlPort session 的唯一关联依据。runtime_scope
   // 不能从 child session id 猜测，必须由实际执行工具的 runtime 显式透传。
-  // 只声明允许查询本机项目许可。请求参数和服务端元数据都不能提供这个标记。
+  // 使用新的本机级标记，避免旧客户端已加载的项目配置继承新许可。
   const canCheckLocalGrant =
     managedVisionTask &&
     request.runtimeScope === "main" &&
@@ -2875,11 +2878,15 @@ function mcpRequestMeta(
     request.clientMode === "desktop-continuous" &&
     request.deliveryKind === "desktop-continuous" &&
     request.workspacePath &&
+    !remoteWorkspaceTrustIdentity(
+      request.workspaceIdentity?.trim() || request.workspacePath,
+      request.workspacePath,
+    ) &&
     request.trace?.sessionId &&
     request.trace.turnId &&
     (!request.turnId || request.turnId === request.trace.turnId);
   const requestContext = {
-    ...(canCheckLocalGrant ? { uos_full_access_eligible: true } : {}),
+    ...(canCheckLocalGrant ? { uos_desktop_full_access_eligible: true } : {}),
     ...(request.trace ? { trace_id: request.trace.traceId } : {}),
     ...(request.trace?.spanId ? { span_id: request.trace.spanId } : {}),
     ...(request.trace?.parentSpanId ? { parent_span_id: request.trace.parentSpanId } : {}),

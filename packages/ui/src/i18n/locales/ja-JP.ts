@@ -8818,23 +8818,16 @@ const jaJP: Record<string, string> = {
     "タスクを許可すると、AIbuddy は以降の確認なしでデスクトップ全体の画像を現在のモデルに送信し、マウス、キーボード、クリップボードを使用できます。タスクの終了・停止、接続の切断、またはコンピューター操作を 15 分間使わないと許可は失効します。画像が保存される場合があるため、機密情報は先に隠してください。",
   "settings.computerUse.uos.fullAccess.enable": "フルアクセスを有効にする",
   "settings.computerUse.uos.fullAccess.hint":
-    "このプロジェクトの今後のすべてのタスクにコンピューターの操作を許可します。オフにするとタスクごとの許可に戻ります。",
+    "今後のすべてのローカルタスクにコンピューターの操作を許可します。オフにするとタスクごとの許可に戻ります。",
   "settings.computerUse.uos.fullAccess.warning":
-    "このプロジェクトのすべてのタスクで、確認なしでデスクトップ全体の画像を現在のモデルに送信し、マウス、キーボード、クリップボードを使用できます。フルアクセスまたは汎用のコンピューター操作をオフにするまで、再起動後も許可は有効です。画像が保存される場合があるため、機密情報は先に隠してください。",
-  "settings.computerUse.uos.vision.project":
-    "ローカルプロジェクト「{project}」にのみ適用されます。変更後にセッションを新規作成または再起動してください。",
-  "settings.computerUse.uos.vision.trust": "信頼して有効にする",
-  "settings.computerUse.uos.vision.conflict":
-    "競合する既存の MCP 設定を保持しました。「MCP サーバー」で確認してください。",
-  "settings.computerUse.uos.title": "コントロールのみ",
-  "settings.computerUse.uos.scope":
-    "対応アプリのコントロール名の読み取り、ボタンのクリック、空の単一行欄への入力を操作ごとに確認します。画面は撮影しません。",
-  "settings.computerUse.uos.setup":
-    "/opt/AIbuddy にインストールされている場合、ローカルプロジェクトに MCP サーバーを追加し、JSON モードで設定を貼り付けて保存します。",
-  "settings.computerUse.uos.copy": "コントロール設定をコピー",
+    "Buddy とすべてのローカルメインセッションで、確認なしでデスクトップ全体の画像を現在のモデルに送信し、マウス、キーボード、クリップボードを使用できます。フルアクセスまたは汎用のコンピューター操作をオフにするまで、再起動後も許可は有効です。画像が保存される場合があるため、機密情報は先に隠してください。",
+  "settings.computerUse.uos.vision.global":
+    "プロジェクトを開いていなくても、Buddy とすべてのローカルセッションに適用されます。リモートセッションからは操作できません。",
+  "settings.computerUse.uos.unavailable":
+    "設定を読み取るか保存することができません。ローカルの X11 セッションとホームディレクトリの権限を確認してください。",
   "settings.computerUse.unsupported.title": "ここでは Computer Use を利用できません",
   "settings.computerUse.unsupported.remoteDescription":
-    "Computer Use は、SSH、WSL、Docker などのリモート環境ではまだサポートされていません。ローカルの macOS または Windows のワークスペースに切り替えてください。",
+    "Computer Use は、SSH、WSL、Docker などのリモート環境ではまだサポートされていません。ローカルデスクトップに切り替えてください。",
   "settings.computerUse.unsupported.linuxDescription":
     "UOS 20 x64 のローカル X11 デスクトップでは「設定 → Computer Use」で汎用のコンピューター操作を有効にできます。",
   "settings.computerUse.unsupported.badge": "ここでは利用不可",

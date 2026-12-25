@@ -6,6 +6,7 @@ import {
   type ModelSelectionValidation,
   type Provider,
   type ProviderModel,
+  type ProviderRegistryServiceSnapshot,
   type ProviderRegistryView,
 } from "@aibuddy/provider";
 import { createRegistrySelectionProtocolError } from "./provider-registry-selection.js";
@@ -14,6 +15,7 @@ export type RuntimeModelFactory = NonNullable<AgentRuntimeDeps["modelFactory"]>;
 
 export interface ProviderRegistryModelSource {
   getView(): ProviderRegistryView;
+  getSnapshot?(): ProviderRegistryServiceSnapshot | null;
   getProvider(providerId: string): Provider | undefined;
   getModel(providerId: string, modelId: string): ProviderModel | undefined;
   validateSelection(selection: ModelSelection): ModelSelectionValidation;

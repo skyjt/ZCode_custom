@@ -9259,23 +9259,16 @@ const trTR: Record<string, string> = {
     "Göreve izin verirseniz AIbuddy yeniden onay istemeden tüm masaüstünün görüntülerini geçerli modele gönderebilir ve fareyi, klavyeyi ve panoyu kullanabilir. Görev bittiğinde veya durdurulduğunda, bağlantı koptuğunda ya da bilgisayar denetimi 15 dakika kullanılmadığında izin sona erer. Görüntüler saklanabilir. Önce hassas bilgileri gizleyin.",
   "settings.computerUse.uos.fullAccess.enable": "Tam erişimi aç",
   "settings.computerUse.uos.fullAccess.hint":
-    "Bu projedeki tüm gelecek görevlerin bilgisayarı denetlemesine izin verin. Tekrar görev başına onay vermek için kapatın.",
+    "Gelecekteki tüm yerel görevlerin bilgisayarı denetlemesine izin verin. Tekrar görev başına onay vermek için kapatın.",
   "settings.computerUse.uos.fullAccess.warning":
-    "Bu projedeki tüm görevler yeniden onay istemeden tüm masaüstünün görüntülerini geçerli modele gönderebilir ve fareyi, klavyeyi ve panoyu kullanabilir. Tam erişimi veya genel bilgisayar denetimini kapatana kadar izin yeniden başlatmadan sonra da sürer. Görüntüler saklanabilir. Önce hassas bilgileri gizleyin.",
-  "settings.computerUse.uos.vision.project":
-    "Yalnızca “{project}” yerel projesi için geçerlidir. Değişiklikten sonra yeni oturum açın veya mevcut oturumu yeniden başlatın.",
-  "settings.computerUse.uos.vision.trust": "Güven ve etkinleştir",
-  "settings.computerUse.uos.vision.conflict":
-    "Çakışan MCP ayarları korundu. MCP sunucuları bölümünde gözden geçirin.",
-  "settings.computerUse.uos.title": "Yalnızca denetimler",
-  "settings.computerUse.uos.scope":
-    "Desteklenen uygulamalarda denetim adlarını okumak, düğmelere tıklamak veya boş tek satırlı alanları doldurmak için her işlemi onaylayın. Ekran görüntüsü alınmaz.",
-  "settings.computerUse.uos.setup":
-    "/opt/AIbuddy için yerel projeye MCP sunucusu ekleyin, yapılandırmayı JSON modunda yapıştırıp kaydedin.",
-  "settings.computerUse.uos.copy": "Denetim yapılandırmasını kopyala",
+    "Buddy ve tüm yerel ana oturumlar yeniden onay istemeden tüm masaüstünün görüntülerini geçerli modele gönderebilir ve fareyi, klavyeyi ve panoyu kullanabilir. Tam erişimi veya genel bilgisayar denetimini kapatana kadar izin yeniden başlatmadan sonra da sürer. Görüntüler saklanabilir. Önce hassas bilgileri gizleyin.",
+  "settings.computerUse.uos.vision.global":
+    "Bir proje açık olmasa da Buddy ve tüm yerel oturumlar için geçerlidir. Uzak oturumlar bu bilgisayarı denetleyemez.",
+  "settings.computerUse.uos.unavailable":
+    "Bilgisayar denetimi ayarları okunamadı veya kaydedilemedi. Yerel X11 oturumunu ve ev dizini izinlerini kontrol edin.",
   "settings.computerUse.unsupported.title": "Computer Use bu ortamda kullanılamıyor",
   "settings.computerUse.unsupported.remoteDescription":
-    "Computer Use henüz SSH, WSL, Docker veya diğer uzak ortamlarda desteklenmiyor. Yerel bir macOS veya Windows çalışma alanına geçin.",
+    "Computer Use henüz SSH, WSL, Docker veya diğer uzak ortamlarda desteklenmiyor. Yerel masaüstüne geçin.",
   "settings.computerUse.unsupported.linuxDescription":
     "UOS 20 x64 yerel X11 masaüstünde Ayarlar → Computer Use bölümünden genel bilgisayar denetimini etkinleştirin.",
   "settings.computerUse.unsupported.badge": "Bu ortamda kullanılamıyor",

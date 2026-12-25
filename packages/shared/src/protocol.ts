@@ -7,6 +7,7 @@ import type { WorkspacePurpose } from "./workspacePurpose.js";
 import type { DynamicWorkflowMode } from "./dynamic-workflow-feature.js";
 import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-metadata.js";
 import type { BrowserUseDefaultBrowser } from "./browser-use/backend.js";
+import type { BuddyModelRef, BuddyPermissionMode, BuddyRetrieval } from "./buddy-retrieval.js";
 import type { AppToolSearchMode } from "./app-runtime-preferences.js";
 
 // ── Domain types ──
@@ -391,6 +392,10 @@ export interface AppSettings {
   memoryEnabled?: boolean;
   /** 本地 Buddy 根会话独立的长期记忆开关，默认开启。 */
   buddyMemoryEnabled?: boolean;
+  /** 本机主 Buddy 只保存引用，供应商服务独占连接配置。 */
+  buddyModel?: BuddyModelRef | null;
+  buddyPermissionMode?: BuddyPermissionMode;
+  buddyRetrieval?: BuddyRetrieval;
   /** Agent 回复语言（自由文本，未设置时跟随对话语言）；只由 Main 写入，见 docs/i18n/agent-reply-language.md。 */
   replyLanguage?: string;
   onboardingOccupation?:

@@ -188,9 +188,24 @@ import { registerMemoryDiagnosticsProvider } from "#src/memoryDiagnostics.js";
 
 // Symbol 不随 RPC 序列化，普通 createTask / session/create 不能指定保留身份。
 const buddyCreation = Symbol("buddy.main");
-function buddyMainId(workspacePath: string): string {
+export function buddyMainId(workspacePath: string): string {
   return "sess_buddy_main_" + createHash("sha256").update(workspacePath).digest("hex").slice(0, 32);
 }
+/** 模型、权限与记忆均绑定 Host 创建的同一个本机主会话。 */
+export function isLocalBuddyMain(
+  root: string | undefined,
+  target: AIbuddyAgentWorkspaceTarget,
+  sessionId: string,
+): boolean {
+  return Boolean(
+    root &&
+    target.workspacePath === root &&
+    !target.workspaceIdentity &&
+    !target.remoteSessionId &&
+    sessionId === buddyMainId(root),
+  );
+}
+
 export function isLocalBuddyCreation(target: {
   sessionId?: string;
   workspacePath: string;

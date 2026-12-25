@@ -60,14 +60,14 @@ def context_key(params):
             or ctx.get("delivery_kind") != "desktop-continuous"):
         return None
     identity = ctx.get("workspace_identity")
-    if identity is not None and not isinstance(identity, str):
+    if identity is not None and (not isinstance(identity, str) or identity.strip().startswith("remote:")):
         return None
     turn = ctx.get("turn_id")
     if not isinstance(turn, str) or not turn.strip():
         turn = None
     path = ctx["workspace_path"]
     scope = None
-    if VISION and turn and ctx.get("uos_full_access_eligible") is True:
+    if VISION and turn and ctx.get("uos_desktop_full_access_eligible") is True:
         candidate = (path, (identity or "").strip() or path)
         if vision_tools.full_access_allowed(*candidate):
             scope = candidate

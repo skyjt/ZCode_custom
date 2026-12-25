@@ -1113,6 +1113,68 @@ describe("v4 原生 editUserQuery", () => {
 });
 
 describe("v4 原生 retryTurn", () => {
+  it("Buddy 重试保留正文，先校验新授权与模型，不能沿用旧的完全访问", async () => {
+    const sessionId = "sess_buddy_main_" + "a".repeat(32);
+    const app = makeApp({ sessionId });
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      getRecord: (id) => (id === sessionId ? record : undefined),
+      resolveRowActionTarget: () => ({
+        ok: true,
+        action: "retryTurn",
+        row: {} as never,
+        messageId: "answer",
+        editTarget: {
+          entityId: "user",
+          productTurnId: "turn",
+          transcriptMessageId: "question",
+          coveredByStableCompact: false,
+          intent: {
+            kind: "sendText",
+            text: "原始问题",
+            mode: "yolo",
+            planEnabled: true,
+            modelSelection: ORDINARY_MODEL_SELECTION,
+          },
+        },
+      }),
+    });
+    const executor = new V4CommandExecutor(host);
+    const target = { rowId: 5, entityId: "answer" };
+    const buddySettings = {
+      mode: "build",
+      modelSelection: {
+        providerId: "intranet",
+        modelId: "new",
+        options: { reasoningLevel: "low" },
+      },
+    };
+    await expect(
+      executor.execute({ ...envelope("retryTurn", { target }), sessionId }),
+    ).rejects.toThrow(/buddy/);
+    expect(app.runtime.rewindConversationToMessage).not.toHaveBeenCalled();
+    await executor.execute({
+      ...envelope("retryTurn", { target, buddySettings }),
+      sessionId,
+      commandId: "retry",
+    });
+    await settle();
+    expect(app.sendInput).toHaveBeenCalledTimes(1);
+    expect(app.sendInput.mock.calls[0]![1].intent).toMatchObject({
+      ...buddySettings,
+      planEnabled: false,
+      text: "原始问题",
+    });
+    const ordinary = makeApp();
+    const ordinaryHost = makeHost(makeRecord({ app: ordinary }), {
+      getMessageIdForRow: () => "answer",
+    });
+    await expect(
+      new V4CommandExecutor(ordinaryHost).execute(envelope("retryTurn", { target, buddySettings })),
+    ).rejects.toThrow(/buddy/);
+    expect(ordinary.runtime.rewindConversationToMessage).not.toHaveBeenCalled();
+  });
+
   it("Task3：从 canonical cause 以新 commandId 重建完整 intent 与 provenance", async () => {
     const app = makeApp();
     const record = makeRecord({ app });

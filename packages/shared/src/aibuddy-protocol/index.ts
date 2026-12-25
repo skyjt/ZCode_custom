@@ -87,6 +87,7 @@ import {
 } from "../browser-use/backend.js";
 import { browserClientModeSchema, browserCommandSchema } from "../browser-use/commands.js";
 import { browserCommandResultSchema } from "../browser-use/result.js";
+import { buddyRetrievalSchema } from "../buddy-retrieval.js";
 import { appToolSearchModeSchema } from "../app-runtime-preferences.js";
 import {
   integratedTerminalShellSelectionSchema,
@@ -165,6 +166,8 @@ export const aibuddyRuntimeCapabilitiesSchema = z.object({
   extensionInputSource: z.boolean().optional(),
   /** 支持 Buddy 分派、分叉及工作会话只读准入。 */
   buddyDelegation: z.boolean().optional(),
+  /** 主对话重试会采用 Host 指定的当前模型与权限，旧 CLI 会忽略该配置。 */
+  buddyRetrySettings: z.boolean().optional(),
   /**
    * CLI 认识对话引用上的 comment / agent 字段（选区批注）。旧 CLI 的 quote schema 非 strict，
    * 会静默剥掉这两个字段：用户看到批注而模型收不到，所以 App 据此决定是否提供“批注”入口。
@@ -2218,6 +2221,7 @@ export const aibuddySessionRuntimePreferencesResultSchema = z
     // 旧 Host 缺席即不注册 App 控制工具；只由 Host 装配能力声明。
     appControlEnabled: z.boolean().optional(),
     memoryEnabled: z.boolean().default(false),
+    buddyRetrieval: buddyRetrievalSchema.optional(),
     askUserQuestionAutoResolutionEnabled: z.boolean().default(true),
     integratedTerminalShell: integratedTerminalShellSelectionSchema.optional(),
     // 兼容旧 Host：缺少字段时在协议解析边界使用当前默认策略。

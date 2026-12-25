@@ -15,8 +15,8 @@ import type {
 import { normalizeMcpToolDescriptor } from "./descriptor.js";
 import { officeToolDefinitions } from "./office-tool-catalog.js";
 
-// 仅识别项目开关写入的声明。source 和工作目录由宿主派生，同名自定义命令不走这个生命周期。
-const VISION_CONFIG_KEY = mcpConfigKey({
+// 固定命令和参数只来自随包代码，本机设置不提供可执行配置。
+export const bundledVisionServer: McpStdioServerConfig = {
   type: "stdio",
   command: "/usr/bin/python3",
   args: ["-I", "-B", "-S", "/opt/AIbuddy/resources/uos-desktop/server.py", "--vision"],
@@ -24,17 +24,24 @@ const VISION_CONFIG_KEY = mcpConfigKey({
   isolation: "session",
   alwaysLoad: false,
   timeoutMs: 55_000,
-});
+};
+const VISION_CONFIG_KEY = mcpConfigKey(bundledVisionServer);
 
-export function isBundledVisionServer(name: string, config: McpServerConfig, directory?: string) {
+export function matchesVisionTemplate(name: string, config: McpServerConfig, directory?: string) {
   if (process.platform !== "linux" || name !== "uos_vision" || config.type !== "stdio")
     return false;
-  const { enabled, source, cwd, ...declaration } = config;
+  const { enabled: _enabled, source: _source, cwd, ...declaration } = config;
   return (
-    enabled !== false &&
-    source?.kind === "workspace" &&
     (!cwd || (directory !== undefined && resolve(cwd) === resolve(directory))) &&
     mcpConfigKey(declaration) === VISION_CONFIG_KEY
+  );
+}
+
+export function isBundledVisionServer(name: string, config: McpServerConfig, directory?: string) {
+  return (
+    config.enabled !== false &&
+    config.source?.kind === "builtin" &&
+    matchesVisionTemplate(name, config, directory)
   );
 }
 

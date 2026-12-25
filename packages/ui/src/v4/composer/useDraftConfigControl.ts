@@ -8,7 +8,11 @@ import { toast } from "@/components/ui/toast.js";
 // Workspace presentation 水合只提供 mode 与 slash commands；模型候选、能力和首选值
 // 统一来自目标 Host ModelSelectionView。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AIBUDDY_AGENT_PROVIDER, resolveExecutionState } from "@aibuddy/shared";
+import {
+  AIBUDDY_AGENT_PROVIDER,
+  isBuddyMainSessionId,
+  resolveExecutionState,
+} from "@aibuddy/shared";
 import type {
   DraftModelMigrationNotice,
   DraftModelMigrationRule,
@@ -19,7 +23,7 @@ import type {
 } from "@aibuddy/shared";
 import type { SessionConfigState } from "@aibuddy/shared/aibuddy-protocol-v4";
 import type { IModelSelectionService } from "@aibuddy/services";
-import { completeNewModelSelection } from "@aibuddy/provider";
+import { completeNewModelSelection, resolveBuddyChatModel } from "@aibuddy/provider";
 import {
   useModelSelectionServiceView,
   type ModelSelectionRead,
@@ -345,7 +349,11 @@ export function useDraftConfigControl(params: {
   }
   let draft = currentState.draft;
   // View 只对本次 render 开头的选择解析；迁移判定必须确认 View 的输入就是原选择。
-  const modelSelectionInput = draft.modelSelection;
+  // Buddy 当前模型由设置持有，旧会话和编辑态仅恢复正文，不能反向改写配置。
+  const buddyChat = isBuddyMainSessionId(sessionId);
+  const modelSelectionInput = buddyChat
+    ? (sharedSettings?.buddyModel ?? undefined)
+    : draft.modelSelection;
   const modelSelectionRead = useModelSelectionServiceView(
     modelSelectionService,
     true,
@@ -431,23 +439,32 @@ export function useDraftConfigControl(params: {
   // edit scope 的配置在进入编辑态时已显式预置，不等待 Session 快照（docs/ui/composer-edit-mode.md）。
   const sessionConfigPending =
     sessionId !== null && currentState.initialization !== "edit" && !currentState.observedConfig;
-  const effectiveSelection =
-    modelSelectionView && !sessionConfigPending
+  const effectiveSelection = useMemo(() => {
+    if (buddyChat)
+      return modelSelectionView && sharedSettings && !sessionConfigPending
+        ? resolveBuddyChatModel(modelSelectionView, sharedSettings.buddyModel)
+        : undefined;
+    return modelSelectionView && !sessionConfigPending
       ? (modelSelectionView.effectiveSelection ?? undefined)
       : draft.modelSelection;
+  }, [buddyChat, draft.modelSelection, modelSelectionView, sessionConfigPending, sharedSettings]);
   const draftConfig = useMemo<Partial<SessionConfigState>>(
     () => ({
       mode:
         currentState.initialization === "session" && !currentState.observedConfig
           ? undefined
-          : draft.mode,
-      planEnabled: draft.planEnabled ?? false,
+          : buddyChat
+            ? (sharedSettings?.buddyPermissionMode ?? "build")
+            : draft.mode,
+      planEnabled: buddyChat ? false : (draft.planEnabled ?? false),
       modelSelection: effectiveSelection,
       provider: effectiveSelection?.providerId ?? "",
       model: effectiveSelection?.modelId ?? "",
       thought: effectiveSelection?.options?.reasoningLevel ?? "",
     }),
     [
+      buddyChat,
+      sharedSettings?.buddyPermissionMode,
       draft.mode,
       draft.planEnabled,
       effectiveSelection,
@@ -616,19 +633,20 @@ export function useDraftConfigControl(params: {
         next.modelSelection === previous.modelSelection
           ? draftConfigRef.current.modelSelection
           : next.modelSelection;
-      draftConfigRef.current = {
-        mode: next.mode,
-        planEnabled: next.planEnabled ?? false,
-        modelSelection: selection,
-        provider: selection?.providerId ?? "",
-        model: selection?.modelId ?? "",
-        thought: selection?.options?.reasoningLevel ?? "",
-      };
+      if (!buddyChat)
+        draftConfigRef.current = {
+          mode: next.mode,
+          planEnabled: next.planEnabled ?? false,
+          modelSelection: selection,
+          provider: selection?.providerId ?? "",
+          model: selection?.modelId ?? "",
+          thought: selection?.options?.reasoningLevel ?? "",
+        };
       setStoredState(nextState);
       persistDraft(next);
       lastPersistedDraftRef.current = next;
     },
-    [isCurrentScope, mergeStagedContent, persistDraft, scopePersistenceTarget],
+    [buddyChat, isCurrentScope, mergeStagedContent, persistDraft, scopePersistenceTarget],
   );
   const updateDraftConfig = useCallback(
     (update: (current: Partial<SessionConfigState>) => Partial<SessionConfigState>) => {

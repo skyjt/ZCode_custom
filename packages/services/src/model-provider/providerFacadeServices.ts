@@ -1,5 +1,11 @@
 import type { Event } from "@aibuddy/rpc";
-import { ServiceChannels } from "@aibuddy/shared";
+import { testBuddyConnection } from "./buddyConnection.js";
+import {
+  buddyProbeSchema,
+  type BuddyProbe,
+  type BuddyProbeResult,
+  ServiceChannels,
+} from "@aibuddy/shared";
 import {
   type ModelConfigObject,
   type ModelId,
@@ -64,6 +70,7 @@ export interface IProviderSettingsService {
     modelId: ModelId,
     enabled: boolean,
   ): Promise<ProviderSettingsView>;
+  testBuddyRetrieval(input: BuddyProbe): Promise<BuddyProbeResult>;
   /** 测试已经保存并进入目标 Environment Registry 的正式 Model。 */
   testModelConnectivity(
     input: ProviderSettingsConnectivityRequest,
@@ -164,6 +171,16 @@ export function createProviderSettingsService(
     setPersonalModelEnabled: async (providerId, modelId, enabled) => {
       await ensureReady();
       return facade.setPersonalModelEnabled(providerId, modelId, enabled);
+    },
+    testBuddyRetrieval: async (input) => {
+      const probe = buddyProbeSchema.parse(input);
+      await ensureReady();
+      await facade.waitForProviderOperations(probe.providerId);
+      const provider = facade
+        .getView()
+        .providers.find((item) => item.providerId === probe.providerId);
+      if (!provider?.enabled) return "unavailable";
+      return testBuddyConnection(probe, provider.effectiveConfig);
     },
     testModelConnectivity: async (input) => {
       await ensureReady();

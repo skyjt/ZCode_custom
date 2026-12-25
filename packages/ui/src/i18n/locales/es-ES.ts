@@ -9359,23 +9359,16 @@ const esES: Record<string, string> = {
     "Al autorizar la tarea, AIbuddy puede enviar capturas de todo el escritorio al modelo actual y usar el ratón, el teclado y el portapapeles sin volver a preguntar. El permiso caduca al finalizar o detener la tarea, al desconectarse o tras 15 minutos sin usar el control del equipo. Las capturas podrían conservarse. Oculta primero los datos sensibles.",
   "settings.computerUse.uos.fullAccess.enable": "Activar acceso total",
   "settings.computerUse.uos.fullAccess.hint":
-    "Permite que todas las tareas futuras de este proyecto controlen el equipo. Desactívalo para volver a autorizar cada tarea.",
+    "Permite que todas las tareas locales futuras controlen el equipo. Desactívalo para volver a autorizar cada tarea.",
   "settings.computerUse.uos.fullAccess.warning":
-    "Todas las tareas de este proyecto podrán enviar capturas de todo el escritorio al modelo actual y usar el ratón, el teclado y el portapapeles sin pedir otra confirmación. El permiso se conserva al reiniciar hasta que desactives el acceso total o el control general. Las capturas podrían conservarse. Oculta primero los datos sensibles.",
-  "settings.computerUse.uos.vision.project":
-    "Solo se aplica al proyecto local «{project}». Inicia o reinicia una sesión después de cada cambio.",
-  "settings.computerUse.uos.vision.trust": "Confiar y activar",
-  "settings.computerUse.uos.vision.conflict":
-    "Se conservaron los ajustes de MCP en conflicto. Revísalos en Servidores MCP.",
-  "settings.computerUse.uos.title": "Solo controles",
-  "settings.computerUse.uos.scope":
-    "Confirma cada acción para leer nombres de controles, pulsar botones o rellenar campos vacíos de una línea en aplicaciones compatibles. No se toman capturas.",
-  "settings.computerUse.uos.setup":
-    "Para /opt/AIbuddy, añade un servidor MCP al proyecto local, pega la configuración en modo JSON y guarda.",
-  "settings.computerUse.uos.copy": "Copiar configuración de controles",
+    "Buddy y todas las sesiones principales locales podrán enviar capturas de todo el escritorio al modelo actual y usar el ratón, el teclado y el portapapeles sin pedir otra confirmación. El permiso se conserva al reiniciar hasta que desactives el acceso total o el control general. Las capturas podrían conservarse. Oculta primero los datos sensibles.",
+  "settings.computerUse.uos.vision.global":
+    "Se aplica a Buddy y a todas las sesiones locales, con o sin proyecto. Las sesiones remotas no pueden controlar este equipo.",
+  "settings.computerUse.uos.unavailable":
+    "No se puede leer ni guardar la configuración de control. Comprueba la sesión X11 local y los permisos de la carpeta personal.",
   "settings.computerUse.unsupported.title": "Computer Use no está disponible aquí",
   "settings.computerUse.unsupported.remoteDescription":
-    "Computer Use aún no es compatible con SSH, WSL, Docker ni otros entornos remotos. Cambia a un espacio de trabajo local de macOS o Windows.",
+    "Computer Use aún no es compatible con SSH, WSL, Docker ni otros entornos remotos. Cambia al escritorio local.",
   "settings.computerUse.unsupported.linuxDescription":
     "En un escritorio X11 local de UOS 20 x64, activa el control general del equipo en Configuración → Computer Use.",
   "settings.computerUse.unsupported.badge": "No disponible aquí",

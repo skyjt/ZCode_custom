@@ -54,6 +54,15 @@ export function resolveInitialModelSelection(input: {
   return { source: "none" };
 }
 
+/** Buddy 的设置是独立的选择意图，不能回退到旧会话或普通项目的最近使用记录。 */
+export function resolveBuddyChatModel(
+  view: ModelSelectionCompletionView & { readonly preferredSelection?: ModelSelection },
+  configured: ModelSelection | null | undefined,
+): ModelSelection | undefined {
+  // 指定供应商已删除时保持不可用，避免把聊天发给其他供应商。
+  return configured ? completeNewModelSelection(view, configured) : view.preferredSelection;
+}
+
 /** 仅在用户主动选模型或全新初始化时构造最高档；不能用于恢复/重解析已有选择。 */
 export function completeNewModelSelection(
   registry: ModelSelectionCompletionView,

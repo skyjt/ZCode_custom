@@ -1,27 +1,7 @@
-# 本机项目完全访问设置
+# 本机电脑控制与完全访问
 
-Linux x64 本机 X11 用户在设置页明确同意风险后，可将完全访问设为某个项目的默认值。主进程的桌面命令处理器是唯一写入者。它通过已有平台服务和 IPC 传递实际布尔状态，只接受桌面应用主框架。拒绝远程、非 X11、非本机显示、无效请求和非目录工作区，不接受来自项目的权限文件。设置只影响当前用户。
+Linux x64 本机 X11 的桌面主进程是唯一写入者。设置通过平台命令读取和切换模式，无需工作区。所有本机主会话共享当前系统用户的选择。操作顺序见 [设置流程图](uos-vision-settings.md)。
 
-```mermaid
-sequenceDiagram
-  participant U as 电脑控制页面
-  participant D as 桌面主进程
-  participant F as 用户目录
-  participant M as 本地桌面工具
-  U->>D: GetUosFullAccess 及工作区
-  D->>F: 读取并验证当前用户私有标记
-  D-->>U: 是否生效
-  U->>U: 首次开启显示风险，用户明确确认
-  U->>D: SetUosFullAccess 及工作区和 enabled
-  D->>F: 按命令顺序原子替换或删除
-  D-->>U: 持久状态
-  M->>F: 每次操作前独立校验，缺失或失效则不授予完全访问
-```
-
-- `executeDesktopCommand(DesktopCommandIds.GetUosFullAccess, { workspacePath, workspaceIdentity })` 查询，`SetUosFullAccess` 还需布尔 `enabled`。项目身份取 `workspaceIdentity?.trim() || workspacePath`。旧命令的单参数调用保持不变。
-- 文件在用户主目录下的 `.aibuddy/uos-full-access` 私有目录。用标准 UTF-8 编码 `JSON.stringify([realpath(workspacePath), identity])` 的 SHA-256 小写十六进制值作文件名，扩展名为 `.json`。内容为 `{version:1,enabled:true,path,identity}`，其中 path 为实际路径。目录权限 0700、文件 0600。拒绝符号链接和非当前用户所有的存储路径。缺失时查询返回 false，关闭时直接删除对应标记。
-- 验证多项目、跨用户、远程拒绝、取消或撤销、损坏文件、权限、顺序和重启后的读取。设置页与 Python 工具均按上述格式访问，不传递远程会话授权。
-
-## 维护边界
-
-`desktop-command-ipc` 是桌面进程的命令适配器，依赖 `shared` 的平台协议和工作区身份解析。启动时由 `desktopMainIpcPlatform.ts` 注册。原有命令通过回调交给应用处理器，工作区权限按当前主窗口的本地标签页清单校验。命令所有者和写入路径保持唯一。
+- 平台调用 `GetUosComputerUse` 传 `{scope:"local-desktop"}`。写入 `SetUosComputerUse` 还需 `mode`。结果为 `off`、`task`、`full` 之一。只接受本机窗口主框架，拒绝旧项目请求、额外参数和非本机 X11。确认警告前不得发送 full。仅允许从已开启状态进入 full。读取和修改在同一主进程按接收顺序执行，重复撤销幂等。
+- 只读取 `~/.aibuddy/uos-full-access/desktop.json`。版本 2，scope 固定 local-desktop，mode 为 task 或 full。关闭删除文件，缺失即关闭。目录 0700、文件 0600，校验当前用户、类型和链接，拒绝不安全存储。使用私有临时文件原子替换。损坏内容不能授予权限。忽略所有旧项目摘要标记。
+- CLI 只据此发现固定的内置工具目录。桌面工具每次执行前复核完整许可；不从界面、工具参数或项目声明推导。仅即时本地主会话有效，任务许可与截图仍绑定会话、工作区和轮次。验证跨项目、关闭后重启、损坏、顺序、跨用户和远程拒绝。

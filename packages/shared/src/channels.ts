@@ -56,7 +56,7 @@ import type {
   BrowserViewViewportChangedPayload,
   ConnectRemoteRequest,
   DesktopCommandId,
-  UosFullAccessRequest,
+  UosComputerUseRequest,
   DesktopTitleBarTheme,
   DockerContainerInfo,
   EmbeddedBrowserOpenUrlRequest,
@@ -1508,7 +1508,7 @@ export interface PlatformChannelMap {
     response: void;
   };
   [PlatformChannels.ExecuteDesktopCommand]: {
-    request: DesktopCommandId | { command: DesktopCommandId; request: UosFullAccessRequest };
+    request: DesktopCommandId | { command: DesktopCommandId; request: UosComputerUseRequest };
     // 返回值直通 main 进程 handler 的 return（GetCuaOsSupport 返回 CuaOsSupport），
     // 与 renderer 侧 IPlatformService.executeDesktopCommand 的 Promise<unknown> 对齐。
     response: unknown;

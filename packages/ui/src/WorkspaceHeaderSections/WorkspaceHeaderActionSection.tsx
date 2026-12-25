@@ -6,6 +6,36 @@ import type { WorkspaceHeaderActionSectionProps } from "@/WorkspaceHeaderSection
 import { WorkspaceHelpMenuButton } from "@/WorkspaceHelpMenuButton.js";
 import { ConversationShareMenu } from "@/ConversationShareMenu.js";
 import { DesktopWindowControls } from "@/DesktopWindowControls.js";
+import { isBuddyMainSessionId } from "@aibuddy/shared";
+import { Settings } from "lucide-react";
+import { useAIbuddyIntl } from "@/i18n/IntlProvider.js";
+import { ControlHintTooltip } from "@/ControlHintTooltip.js";
+import { Button } from "@/components/ui/button.js";
+import { useOptionalTabStore } from "@/store/TabStoreProvider.js";
+import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
+
+function BuddySettingsButton() {
+  const { intl } = useAIbuddyIntl();
+  const label = intl.formatMessage({ id: "buddy.openSettings" });
+  const openSettingsTab = useOptionalTabStore((state) => state.openSettingsTab);
+  return (
+    <ControlHintTooltip title={label} side="bottom">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-md"
+        aria-label={label}
+        data-testid="buddy-open-settings"
+        onClick={() => {
+          setPendingSettingsSectionIntent("buddy");
+          openSettingsTab();
+        }}
+      >
+        <Settings className="size-4" aria-hidden />
+      </Button>
+    </ControlHintTooltip>
+  );
+}
 
 export type { WorkspaceHeaderActionSectionProps } from "@/WorkspaceHeaderSections/shared.js";
 
@@ -30,6 +60,14 @@ export function WorkspaceHeaderActionSection({
   showWindowControls = false,
   useWindowsCaptionSpacing = false,
 }: WorkspaceHeaderActionSectionProps) {
+  if (isBuddyMainSessionId(activeTaskId)) {
+    return (
+      <div className="flex shrink-0 items-center gap-0.5 [app-region:no-drag]">
+        <BuddySettingsButton />
+        {showWindowControls && !isSidePaneOpen ? <DesktopWindowControls /> : null}
+      </div>
+    );
+  }
   return (
     <div
       className={cn(

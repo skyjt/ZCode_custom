@@ -8603,23 +8603,16 @@ const koKR: Record<string, string> = {
     "작업을 허용하면 AIbuddy가 추가 확인 없이 전체 화면 캡처를 현재 모델에 보내고 마우스, 키보드, 클립보드를 사용할 수 있습니다. 작업을 완료하거나 중지할 때, 연결이 끊길 때 또는 15분간 컴퓨터 제어를 사용하지 않으면 권한이 만료됩니다. 캡처가 보관될 수 있으므로 민감한 정보는 먼저 숨기세요.",
   "settings.computerUse.uos.fullAccess.enable": "전체 액세스 켜기",
   "settings.computerUse.uos.fullAccess.hint":
-    "이 프로젝트의 향후 모든 작업에 컴퓨터 제어를 허용합니다. 끄면 작업마다 다시 권한을 요청합니다.",
+    "향후 모든 로컬 작업에 컴퓨터 제어를 허용합니다. 끄면 작업마다 다시 권한을 요청합니다.",
   "settings.computerUse.uos.fullAccess.warning":
-    "이 프로젝트의 모든 작업에서 추가 확인 없이 전체 화면 캡처를 현재 모델에 보내고 마우스, 키보드, 클립보드를 사용할 수 있습니다. 전체 액세스 또는 일반 컴퓨터 제어를 끌 때까지 재시작 후에도 권한이 유지됩니다. 캡처가 보관될 수 있으므로 민감한 정보는 먼저 숨기세요.",
-  "settings.computerUse.uos.vision.project":
-    "로컬 프로젝트 ‘{project}’에만 적용됩니다. 변경 후 새 세션을 시작하거나 기존 세션을 다시 시작하세요.",
-  "settings.computerUse.uos.vision.trust": "신뢰하고 활성화",
-  "settings.computerUse.uos.vision.conflict":
-    "충돌하는 기존 MCP 설정을 유지했습니다. MCP 서버에서 확인하세요.",
-  "settings.computerUse.uos.title": "컨트롤만 사용",
-  "settings.computerUse.uos.scope":
-    "지원되는 앱에서 컨트롤 이름을 읽거나 버튼을 클릭하거나 비어 있는 한 줄 입력란을 채우려면 매번 확인해야 합니다. 화면은 캡처하지 않습니다.",
-  "settings.computerUse.uos.setup":
-    "/opt/AIbuddy 설치 시 로컬 프로젝트에 MCP 서버를 추가하고 JSON 모드에 설정을 붙여넣어 저장하세요.",
-  "settings.computerUse.uos.copy": "컨트롤 구성 복사",
+    "Buddy와 모든 로컬 기본 세션에서 추가 확인 없이 전체 화면 캡처를 현재 모델에 보내고 마우스, 키보드, 클립보드를 사용할 수 있습니다. 전체 액세스 또는 일반 컴퓨터 제어를 끌 때까지 재시작 후에도 권한이 유지됩니다. 캡처가 보관될 수 있으므로 민감한 정보는 먼저 숨기세요.",
+  "settings.computerUse.uos.vision.global":
+    "프로젝트를 열지 않아도 Buddy와 모든 로컬 세션에 적용됩니다. 원격 세션에서는 이 컴퓨터를 제어할 수 없습니다.",
+  "settings.computerUse.uos.unavailable":
+    "컴퓨터 제어 설정을 읽거나 저장할 수 없습니다. 로컬 X11 세션과 홈 디렉터리 권한을 확인하세요.",
   "settings.computerUse.unsupported.title": "여기서는 Computer Use를 사용할 수 없습니다",
   "settings.computerUse.unsupported.remoteDescription":
-    "Computer Use는 아직 SSH, WSL, Docker 또는 기타 원격 환경을 지원하지 않습니다. 로컬 macOS 또는 Windows 워크스페이스로 전환하세요.",
+    "Computer Use는 아직 SSH, WSL, Docker 또는 기타 원격 환경을 지원하지 않습니다. 로컬 데스크톱으로 전환하세요.",
   "settings.computerUse.unsupported.linuxDescription":
     "UOS 20 x64의 로컬 X11 데스크톱에서는 설정 → Computer Use에서 일반 컴퓨터 제어를 켜세요.",
   "settings.computerUse.unsupported.badge": "여기서 사용할 수 없음",

@@ -1,3 +1,4 @@
+import { isBuddyMainSessionId } from "@aibuddy/shared";
 import type {
   AIbuddyPermissionOption,
   AIbuddyPermissionRequest,
@@ -6,6 +7,7 @@ import type {
 } from "@aibuddy/shared";
 import {
   PERMISSION_FULL_ACCESS_OPTION_ID,
+  permissionGrantMode,
   type PendingInteraction,
   type PermissionRequestPayload,
   type UserInputRequestPayload,
@@ -72,7 +74,12 @@ export function pendingPermissionToLegacyRequest(
           response: { decision: "deny" as const },
         }
       : undefined);
-  const advertisedOptions = switchOption ? [...payload.options, switchOption] : payload.options;
+  // Buddy 仅在设置中切换权限，老投影可能把切换选项放在 options 内。
+  const advertisedOptions = isBuddyMainSessionId(sessionId)
+    ? payload.options.filter((option) => !permissionGrantMode(option.optionId))
+    : switchOption
+      ? [...payload.options, switchOption]
+      : payload.options;
   const options: AIbuddyPermissionOption[] = advertisedOptions.map((option) => ({
     optionId: option.optionId,
     kind: option.kind,

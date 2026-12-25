@@ -1,4 +1,5 @@
 import type { ToolSearchExecutionContext, ToolSearchMode } from "@aibuddy/contracts";
+import type { BuddyRetrievalPort } from "../memory/recall/buddy.js";
 import type { SessionControlBinding } from "../tool/session-control/contract.js";
 import type { ExecutionState, RequestVerificationReason } from "@aibuddy/shared";
 import type { GetAgentDefinitions, LoadAgentDefinitions } from "../subagent/definitions.js";
@@ -407,6 +408,11 @@ export interface AgentRuntimeDeps {
   executionPort?: ExecutionPort;
   /** browser-use 控制端口；透传到 ToolExecutionContext.browserControlPort 供 node_repl 使用。 */
   browserControlPort?: BrowserControlPort;
+  /** 仅本地 Buddy 主线程在每轮准备上下文时请求宿主当前记忆配置。 */
+  readBuddyMemory?: (input: { trace: TraceContext; signal: AbortSignal }) => Promise<{
+    enabled: boolean;
+    port?: BuddyRetrievalPort;
+  }>;
   fileSystemPort?: FileSystemPort;
   httpClientPort?: HttpClientPort;
   imageProcessorPort?: ImageProcessorPort;

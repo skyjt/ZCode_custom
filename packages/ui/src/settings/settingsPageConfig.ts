@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Package,
   Bot,
+  BotMessageSquare,
   Palette,
   Sun,
   BarChart3,
@@ -93,6 +94,12 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
     id: "agentBehavior",
     icon: SlidersHorizontal,
     titleId: "settings.agentBehavior.title",
+    groupId: "agentCapabilities",
+  },
+  {
+    id: "buddy",
+    icon: BotMessageSquare,
+    titleId: "settings.buddy.title",
     groupId: "agentCapabilities",
   },
   {
@@ -232,7 +239,8 @@ const BASE_SETTINGS_SECTIONS: SettingsSectionDefinition[] = [
 // 兼容既有只读消费者：默认配置代表不带桌面平台能力的 Web 视图；
 // macOS/Windows/Linux 必须继续通过 createSettingsPageConfig 动态加入 Computer Use。
 export const SETTINGS_SECTIONS = BASE_SETTINGS_SECTIONS.filter(
-  (section) => section.id !== "computerUse" && isSettingsSectionEnabled(section.id),
+  (section) =>
+    section.id !== "computerUse" && section.id !== "buddy" && isSettingsSectionEnabled(section.id),
 );
 
 export interface SettingsPageConfigOptions {
@@ -248,6 +256,7 @@ export function createSettingsPageConfig({
 }: SettingsPageConfigOptions = {}) {
   const showComputerUse = isDesktop || isMacDesktop || isWindowsDesktop;
   const settingsSections = BASE_SETTINGS_SECTIONS.filter((section) => {
+    if (section.id === "buddy" && !isDesktop) return false;
     if (section.id === "computerUse" && !showComputerUse) return false;
     return isSettingsSectionEnabled(section.id);
   });

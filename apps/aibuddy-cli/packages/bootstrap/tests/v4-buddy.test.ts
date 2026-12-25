@@ -38,6 +38,8 @@ it("Buddy 项目会话的真实 CLI 首发和后续准入只允许对应主根",
   const store = await createSqliteSessionStore({ dbPath: join(root, "cli.db") });
   const apps: AIbuddyApp[] = [];
   const providerRegistry = createTestProviderRegistry([model]);
+  const bankRequests: string[] = [];
+  const prompts: string[] = [];
   const server = new AIbuddyProtocolAgentServer({
     cwd: root,
     env,
@@ -49,15 +51,34 @@ it("Buddy 项目会话的真实 CLI 首发和后续准入只允许对应主根",
         providerRegistry,
         skipUserConfig: true,
         runtimeConfig: { ...options.runtimeConfig, mcp: { enabled: false } },
+        httpClientPort: {
+          async request(request) {
+            bankRequests.push(request.url);
+            const body = new TextEncoder().encode(
+              JSON.stringify({ results: [{ text: "核对合同附件" }] }),
+            );
+            return {
+              status: 200,
+              statusText: "OK",
+              url: request.url,
+              headers: {},
+              body,
+              bytes: body.length,
+              durationMs: 0,
+            };
+          },
+        },
         modelExecutor: {
-          async generateText() {
+          async generateText(request) {
+            prompts.push(JSON.stringify(request.messages));
             return {
               finishReason: "stop",
               text: "ok",
               usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
             };
           },
-          async *streamText() {
+          async *streamText(request) {
+            prompts.push(JSON.stringify(request.messages));
             yield { type: "text_delta", text: "ok" };
             yield { type: "finish", finishReason: "stop", usage: {} };
           },
@@ -75,7 +96,11 @@ it("Buddy 项目会话的真实 CLI 首发和后续准入只允许对应主根",
     ) {
       void server.handleMessage({
         id: message.id,
-        result: { nativeSearchEnhancementsEnabled: false, memoryEnabled: false },
+        result: {
+          nativeSearchEnhancementsEnabled: false,
+          memoryEnabled: true,
+          buddyRetrieval: { hindsight: { providerId: model.providerId, bankId: "contracts" } },
+        },
       });
     }
   });
@@ -175,6 +200,11 @@ it("Buddy 项目会话的真实 CLI 首发和后续准入只允许对应主根",
     await expect.poll(texts, { timeout: 10000 }).toContain("second");
     expect(await texts()).toContain("first");
     expect(await texts()).not.toContain("blocked");
+    // 即使 Host 错误地下发相同配置，受托工作会话也不能读取主会话记忆。
+    await expect.poll(() => prompts.some((prompt) => prompt.includes("核对合同附件"))).toBe(true);
+    expect(bankRequests).toEqual([
+      "https://zai.registry.test/v1/default/banks/contracts/memories/recall",
+    ]);
     await expect
       .poll(
         async () =>

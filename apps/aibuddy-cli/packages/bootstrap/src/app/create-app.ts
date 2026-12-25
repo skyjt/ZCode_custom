@@ -1,4 +1,5 @@
 import { createWorkspaceMcpTrust } from "../workspace-mcp-trust/index.js";
+import { createBuddyMemoryReader } from "./buddy-retrieval.js";
 import { createAppMcpConfigurationSource } from "./dynamic-mcp-config.js";
 import { createAppSkillPort } from "./dynamic-skill-catalog.js";
 import { subagentProfilesFromSnapshot } from "../runtime-subagents/index.js";
@@ -1089,6 +1090,14 @@ export async function createAIbuddyApp(options: AIbuddyAppOptions): Promise<AIbu
       modelIoDir,
       providerRuntimeHeadersPort: options.providerRuntimeHeadersPort,
       readReplyLanguage: options.readReplyLanguage,
+      readBuddyMemory:
+        options.readBuddyPreferences && configResult.config.features.memory
+          ? createBuddyMemoryReader(
+              options.readBuddyPreferences,
+              options.providerRegistry,
+              httpClientPort,
+            )
+          : undefined,
       resolveEffectiveModelSelection: options.resolveEffectiveModelSelection,
       isRemoteWorkspace: () =>
         isRemoteWorkspaceIdentity(runtimeConfig.memory?.workspaceIdentity ?? ""),

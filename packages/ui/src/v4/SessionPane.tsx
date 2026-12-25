@@ -767,6 +767,7 @@ export function SessionPane({
     remoteSessionId,
     sessionId,
   });
+  const buddyChat = isBuddyMainSessionId(sessionId);
   const buddyWork = isBuddyWorkSessionId(sessionId);
   const readOnly = workspaceReadOnly || !worktreeAvailable || buddyWork;
   const readOnlyReason =
@@ -2144,17 +2145,34 @@ export function SessionPane({
   const [dismissedModelUnavailableKey, setDismissedModelUnavailableKey] = useState<string | null>(
     null,
   );
-  const sessionModelUnavailable = useMemo(
-    () =>
-      resolveSessionModelUnavailable({
-        sessionId,
-        // composerDraft.modelSelection 是会话原选择，也是 modelSelectionRead 的解析输入；
-        // draftConfig.modelSelection 是解析结果，失效时已经为空，不能用来标识是哪一个选择失效。
-        modelSelection: composerDraft.modelSelection,
-        modelSelectionState: modelSelectionRead.state,
-      }),
-    [composerDraft.modelSelection, modelSelectionRead.state, sessionId],
-  );
+  const sessionModelUnavailable = useMemo(() => {
+    if (buddyChat) {
+      if (
+        !draftConfig.mode ||
+        draftConfig.modelSelection ||
+        modelSelectionRead.state.status !== "ready"
+      )
+        return null;
+      return {
+        key: "buddy.missing-model",
+        error: { code: "MODEL_CONFIG_MISSING", message: "Buddy model unavailable" },
+      };
+    }
+    return resolveSessionModelUnavailable({
+      sessionId,
+      // composerDraft.modelSelection 是会话原选择，也是 modelSelectionRead 的解析输入；
+      // draftConfig.modelSelection 是解析结果，失效时已经为空，不能用来标识是哪一个选择失效。
+      modelSelection: composerDraft.modelSelection,
+      modelSelectionState: modelSelectionRead.state,
+    });
+  }, [
+    buddyChat,
+    draftConfig.mode,
+    draftConfig.modelSelection,
+    composerDraft.modelSelection,
+    modelSelectionRead.state,
+    sessionId,
+  ]);
   const codingPlanUpgradeDialog = useOptionalCodingPlanUpgradeDialog();
   const openSettingsTab = useOptionalTabStore((state) => state.openSettingsTab);
   const billingDiscount = useCodingPlanBillingDiscountFromService(
@@ -2370,7 +2388,10 @@ export function SessionPane({
       // 加速轮 payload 的 modelSelection 会被执行材料覆盖为隐藏加速 Provider；Recent 记录的是
       // 用户在 Composer 的原始选择（新任务草稿的模型种子），加速轮必须由调用方传入发送前
       // 冻结的 submission（spec §5.1）。接纳写入另有加速身份兜底拦截。
-      const recentSubmission = recentSubmissionOverride ?? submission;
+      // Buddy 的模型和权限不得作为下一个普通项目的初始化依据。
+      const recentSubmission = isBuddyMainSessionId(targetSessionId)
+        ? null
+        : (recentSubmissionOverride ?? submission);
       // 发送时固定组织归属；同 cwd 可属于多个项目，切页和迟到 ACK 不得改写目标。
       let recentScope =
         creationProjectId === undefined
@@ -2389,7 +2410,9 @@ export function SessionPane({
           ? readPendingTaskDraft(recentScope)
           : null;
       const acceptSelection =
-        submission && (sessionId === null || targetSessionId === sessionId)
+        submission &&
+        !isBuddyMainSessionId(targetSessionId) &&
+        (sessionId === null || targetSessionId === sessionId)
           ? captureAcceptedModelSelection(submission.modelSelection)
           : undefined;
       const envelope = createCommandEnvelope({
@@ -3202,6 +3225,7 @@ export function SessionPane({
           },
         ]
       : [];
+    if (isBuddyMainSessionId(sessionId)) return reloadActions;
     const planAction: AppSlashCommand = {
       value: "plan",
       label: intl.formatMessage({ id: "chat.slash.app.plan.label" }),
@@ -3972,7 +3996,7 @@ export function SessionPane({
         taskId: string,
         submissionSelection?: ModelSelection,
       ): Promise<HighspeedPrepareTurnResult | null> => {
-        if (!hasProductAccount) return null;
+        if (!hasProductAccount || isBuddyMainSessionId(taskId)) return null;
         // 规则 15：prepare 的选择与本次提交同源——用户刚切换的模型必须在首次发送就驱动
         // admission。曾按会话投影旧组合抽卡，抽中后把用户切到非 Coding Plan 模型的提交
         // 覆盖成卡模型，表现为"选了别的模型还是抽中加速"。
@@ -4202,7 +4226,9 @@ export function SessionPane({
       // slash 命令优先：已有 session 直接消费；draft 首发 /goal 复用同一个预热会话。
       if (slashCommand === null || slashCommand.kind === "sendGoalCommand") {
         const original = submission.modelSelection;
-        const chosen = await recommendStartPlan(original);
+        const chosen = isBuddyMainSessionId(sessionId)
+          ? original
+          : await recommendStartPlan(original);
         if (!chosen) return "blocked" as const;
         if (chosen !== original) {
           onAcceptedSelection = captureAcceptedModelSelection(chosen, original);
@@ -4674,7 +4700,7 @@ export function SessionPane({
         return "blocked" as const;
       }
       if (intent.kind === "sendText" || intent.kind === "sendGoalCommand") {
-        if (submission) {
+        if (submission && !isBuddyMainSessionId(sessionId)) {
           const selection = await recommendStartPlan(submission.modelSelection);
           if (!selection) return false;
           submission = { ...submission, modelSelection: selection };
@@ -5034,19 +5060,24 @@ export function SessionPane({
 
   const handleRetry = useCallback(
     (target: ConversationRowTarget) => {
+      const warnBuddyRetry = () => {
+        if (buddyChat) toast(intl.formatMessage({ id: "buddy.retryFailed" }));
+      };
       void dispatchRetryTurn(target)
         .then((ack) => {
           if (ack.status !== "accepted") {
+            if (ack.status !== "duplicate") warnBuddyRetry();
             logger.warn(`[v4-pane] retry 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`);
           }
         })
         .catch((error: unknown) => {
+          warnBuddyRetry();
           logger.warn("[v4-pane] retry 提交失败", {
             error: error instanceof Error ? error.message : String(error),
           });
         });
     },
-    [dispatchRetryTurn],
+    [buddyChat, dispatchRetryTurn, intl],
   );
 
   const handleAssistantFeedback = useCallback(
@@ -5788,6 +5819,7 @@ export function SessionPane({
   // fork 可用性由行级 row.actions.canFork（CLI stable resolver 投影）与 session 锁
   // availability.fork（compact）共同裁决；pane 只在锁关闭时提供命令回调。
   const forkActionsEnabled =
+    !buddyChat &&
     runtimeReady &&
     !readOnly &&
     !selectionSideChat &&
@@ -6124,15 +6156,15 @@ export function SessionPane({
   const handleDismissComposerError = useCallback(() => composerBanner?.dismiss(), [composerBanner]);
   // 远端 workspace 的模型目录来自远端 Registry；本机配置保存后由 Provisioning 自动下发，
   // 因此缺模型横幅只切换措辞，配置/升级动作仍统一指向本机。
-  const modelConfigTarget: ChatErrorBannerModelConfigTarget = isRemoteWorkspaceIdentity(
-    workspaceIdentity ?? "",
-  )
-    ? "remote"
-    : "local";
+  const modelConfigTarget: ChatErrorBannerModelConfigTarget = buddyChat
+    ? "buddy"
+    : isRemoteWorkspaceIdentity(workspaceIdentity ?? "")
+      ? "remote"
+      : "local";
   const handleOpenModelSettings = useCallback(() => {
-    setPendingSettingsSectionIntent("modelProvider");
+    setPendingSettingsSectionIntent(buddyChat ? "buddy" : "modelProvider");
     openSettingsTab();
-  }, [openSettingsTab]);
+  }, [buddyChat, openSettingsTab]);
   const handleOpenModelUpgrade = useCallback(() => {
     if (!codingPlanUpgradeDialog) return;
     const providerId =
@@ -6759,7 +6791,7 @@ export function SessionPane({
       telemetryVisible={telemetryVisible && conversationTelemetryForegroundEnabled}
       readPlanIdentitySnapshot={readPlanIdentitySnapshot}
       onSendText={handleSendText}
-      highspeedCard={activeHighspeedCard}
+      highspeedCard={buddyChat ? null : activeHighspeedCard}
       highspeedActivationCardId={highspeedActivationCardId}
       onHighspeedActivationApplied={handleHighspeedActivationApplied}
       onDraftStateChange={handleComposerDraftStateChange}
@@ -6801,7 +6833,7 @@ export function SessionPane({
       onRetryInitialization={handleRetrySubscribe}
       onRetryError={retryConfigReadEnabled ? handleRetryConfigRead : undefined}
       onOpenModelSettings={handleOpenModelSettings}
-      onOpenModelUpgrade={handleOpenModelUpgrade}
+      onOpenModelUpgrade={buddyChat ? undefined : handleOpenModelUpgrade}
       modelConfigTarget={modelConfigTarget}
       onOpenCodeViewer={onOpenCodeViewer}
       onOpenAttachmentPreview={onOpenAttachmentPreview ? handleOpenAttachmentPreview : undefined}
@@ -7076,7 +7108,7 @@ export function SessionPane({
         <ConversationHeader
           title={snapshot?.meta.title ?? ""}
           onClosePane={onClosePane}
-          workspaceBadge={workspaceBadge}
+          workspaceBadge={buddyChat ? undefined : workspaceBadge}
         />
 
         <div

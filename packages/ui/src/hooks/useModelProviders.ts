@@ -244,6 +244,8 @@ export function useModelProviders(target: {
     reorderProviderModels,
     saveDisplayOrder,
     testModelConnectivity,
+    testBuddyRetrieval: (input: Parameters<typeof providerSettingsService.testBuddyRetrieval>[0]) =>
+      providerSettingsService.testBuddyRetrieval(input),
     providerSettingsView,
   };
 }

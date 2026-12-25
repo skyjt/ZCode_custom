@@ -104,7 +104,7 @@ function parseClaudeUnknownCommandMessage(message: string): {
  * 缺模型横幅的措辞目标。远端 workspace 的模型目录来自远端 Registry，但本机配置保存后
  * 会由 Provisioning 自动下发到远端，因此只区分措辞，配置/升级动作始终指向本机。
  */
-export type ChatErrorBannerModelConfigTarget = "local" | "remote";
+export type ChatErrorBannerModelConfigTarget = "local" | "remote" | "buddy";
 
 export function resolveChatErrorBannerDisplayMessage(
   error: AIbuddyUiError,
@@ -119,6 +119,8 @@ export function resolveChatErrorBannerDisplayMessage(
       formatMessage: intl.formatMessage,
     });
   if (isModelConfigMissingError(error)) {
+    if (modelConfigTarget === "buddy")
+      return intl.formatMessage({ id: "buddy.chatModelUnavailable" });
     return intl.formatMessage({
       id:
         modelConfigTarget === "remote"

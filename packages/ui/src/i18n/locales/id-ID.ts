@@ -9235,23 +9235,16 @@ const idID: Record<string, string> = {
     "Izin tugas memungkinkan AIbuddy mengirim tangkapan layar seluruh desktop ke model saat ini dan menggunakan mouse, keyboard, serta papan klip tanpa meminta konfirmasi lagi. Izin berakhir saat tugas selesai atau dihentikan, koneksi terputus, atau kontrol komputer tidak digunakan selama 15 menit. Tangkapan layar mungkin disimpan. Sembunyikan data sensitif terlebih dahulu.",
   "settings.computerUse.uos.fullAccess.enable": "Aktifkan akses penuh",
   "settings.computerUse.uos.fullAccess.hint":
-    "Izinkan semua tugas berikutnya di proyek ini mengontrol komputer. Nonaktifkan untuk kembali menyetujui setiap tugas.",
+    "Izinkan semua tugas lokal berikutnya mengontrol komputer. Nonaktifkan untuk kembali menyetujui setiap tugas.",
   "settings.computerUse.uos.fullAccess.warning":
-    "Semua tugas di proyek ini dapat mengirim tangkapan layar seluruh desktop ke model saat ini dan menggunakan mouse, keyboard, serta papan klip tanpa meminta konfirmasi lagi. Izin tetap berlaku setelah dimulai ulang sampai Anda menonaktifkan akses penuh atau kontrol komputer umum. Tangkapan layar mungkin disimpan. Sembunyikan informasi sensitif terlebih dahulu.",
-  "settings.computerUse.uos.vision.project":
-    "Hanya berlaku untuk proyek lokal “{project}”. Mulai sesi baru atau mulai ulang sesi setelah mengubah pengaturan.",
-  "settings.computerUse.uos.vision.trust": "Percayai dan aktifkan",
-  "settings.computerUse.uos.vision.conflict":
-    "Pengaturan MCP yang berbenturan tetap dipertahankan. Periksa di Server MCP.",
-  "settings.computerUse.uos.title": "Hanya kontrol",
-  "settings.computerUse.uos.scope":
-    "Konfirmasi setiap tindakan untuk membaca nama kontrol, mengeklik tombol, atau mengisi kolom satu baris yang kosong di aplikasi yang didukung. Tidak ada tangkapan layar.",
-  "settings.computerUse.uos.setup":
-    "Untuk /opt/AIbuddy, tambahkan server MCP ke proyek lokal, tempel konfigurasi dalam mode JSON lalu simpan.",
-  "settings.computerUse.uos.copy": "Salin konfigurasi kontrol",
+    "Buddy dan semua sesi utama lokal dapat mengirim tangkapan layar seluruh desktop ke model saat ini dan menggunakan mouse, keyboard, serta papan klip tanpa meminta konfirmasi lagi. Izin tetap berlaku setelah dimulai ulang sampai Anda menonaktifkan akses penuh atau kontrol komputer umum. Tangkapan layar mungkin disimpan. Sembunyikan informasi sensitif terlebih dahulu.",
+  "settings.computerUse.uos.vision.global":
+    "Berlaku untuk Buddy dan semua sesi lokal, dengan atau tanpa proyek. Sesi jarak jauh tidak dapat mengontrol komputer ini.",
+  "settings.computerUse.uos.unavailable":
+    "Tidak dapat membaca atau menyimpan pengaturan kontrol komputer. Periksa sesi X11 lokal dan izin direktori beranda.",
   "settings.computerUse.unsupported.title": "Computer Use tidak tersedia di sini",
   "settings.computerUse.unsupported.remoteDescription":
-    "Computer Use belum mendukung SSH, WSL, Docker, atau lingkungan jarak jauh lainnya. Beralihlah ke workspace lokal di macOS atau Windows.",
+    "Computer Use belum mendukung SSH, WSL, Docker, atau lingkungan jarak jauh lainnya. Beralihlah ke desktop lokal.",
   "settings.computerUse.unsupported.linuxDescription":
     "Di desktop X11 lokal UOS 20 x64, aktifkan kontrol komputer umum di Pengaturan → Computer Use.",
   "settings.computerUse.unsupported.badge": "Tidak tersedia di sini",

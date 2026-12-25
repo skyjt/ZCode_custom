@@ -817,17 +817,25 @@ export const DesktopCommandIds = {
   ClearAllData: "clearAllData",
   ClearCodingPlanWebviewStorage: "clearCodingPlanWebviewStorage",
   GetCuaOsSupport: "getCuaOsSupport",
-  GetUosFullAccess: "getUosFullAccess",
-  SetUosFullAccess: "setUosFullAccess",
+  GetUosComputerUse: "getUosComputerUse",
+  SetUosComputerUse: "setUosComputerUse",
 } as const;
 
 export type DesktopCommandId = (typeof DesktopCommandIds)[keyof typeof DesktopCommandIds];
 
-/** 仅供本机桌面读写当前项目的完全访问设置。设置操作必须传入 enabled。 */
-export interface UosFullAccessRequest {
-  workspacePath: string;
-  workspaceIdentity?: string;
-  enabled?: boolean;
+/** 当前系统用户共享本机开关。读取不传 mode，写入必须传入 mode。 */
+export interface UosComputerUseRequest {
+  scope: "local-desktop";
+  mode?: "off" | "task" | "full";
+}
+
+/** 桌面设置和 CLI 只为直连本机的 X11 会话启用内置 UOS 驱动。 */
+export function isLocalUosX11(env: Readonly<Record<string, string | undefined>>): boolean {
+  return (
+    env.XDG_SESSION_TYPE === "x11" &&
+    /^:[0-9]+(?:\.[0-9]+)?$/.test(env.DISPLAY ?? "") &&
+    !["WAYLAND_DISPLAY", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY"].some((key) => env[key])
+  );
 }
 
 /**
@@ -1479,7 +1487,7 @@ export interface IPlatformService {
    *  GetCuaOsSupport 返回 CuaOsSupport），因此放宽为 unknown。 */
   executeDesktopCommand(
     command: DesktopCommandId,
-    request?: UosFullAccessRequest,
+    request?: UosComputerUseRequest,
   ): Promise<unknown>;
 
   /** 同步应用菜单语言，驱动 main 进程重建原生菜单 */

@@ -20,6 +20,7 @@ import { attachmentRefSchema } from "./attachment-ref.js";
 import { turnHeaderRowSchema } from "./rows.js";
 import { v4ConversationFileRewindPreviewResultSchema } from "./transport.js";
 import { modelSelectionSchema } from "../model-selection.js";
+import { buddyPermissionModeSchema } from "../buddy-retrieval.js";
 import { modelExecutionSchema } from "../model-execution.js";
 import { replacementInputKindSchema, submissionModeSchema } from "./submission.js";
 import { botGroupInputSourceSchema, aibuddyAutomationBotDeliveryTargetSchema } from "../bots.js";
@@ -259,7 +260,17 @@ export const commandPayloadSchemas = {
       planEnabled: z.boolean().optional(),
     })
     .superRefine(requireModelSelectionForExecution),
-  retryTurn: z.object({ target: conversationRowTargetSchema }),
+  retryTurn: z.object({
+    target: conversationRowTargetSchema,
+    // 只由本机 Host 按当前 Buddy 设置注入，不接受客户端指定的权限。
+    buddySettings: z
+      .object({
+        modelSelection: modelSelectionSchema,
+        mode: buddyPermissionModeSchema,
+      })
+      .strict()
+      .optional(),
+  }),
   // （2026-09-12）：原 setToolWidgetState / setSessionPluginUiState 已删除——插件 UI widgetState
   // 回退为宿主 renderer 内存保存，不再写 CLI 会话存储；模型可见信息改走 ui/update-model-context。
   setAssistantFeedback: z.object({

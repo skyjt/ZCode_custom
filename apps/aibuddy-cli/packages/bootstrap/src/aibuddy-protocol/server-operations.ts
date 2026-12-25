@@ -3673,6 +3673,8 @@ async function resolveProtocolBashShellSelection(
   ).selection;
 }
 
+const BUDDY_PREFERENCES_TIMEOUT_MS = 2_000;
+
 async function requestSessionRuntimePreferences(
   context: AIbuddyProtocolAgentServerContext,
   sessionId: SessionId,
@@ -3680,6 +3682,7 @@ async function requestSessionRuntimePreferences(
   trace?: AIbuddyProtocolTrace,
   directorySessionId?: string,
   workspace?: AIbuddyWorkspaceRef,
+  signal?: AbortSignal,
 ): Promise<AIbuddySessionRuntimePreferencesResult> {
   const startedAt = Date.now();
   // AIbuddyProtocolTrace.traceId 是协议层的 string；LogContext 需要 branded TraceId，
@@ -3703,7 +3706,10 @@ async function requestSessionRuntimePreferences(
       },
       aibuddySessionRuntimePreferencesResultSchema,
       {
-        timeoutMs: AIBUDDY_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+        timeoutMs: signal
+          ? BUDDY_PREFERENCES_TIMEOUT_MS
+          : AIBUDDY_SESSION_RUNTIME_PREFERENCES_REQUEST_TIMEOUT_MS,
+        ...(signal ? { signal } : {}),
         ...(trace ? { trace } : {}),
       },
     );
@@ -3998,6 +4004,23 @@ async function createRecord(
       ? { offPeakPort: createProtocolOffPeakPort(context, () => ownSessionRecord) }
       : {}),
     resolveInitialBashShellSelection: startupPreferences.resolveInitialBashShellSelection,
+    ...(isBuddyMainSessionId(sessionId) &&
+    !parentSessionId &&
+    taskType === "interactive" &&
+    !workspace.remoteSessionId
+      ? {
+          readBuddyPreferences: ({ trace, signal }) =>
+            requestSessionRuntimePreferences(
+              context,
+              sessionId,
+              "user-execution",
+              protocolTraceFromTraceContext(trace),
+              undefined,
+              workspace,
+              signal,
+            ),
+        }
+      : {}),
     // 修复：这里曾按 workspace 身份排除远程，远端 Host 有快照也接不上，推送的子智能体要新建 task 才能用。
     // 是否接入只看持有本 stdio 的 Host 声明的能力。
     ...(startupPreferences.subagentRuntimeConfigEnabled

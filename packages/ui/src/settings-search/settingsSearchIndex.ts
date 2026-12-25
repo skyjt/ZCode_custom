@@ -290,6 +290,42 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "computerUse",
   },
   {
+    id: "settings.buddy.model",
+    section: "buddy",
+    description: "settings.buddy.modelDescription",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.buddy.permission",
+    section: "buddy",
+    description: "settings.buddy.permissionDescription",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.memory.buddy",
+    section: "buddy",
+    description: "settings.memory.buddyDescription",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.buddy.embedding",
+    section: "buddy",
+    description: "settings.buddy.embeddingDescription",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.buddy.rerank",
+    section: "buddy",
+    description: "settings.buddy.rerankDescription",
+    visibility: "desktop",
+  },
+  {
+    id: "settings.buddy.hindsight",
+    section: "buddy",
+    description: "settings.buddy.hindsightDescription",
+    visibility: "desktop",
+  },
+  {
     id: "settings.memory.workspaceMemory",
     section: "memory",
     description: "settings.memoryDescription",

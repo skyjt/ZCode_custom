@@ -188,6 +188,7 @@ export interface AgentRuntimeInternal
   branchGeneration: number;
   artifactStore?: ToolArtifactStorePort;
   executionPort?: ExecutionPort;
+  readBuddyMemory?: AgentRuntimeDeps["readBuddyMemory"];
   fileSystemPort?: FileSystemPort;
   imageProcessorPort?: ImageProcessorPort;
   pdfDocumentPort?: PdfDocumentPort;

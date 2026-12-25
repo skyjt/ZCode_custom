@@ -23,6 +23,11 @@ const enUS: Record<string, string> = {
   "codingPlan.credits.purchaseUnsupportedVersion":
     "This plan version does not support buying credits packs.",
 
+  "buddy.retryFailed":
+    "Retry failed. Check Buddy settings, then edit and resend the original message.",
+  "buddy.chatPlaceholder": "Message Buddy…",
+  "buddy.chatModelUnavailable": "The chat model is unavailable. Choose a model in Buddy settings.",
+  "buddy.openSettings": "Buddy settings",
   "buddy.session.readOnly":
     "This session was created by Buddy and is read-only. Continue in Buddy to request changes.",
   "buddy.session.unavailable": "Could not open Buddy. Check the local agent and try again.",
@@ -4137,9 +4142,53 @@ const enUS: Record<string, string> = {
   "settings.memory.pinned.stale":
     "Another window saved changes. Copy any text to keep before refreshing.",
   "settings.memory.workspaceMemory": "Workspace Memory",
+  "settings.buddy.title": "Buddy",
+  "settings.buddy.model": "Chat model",
+  "settings.buddy.modelDescription": "For your next message to Buddy.",
+  "settings.buddy.permission": "Execution permissions",
+  "settings.buddy.permissionDescription":
+    "Applies to Buddy’s files and commands. Computer use has separate permissions.",
+  "settings.buddy.follow": "Use the default model",
+  "settings.buddy.memoryLinkDescription":
+    "Manage Buddy’s local memory, embedding model, reranker and Hindsight.",
+  "settings.buddy.open": "Open Buddy settings",
+  "settings.buddy.embedding": "Embedding model",
+  "settings.buddy.embeddingDescription":
+    "Search by meaning. Sends the question and memory index to the selected service.",
+  "settings.buddy.rerank": "Reranking model",
+  "settings.buddy.rerankDescription":
+    "Rank matches by relevance. Sends the question and candidate titles to the selected service.",
+  "settings.buddy.hindsight": "Hindsight bank",
+  "settings.buddy.hindsightDescription":
+    "Send the question to an existing bank for read-only recall. Local deletion does not erase bank data.",
+  "settings.buddy.missing": "Unavailable. Select another option.",
+  "settings.buddy.addProvider": "Add provider",
+  "settings.buddy.addDescription":
+    "Enter the API base URL. Manage this provider in model settings. Memory services do not need a chat model.",
+  "settings.buddy.manage": "Manage models and providers",
+  "settings.buddy.providerName": "Provider name",
+  "settings.buddy.url": "Base URL",
+  "settings.buddy.invalidUrl": "Use an HTTP or HTTPS URL without credentials, query or fragment.",
+  "settings.buddy.key": "API key (optional)",
+  "settings.buddy.saveFailed": "Could not save. Check your settings and try again.",
+  "settings.buddy.off": "Off",
+  "settings.buddy.modelId": "Model ID",
+  "settings.buddy.bankId": "Bank ID",
+  "settings.buddy.bankError": "Enter a valid bank ID without a path or query.",
+  "settings.buddy.placeholder.embedding": "e.g. bge-m3",
+  "settings.buddy.placeholder.rerank": "e.g. bge-reranker-v2-m3",
+  "settings.buddy.placeholder.hindsight": "default",
+  "settings.buddy.test": "Test connection",
+  "settings.buddy.testing": "Testing…",
+  "settings.buddy.result.ok": "Connected",
+  "settings.buddy.result.unavailable": "Provider unavailable. Check model settings.",
+  "settings.buddy.result.auth": "Authentication failed. Check credentials and access.",
+  "settings.buddy.result.format": "Incompatible response. Check the service type.",
+  "settings.buddy.result.request": "Request failed. Check the base URL and ID.",
+  "settings.buddy.result.timeout": "Connection timed out. Check the service.",
   "settings.memory.buddy": "Buddy memory",
   "settings.memory.buddyDescription":
-    "Keep preferences and work history separately on this device. Ask Buddy to show, correct or forget them. Changes apply after restart. Turning this off keeps saved memories.",
+    "Store preferences and experience locally. Ask Buddy to review, correct or forget them. Turning this off stops recall and recording without deleting data.",
   "settings.memoryDescription":
     "Save and reuse long-term context in workspaces. Applies to new sessions and may increase model requests and token costs.",
   "settings.memory.viewer.disabled": "Enable Workspace Memory to view saved memories.",
@@ -9261,23 +9310,16 @@ const enUS: Record<string, string> = {
     "Task approval lets AIbuddy send full desktop screenshots to the current model and use the mouse, keyboard and clipboard without further prompts. Access expires when the task ends, you stop it, the connection drops or computer use is idle for 15 minutes. Screenshots may be retained. Hide sensitive information first.",
   "settings.computerUse.uos.fullAccess.enable": "Enable full access",
   "settings.computerUse.uos.fullAccess.hint":
-    "Allow all future tasks in this project to control the computer. Turn off to approve each task again.",
+    "Allow all future local tasks to control the computer. Turn off to approve each task again.",
   "settings.computerUse.uos.fullAccess.warning":
-    "All tasks in this project can send full desktop screenshots to the current model and use the mouse, keyboard and clipboard without further confirmation. Access persists across restarts until you turn off full access or general computer use. Screenshots may be retained. Hide sensitive information first.",
-  "settings.computerUse.uos.vision.project":
-    "Applies only to the local project “{project}”. Start a new session or restart the current one after a change.",
-  "settings.computerUse.uos.vision.trust": "Trust and enable",
-  "settings.computerUse.uos.vision.conflict":
-    "Existing MCP settings conflict with this setup and have been preserved. Review them in MCP Servers.",
-  "settings.computerUse.uos.title": "Controls only",
-  "settings.computerUse.uos.scope":
-    "Confirm each action to read control names, click buttons or fill empty single-line fields in supported apps. No screenshots are taken.",
-  "settings.computerUse.uos.setup":
-    "For installs in /opt/AIbuddy, copy the configuration. Add a server under MCP Servers, choose a local project, paste in JSON mode and save.",
-  "settings.computerUse.uos.copy": "Copy controls config",
+    "Buddy and all local main sessions can send full desktop screenshots to the current model and use the mouse, keyboard and clipboard without further confirmation. Access persists across restarts until you turn off full access or general computer use. Screenshots may be retained. Hide sensitive information first.",
+  "settings.computerUse.uos.vision.global":
+    "Applies to Buddy and all local sessions, with or without a project. Remote sessions cannot control this computer.",
+  "settings.computerUse.uos.unavailable":
+    "Cannot read or save computer control settings. Check the local X11 session and home directory permissions.",
   "settings.computerUse.unsupported.title": "Computer Use is unavailable here",
   "settings.computerUse.unsupported.remoteDescription":
-    "Computer Use is not yet supported for SSH, WSL, Docker, or other remote environments. Switch to a local macOS or Windows workspace.",
+    "Computer Use is not yet supported for SSH, WSL, Docker, or other remote environments. Switch to a local desktop.",
   "settings.computerUse.unsupported.linuxDescription":
     "On a local UOS 20 x64 X11 desktop, enable general computer use in Settings → Computer Use.",
   "settings.computerUse.unsupported.badge": "Unavailable here",

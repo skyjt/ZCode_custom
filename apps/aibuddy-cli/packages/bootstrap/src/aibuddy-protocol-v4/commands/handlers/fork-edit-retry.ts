@@ -4,6 +4,7 @@
 // - editUserQuery = prepare 新输入 → rewind 截断该 turn → 执行新输入意图。
 // - retryTurn = rewind 截断 + 重发原 user prompt（原文必须在 rewind 前解析，截断后拿不到）。
 // - forkAssistant = stable resolver + conversation-only copy；running parent 与 workspace 不动。
+import { isBuddyMainSessionId } from "@aibuddy/shared";
 import type {
   CommandEnvelope,
   CommandPayloadMap,
@@ -271,26 +272,40 @@ async function retryTurn(
   if (!resolution?.ok || !resolution.messageId || !resolution.editTarget) {
     throw new V4RetryTargetNotLatestError(payload.target.rowId);
   }
-  const attachmentRefs = stableAttachmentRefs(resolution.editTarget);
+  // 历史重试曾复用原轮的完全访问。必须先确定本次授权，校验失败不得截断历史。
+  const { buddySettings } = payload;
+  if (isBuddyMainSessionId(record.app.sessionId) !== Boolean(buddySettings)) {
+    throw new V4InputAdmissionRejectedError(
+      "guard.buddyRetrySettings",
+      "buddy.invalid-retry-settings",
+    );
+  }
+  const target = buddySettings
+    ? {
+        ...resolution.editTarget,
+        intent: { ...resolution.editTarget.intent, ...buddySettings, planEnabled: false },
+      }
+    : resolution.editTarget;
+  const attachmentRefs = stableAttachmentRefs(target);
   const attachments = await mapAttachmentRefsToTurnAttachments(record.app, attachmentRefs);
   // retry 与 edit 共用破坏性 branch cut；模型不可用时必须保留原活动分支。
   const preparedIntent = await preflightCanonicalIntent(
     host,
     record,
     envelope,
-    resolution.editTarget,
-    resolution.editTarget.intent.text,
+    target,
+    target.intent.text,
     attachmentRefs,
     attachments,
   );
   // 从 assistant 就近回溯 user 会误选中途的合成提醒；使用已解析的原始输入边界。
-  await submitConversationRewind(host, record, resolution.editTarget.transcriptMessageId);
+  await submitConversationRewind(host, record, target.transcriptMessageId);
   await startCanonicalIntent(
     host,
     record,
     envelope,
-    resolution.editTarget,
-    resolution.editTarget.intent.text,
+    target,
+    target.intent.text,
     attachmentRefs,
     attachments,
     undefined,

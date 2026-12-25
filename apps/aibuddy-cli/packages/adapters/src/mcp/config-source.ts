@@ -164,6 +164,8 @@ function createSharedConfigEntry(
       options.workingDirectory,
       dirname(options.pluginStorageRoot),
       ...(options.userConfigPath ? [dirname(options.userConfigPath)] : []),
+      // 第一次启用时授权目录尚不存在，普通 CLI 配置目录不包含同级的授权目录。
+      ...(loader.desktopRoot ? [loader.desktopRoot] : []),
     ],
     label: "MCP configuration",
     logger: options.logger,

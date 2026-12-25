@@ -2180,6 +2180,21 @@ global:
   acceptedUpstreamSnapshot: scripts/architecture/upstream-snapshot.json
 
 exceptions:
+  - id: buddy-settings-provider-binding
+    rule: unmanaged-new-file
+    paths:
+      - packages/ui/src/settings/BuddySettingsSection.tsx
+      - packages/ui/src/settings/BuddyProviderDialog.tsx
+      - packages/shared/src/buddy-retrieval.ts
+      - packages/services/src/model-provider/buddyConnection.ts
+    reason: Buddy 设置沿用现有设置页、Settings 与 ProviderSettings 服务。这里只拆出视图、供应商引用协议及无状态的试连函数，未建立独立存储或服务。见 specs/buddy-settings.md。
+  - id: buddy-memory-recall-adapters
+    rule: unmanaged-new-file
+    paths:
+      - apps/aibuddy-cli/packages/bootstrap/src/app/buddy-retrieval.ts
+      - apps/aibuddy-cli/packages/core/src/memory/recall/buddy.ts
+      - apps/aibuddy-cli/packages/core/src/runtime/helpers/buddy-recall.ts
+    reason: 在现有 CLI memory 召回链中分离纯排序、单轮投影和 bootstrap 请求适配。记忆仍由原运行时管理，地址和认证仍由 Provider Registry 提供。见 specs/buddy-memory.md。
   - id: aibuddy-remote-officecli-archive
     rule: unmanaged-new-file
     paths: [packages/aibuddy-server-cli/src/packaging/stageArchives.ts]

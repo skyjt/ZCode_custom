@@ -1,64 +1,43 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { BrowserWindow, ipcMain } from "electron";
 import { z } from "zod";
 import {
   DesktopCommandIds,
+  isLocalUosX11,
   PlatformChannels,
-  remoteWorkspaceTrustIdentity,
   type DesktopCommandId,
-  type UosFullAccessRequest,
+  type UosComputerUseRequest,
 } from "@aibuddy/shared";
 
-const project = z
-  .object({
-    workspacePath: z.string().min(1).max(4096),
-    workspaceIdentity: z.string().max(4096).optional(),
-  })
-  .strict();
-const fullAccessCommand = z.discriminatedUnion("command", [
+const desktop = z.object({ scope: z.literal("local-desktop") }).strict();
+const computerUseCommand = z.discriminatedUnion("command", [
+  z.object({ command: z.literal(DesktopCommandIds.GetUosComputerUse), request: desktop }).strict(),
   z
     .object({
-      command: z.literal(DesktopCommandIds.GetUosFullAccess),
-      request: project,
-    })
-    .strict(),
-  z
-    .object({
-      command: z.literal(DesktopCommandIds.SetUosFullAccess),
-      request: project.extend({ enabled: z.boolean() }),
+      command: z.literal(DesktopCommandIds.SetUosComputerUse),
+      request: desktop.extend({ mode: z.enum(["off", "task", "full"]) }),
     })
     .strict(),
 ]);
+const savedMode = desktop.extend({ version: z.literal(2), mode: z.enum(["task", "full"]) });
 
 function missing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === "ENOENT";
 }
 
-async function projectFullAccess(
-  { workspacePath, workspaceIdentity, enabled }: UosFullAccessRequest,
+async function localComputerUse(
+  { mode, scope }: UosComputerUseRequest,
   uid: number,
-): Promise<boolean> {
-  const identity = workspaceIdentity?.trim() || workspacePath;
-  if (
-    !isAbsolute(workspacePath) ||
-    workspacePath.includes("\0") ||
-    identity.includes("\0") ||
-    remoteWorkspaceTrustIdentity(identity, workspacePath) !== null
-  )
-    throw new Error("Invalid local workspace");
-  const path = await realpath(workspacePath);
-  if (!(await stat(path)).isDirectory()) throw new Error("Invalid workspace");
-  const key = createHash("sha256")
-    .update(JSON.stringify([path, identity]), "utf8")
-    .digest("hex");
+): Promise<NonNullable<UosComputerUseRequest["mode"]>> {
+  // 原来的项目许可不能扩大为本机许可。新文件独立存储开关和授权，停用一次原子删除。
   const base = join(homedir(), ".aibuddy");
   const directory = join(base, "uos-full-access");
   for (const folder of [base, directory]) {
-    if (enabled) {
+    if (mode === "task") {
       try {
         await mkdir(folder, { mode: 0o700 });
       } catch (error) {
@@ -69,17 +48,20 @@ async function projectFullAccess(
       if (missing(error)) return undefined;
       throw error;
     });
-    if (!info) return false;
+    if (!info) {
+      if (mode === "full") throw new Error("Enable computer use first");
+      return "off";
+    }
     if (
       !info.isDirectory() ||
       info.uid !== uid ||
       (info.mode & 0o022) !== 0 ||
       (folder === directory && (info.mode & 0o777) !== 0o700)
     )
-      throw new Error("Unsafe project access directory");
+      throw new Error("Unsafe desktop access directory");
   }
 
-  const file = join(directory, key + ".json");
+  const file = join(directory, "desktop.json");
   // 仅打开普通私有文件，不能跟随其他用户放置的链接，也不能卡在命名管道上。
   const existing = await open(
     file,
@@ -92,38 +74,30 @@ async function projectFullAccess(
     try {
       const info = await existing.stat();
       if (!info.isFile() || info.uid !== uid || info.nlink !== 1 || (info.mode & 0o777) !== 0o600)
-        throw new Error("Unsafe project access file");
-      if (enabled === undefined) {
-        if (info.size > 32768) return false;
-        const raw = await existing.readFile("utf8");
-        try {
-          const value = JSON.parse(raw);
-          return (
-            value?.version === 1 &&
-            value.enabled === true &&
-            value.path === path &&
-            value.identity === identity
-          );
-        } catch {
-          return false;
-        }
+        throw new Error("Unsafe desktop access file");
+      if (mode === undefined || mode === "full") {
+        if (info.size > 32768) throw new Error("Invalid desktop access setting");
+        const current = savedMode.parse(JSON.parse(await existing.readFile("utf8")));
+        if (!mode || current.mode === mode) return current.mode;
       }
     } finally {
       await existing.close();
     }
+  } else if (mode === "full") {
+    throw new Error("Enable computer use first");
   }
-  if (!enabled) {
+  if (!mode || mode === "off") {
     if (existing) await unlink(file);
-    return false;
+    return "off";
   }
   const tmp = join(directory, randomUUID() + ".tmp");
   try {
-    await writeFile(tmp, JSON.stringify({ version: 1, enabled: true, path, identity }), {
+    await writeFile(tmp, JSON.stringify({ version: 2, scope, mode }), {
       mode: 0o600,
       flag: "wx",
     });
     await rename(tmp, file);
-    return true;
+    return mode;
   } finally {
     await unlink(tmp).catch((error) => {
       if (!missing(error)) throw error;
@@ -146,10 +120,10 @@ export function registerDesktopCommandIpcHandler(options: {
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
     if (
       typeof payload !== "string" ||
-      payload === DesktopCommandIds.GetUosFullAccess ||
-      payload === DesktopCommandIds.SetUosFullAccess
+      payload === DesktopCommandIds.GetUosComputerUse ||
+      payload === DesktopCommandIds.SetUosComputerUse
     ) {
-      const parsed = fullAccessCommand.safeParse(payload);
+      const parsed = computerUseCommand.safeParse(payload);
       const uid = process.getuid?.();
       if (
         !parsed.success ||
@@ -161,17 +135,13 @@ export function registerDesktopCommandIpcHandler(options: {
         process.arch !== "x64" ||
         !uid ||
         process.geteuid?.() !== uid ||
-        process.env.XDG_SESSION_TYPE !== "x11" ||
-        !/^:[0-9]+(?:\.[0-9]+)?$/.test(process.env.DISPLAY ?? "") ||
-        ["WAYLAND_DISPLAY", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY"].some(
-          (key) => process.env[key],
-        ) ||
-        !options.windowWorkspaceMap.get(senderWindow.id)?.has(parsed.data.request.workspacePath)
+        !isLocalUosX11(process.env) ||
+        !options.windowWorkspaceMap.has(senderWindow.id)
       ) {
-        throw new Error("Local X11 workspace required");
+        throw new Error("Local X11 desktop required");
       }
       // 同一主进程按 IPC 接收顺序串行执行，防止异步写入晚于撤销命令落盘。
-      const next = pending.then(() => projectFullAccess(parsed.data.request, uid));
+      const next = pending.then(() => localComputerUse(parsed.data.request, uid));
       pending = next.then(
         () => undefined,
         () => undefined,

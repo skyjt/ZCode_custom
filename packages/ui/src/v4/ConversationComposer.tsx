@@ -47,6 +47,7 @@ import { cn } from "@/components/lib/utils.js";
 import { HighspeedComposerBackground } from "@/highspeed/HighspeedActivationVisual.js";
 import { useHighspeedComposerEntrance } from "@/highspeed/useHighspeedComposerEntrance.js";
 import {
+  isBuddyMainSessionId,
   type HighspeedCardSnapshot,
   type PlanIdentitySnapshot,
   type AIbuddyProvider,
@@ -74,6 +75,7 @@ import type {
 import {
   ArrowUpIcon,
   ClipboardPenLineIcon,
+  PaperclipIcon,
   InfoIcon,
   RotateCcwIcon,
   SquareIcon,
@@ -2184,19 +2186,25 @@ function ConversationComposerImpl({
       : null;
   // 切回已有会话时 lease 先切换、快照后到；未知历史不能当作新草稿，
   // 否则运行中的输入框会闪出新任务提示。只等待当前快照，不复用上一会话状态。
+  const buddyChat = isBuddyMainSessionId(sessionId);
   const normalPlaceholder =
     sessionId !== null && snapshot === null
       ? ""
-      : workingDurationLabel
-        ? intl.formatMessage({ id: "chat.history.workingFor" }, { duration: workingDurationLabel })
-        : intl.formatMessage({
-            id: resolveChatPlaceholderKey({
-              hasHistoryMessages: (snapshot?.rows.totalCount ?? 0) > 0,
-              isTaskProcessing: pending || inputPending || canStop,
-              // 单行输入框放不下完整的新任务提示，沿用手机远控的短文案。
-              compactNewTask: compactMobilePlaceholder || layout === "inline",
-            }),
-          });
+      : buddyChat
+        ? intl.formatMessage({ id: "buddy.chatPlaceholder" })
+        : workingDurationLabel
+          ? intl.formatMessage(
+              { id: "chat.history.workingFor" },
+              { duration: workingDurationLabel },
+            )
+          : intl.formatMessage({
+              id: resolveChatPlaceholderKey({
+                hasHistoryMessages: (snapshot?.rows.totalCount ?? 0) > 0,
+                isTaskProcessing: pending || inputPending || canStop,
+                // 单行输入框放不下完整的新任务提示，沿用手机远控的短文案。
+                compactNewTask: compactMobilePlaceholder || layout === "inline",
+              }),
+            });
   const sendTooltipTitle = intl.formatMessage({
     id: mode === "enqueue" ? "chat.queue.enqueue" : "chat.send",
   });
@@ -2785,7 +2793,7 @@ function ConversationComposerImpl({
             {intl.formatMessage({ id: "remote.conversation.sendUnavailable" })}
           </span>
         ) : null}
-        {remoteAvailable ? (
+        {remoteAvailable && !buddyChat ? (
           <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden empty:hidden">
             {/* 扩展插槽 composer.status：紧挨用量圆环左边（docs/plugins/extension-host.md §6）。
                 作用域用有效会话：草稿取预热会话，与插件 UI 同一来源。 */}
@@ -2878,6 +2886,7 @@ function ConversationComposerImpl({
       </div>
     ),
     [
+      buddyChat,
       canSend,
       activeConfigPicker,
       composerPhase,
@@ -2937,6 +2946,7 @@ function ConversationComposerImpl({
   // memo 捕获整个 snapshot 会让共享词法环境中的稳定发送回调也持有旧历史；只捕获展示字段。
   const workspaceHookAdmission = snapshot?.workspaceHookAdmission;
   const workspaceMcpAdmission = snapshot?.workspaceMcpAdmission;
+  // 模型和权限快捷键由工具栏组件注册，Buddy 不挂载这些组件，避免隐藏后仍可切换。
   const leadingActionsNode = useMemo(
     () => (
       <>
@@ -3004,6 +3014,23 @@ function ConversationComposerImpl({
       worktreeCwd,
     ],
   );
+  const buddyAttachment =
+    buddyChat && !runtimeBlocked ? (
+      <ControlHintTooltip title={attachmentAction.label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-md"
+          aria-label={attachmentAction.label}
+          data-testid={attachmentAction.testId}
+          disabled={disabled || (mode === "reject" && !recoveryAvailable)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={attachmentAction.onSelect}
+        >
+          <PaperclipIcon className="size-4" aria-hidden />
+        </Button>
+      </ControlHintTooltip>
+    ) : null;
   const isBlockedByInteraction = blockingRequestId !== null;
 
   // v4 pendingInteractions 是 bottom dock 阻塞态；composer 必须保留挂载，
@@ -3171,12 +3198,12 @@ function ConversationComposerImpl({
           enterSubmits={enterSubmits}
           onModifiedSubmit={modifiedEnterSubmits ? handleModifiedEditorSubmit : undefined}
           submitLabel={sendTooltipTitle}
-          showSlashButton
+          showSlashButton={!buddyChat}
           // @ 是 Plugin / 文件 / 对话 / 画板主入口；# 会话与 $ / ¥ / ￥ Skills
           // 仍由 MentionPlugin 保留兼容触发，但不在 + 菜单重复展示。
-          showMentionButton
+          showMentionButton={!buddyChat}
           topContent={topContentNode}
-          attachmentAction={runtimeBlocked ? undefined : attachmentAction}
+          attachmentAction={runtimeBlocked || buddyChat ? undefined : attachmentAction}
           inputTestId={TID_V4_COMPOSER_INPUT}
           inputApiRef={inputApiRef}
           promptHistory={promptHistory}
@@ -3188,8 +3215,8 @@ function ConversationComposerImpl({
           appSlashCommands={appSlashCommands?.filter((command) =>
             command.recovery ? recoveryAvailable : !runtimeBlocked,
           )}
-          enableMentionPanel
-          leadingActions={leadingActionsNode}
+          enableMentionPanel={!buddyChat}
+          leadingActions={buddyChat ? buddyAttachment : leadingActionsNode}
           submitControl={submitControlNode}
           layout={layout}
           className="p-0"

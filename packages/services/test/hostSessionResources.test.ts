@@ -204,3 +204,128 @@ test("Buddy 被动查询不建会话，并发打开合并，失败可重试，�
   assert.equal((await service.getBuddySession!({ create: false }))?.title, "Buddy");
   assert.equal(creates, 2);
 });
+
+test("Buddy 未指定模型时跟随首选模型，指定供应商失效时不更换供应商", async () => {
+  const { resolveBuddyChatModel } = await import("@aibuddy/provider");
+  const preferredSelection = {
+    providerId: "local",
+    modelId: "default",
+    options: { reasoningLevel: "low" },
+  };
+  const view = {
+    preferredSelection,
+    providers: [
+      {
+        providerId: "private",
+        models: [
+          {
+            modelId: "code",
+            config: { optionSpecs: { reasoningLevel: { values: ["low", "high"] } } },
+          },
+        ],
+      },
+    ],
+  };
+  const dedicated = { providerId: "private", modelId: "code" };
+  assert.deepEqual(resolveBuddyChatModel(view, dedicated), {
+    ...dedicated,
+    options: { reasoningLevel: "high" },
+  });
+  assert.equal(resolveBuddyChatModel(view, null), preferredSelection);
+  assert.equal(resolveBuddyChatModel(view, undefined), preferredSelection);
+  assert.equal(resolveBuddyChatModel(view, { ...dedicated, providerId: "removed" }), undefined);
+});
+
+test("Buddy 新输入、编辑和重试应用当前设置，审批不允许从会话内切换权限", async () => {
+  const { applyBuddyChatSettings } = await import("../src/aibuddy-agent/aibuddyAgentService.js");
+  const modelSelection = {
+    providerId: "local",
+    modelId: "new",
+    options: { reasoningLevel: "low" },
+  };
+  const input = {
+    type: "sendText",
+    sessionId: "sess_buddy_main_" + "a".repeat(32),
+    commandId: "cmd",
+    clientId: "desk",
+    issuedAt: Date.now(),
+    payload: {
+      text: "Hello",
+      mode: "yolo",
+      planEnabled: true,
+      modelSelection: { ...modelSelection, modelId: "old" },
+    },
+  } as const;
+  const read = async () => ({ mode: "build" as const, modelSelection });
+  for (const type of ["sendText", "editUserQuery", "editQueueItem", "sendGoalCommand"] as const) {
+    const result = await applyBuddyChatSettings({ ...input, type }, read);
+    assert.deepEqual(result.payload, {
+      text: "Hello",
+      mode: "build",
+      planEnabled: false,
+      modelSelection,
+    });
+    assert.equal(result.commandId, "cmd");
+  }
+  const full = await applyBuddyChatSettings(input, async () => ({ mode: "yolo", modelSelection }));
+  assert.equal((full.payload as { mode: string }).mode, "yolo");
+  await assert.rejects(
+    applyBuddyChatSettings(input, async () => ({ mode: "build", modelSelection: undefined })),
+    /MODEL_UNAVAILABLE/,
+  );
+  const stop = { ...input, type: "stop" as const, payload: {} };
+  assert.equal(
+    await applyBuddyChatSettings(stop, async () => assert.fail("stop must bypass model lookup")),
+    stop,
+  );
+  const project = { ...input, sessionId: "ordinary" };
+  assert.equal(
+    await applyBuddyChatSettings(project, async () =>
+      assert.fail("ordinary sessions must be untouched"),
+    ),
+    project,
+  );
+  const target = { rowId: 1, entityId: "answer" };
+  const retry = await applyBuddyChatSettings(
+    {
+      ...input,
+      type: "retryTurn",
+      payload: { target, buddySettings: input.payload },
+    },
+    read,
+  );
+  const { commandPayloadSchemas } = await import("@aibuddy/shared/aibuddy-protocol-v4");
+  assert.deepEqual(commandPayloadSchemas.retryTurn.parse(retry.payload), {
+    target,
+    buddySettings: { mode: "build", modelSelection },
+  });
+  for (const type of ["switchModelConfig", "switchCollaborationMode"] as const) {
+    await assert.rejects(applyBuddyChatSettings({ ...input, type }, read), /buddy/);
+  }
+  for (const optionId of ["fullAccess", "allowAndSwitchGuarded", "allowOnce", "deny"]) {
+    const permission = {
+      ...input,
+      type: "resolveInteraction" as const,
+      payload: { interactionId: "prompt", answer: { optionId } },
+    };
+    const result = applyBuddyChatSettings(permission, read);
+    if (["allowOnce", "deny"].includes(optionId)) assert.equal(await result, permission);
+    else await assert.rejects(result, /buddy/);
+  }
+});
+
+test("Buddy 主会话不能通过缺少本次授权字段的旧协议运行或切换模型和权限", async (t) => {
+  const service = createAIbuddyAgentService();
+  t.after(() => service.disposeAll());
+  const request = { workspacePath: "/buddy", sessionId: "sess_buddy_main_" + "a".repeat(32) };
+  const blocked = /buddy.settings-only/;
+  await assert.rejects(service.sendPrompt({ ...request, content: "hello" }), blocked);
+  await assert.rejects(service.compactSession(request), blocked);
+  await assert.rejects(service.goalSession({ ...request, action: "resume" }), blocked);
+  await assert.rejects(service.setMode({ ...request, mode: "yolo" }), blocked);
+  await assert.rejects(service.setThoughtLevel({ ...request, thoughtLevel: "high" }), blocked);
+  await assert.rejects(
+    service.setModel({ ...request, model: { providerId: "other", modelId: "other" } }),
+    blocked,
+  );
+});

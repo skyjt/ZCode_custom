@@ -1,6 +1,11 @@
 /* oxlint-disable eslint(max-lines) -- AppSettings schema 聚合历史迁移、默认值和 patch 校验，拆分会削弱设置迁移的单一入口。 */
 import { z } from "zod";
 import {
+  buddyModelRefSchema,
+  buddyPermissionModeSchema,
+  buddyRetrievalSchema,
+} from "./buddy-retrieval.js";
+import {
   appToolSearchModeSchema,
   DEFAULT_APP_TOOL_SEARCH_MODE,
 } from "./app-runtime-preferences.js";
@@ -598,6 +603,9 @@ const appSettingsObjectSchema = z.object({
   proactiveSuggestionsEnabled: z.boolean().optional(),
   memoryEnabled: z.boolean().default(false),
   buddyMemoryEnabled: z.boolean().default(true),
+  buddyModel: buddyModelRefSchema.nullable().optional(),
+  buddyPermissionMode: buddyPermissionModeSchema.optional(),
+  buddyRetrieval: buddyRetrievalSchema.optional(),
   // 手改出的非法值（空串、超长）按未设置处理，不能让这一项把整份设置读坏。
   replyLanguage: replyLanguageSchema.optional().catch(undefined),
   lastWorkspaceSession: z.array(appWorkspaceSessionEntrySchema).default([]),
@@ -720,6 +728,9 @@ export const appSettingsPatchSchema = z.object({
   proactiveSuggestionsEnabled: z.boolean().optional(),
   memoryEnabled: z.boolean().optional(),
   buddyMemoryEnabled: z.boolean().optional(),
+  buddyModel: buddyModelRefSchema.nullable().optional(),
+  buddyPermissionMode: buddyPermissionModeSchema.optional(),
+  buddyRetrieval: buddyRetrievalSchema.optional(),
   replyLanguage: replyLanguageSchema.optional(),
   lastWorkspaceSession: z.array(appWorkspaceSessionEntrySchema).optional(),
   lastActiveWorkspace: appWorkspaceSessionEntrySchema.nullable().optional(),
