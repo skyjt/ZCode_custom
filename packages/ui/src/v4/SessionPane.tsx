@@ -235,7 +235,11 @@ import { ConversationHeader, type PaneWorkspaceBadge } from "@/v4/ConversationHe
 import { ConversationQueuePanel } from "@/v4/ConversationQueuePanel.js";
 import { projectPendingGuideQueue } from "@/v4/pendingGuideProjection.js";
 import { ConversationQuotaBanner } from "@/v4/ConversationQuotaBanner.js";
-import { PendingCommandRecoveryBanner } from "@/v4/PendingCommandRecoveryBanner.js";
+import {
+  PendingCommandRecoveryBanner,
+  TaskRecoveryBanner,
+  taskRecoveryOffer,
+} from "@/v4/PendingCommandRecoveryBanner.js";
 import { AgentRuntimeExitBanner, useAgentRuntimeExitNotice } from "@/v4/AgentRuntimeExitBanner.js";
 import { ComposerStatusRow, ConversationStatusPanel } from "@/v4/ConversationStatusPanel.js";
 import { SessionSubscriptionErrorPanel } from "@/v4/SessionSubscriptionErrorPanel.js";
@@ -5607,14 +5611,18 @@ export function SessionPane({
     });
   }, [dispatchCommand, sessionId]);
 
-  const handleResumeGoal = useCallback(() => {
+  const handleResumeGoal = useCallback(async () => {
     const current = snapshotRef.current;
-    if (!sessionId || !current?.availability.resumeGoal.allowed) return;
-    void dispatchCommand("resumeGoal", {}, sessionId, current.revision).then((ack) => {
-      if (ack.status !== "accepted" && ack.status !== "noop") {
-        logger.warn(`[v4-pane] resumeGoal 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`);
-      }
-    });
+    if (!sessionId || current?.sessionId !== sessionId || !current.availability.resumeGoal.allowed)
+      return false;
+    try {
+      const ack = await dispatchCommand("resumeGoal", {}, sessionId, current.revision);
+      if (ack.status === "accepted" || ack.status === "noop") return true;
+      logger.warn(`[v4-pane] resumeGoal 被拒绝: ${ack.status} ${ack.reasonCode ?? ""}`);
+    } catch {
+      logger.warn("[v4-pane] resumeGoal 未收到回执");
+    }
+    return false;
   }, [dispatchCommand, sessionId]);
 
   // 主、辅对话可同时 focused（各自布局的可见态），不能据此争抢窗口 Esc。
@@ -6518,6 +6526,61 @@ export function SessionPane({
     quotaBanner.state.visible &&
     !quotaBanner.dismissed &&
     (!projectedComposerError || quotaBanner.takesOverError || quotaBanner.state.blocksSubmit);
+  // 接续属于新请求，不调用重试或重发，也不借用编辑器的提交事务，保留未发送的正文和附件。
+  const recoveryBlocked = () =>
+    !sessionId ||
+    !runtimeReady ||
+    !remoteAvailable ||
+    !composerSubmissionReady ||
+    modelSelectionPending ||
+    !!composerEdit.editSession ||
+    composerEdit.pendingLockQueueItemId !== null ||
+    !!recoverableCommand ||
+    !!blockingInteractionId ||
+    quotaBanner.state.blocksSubmit ||
+    !!state.optimisticCommands.length ||
+    pendingCommandRegistry.list(sessionId).some((entry) => !entry.recoveryDismissed);
+  const taskRecovery =
+    sessionId &&
+    snapshot &&
+    !readOnly &&
+    !selectionSideChat &&
+    !isFloatingPresentation &&
+    snapshot.inputRouting.mode === "startNow" ? (
+      <TaskRecoveryBanner
+        key={workspaceKey}
+        snapshot={snapshot}
+        blocked={recoveryBlocked()}
+        onResumeGoal={handleResumeGoal}
+        onContinue={async (message) => {
+          if (composerDraftStateRef.current.busy) return false;
+          const result = await sendComposerText(message, {
+            onCommandCreated: () => {
+              // 模型选择和项目归属查询期间，另一端可能已发送新消息。命令登记前核对最新投影。
+              const latest = lease?.store.getState();
+              const current = latest?.snapshot;
+              if (
+                !current ||
+                latest.status !== "live" ||
+                latest.projectionReady === false ||
+                latest.optimisticCommands.length ||
+                current.sessionId !== sessionId ||
+                current.logEpoch !== snapshot.logEpoch ||
+                current.revision !== snapshot.revision ||
+                snapshotRef.current?.sessionId !== sessionId ||
+                !taskRecoveryOffer(current) ||
+                composerDraftStateRef.current.busy ||
+                getComposerEditSession(composerEditSessionKey(workspaceKey, sessionId)) ||
+                recoveryBlocked()
+              ) {
+                throw new Error(intl.formatMessage({ id: "chat.recovery.stale" }));
+              }
+            },
+          });
+          return result === "sent";
+        }}
+      />
+    ) : null;
   const statusCapsules = !isDraft ? (
     <ConversationStatusPanel
       latestFileChanges={snapshot?.latestFileChanges}
@@ -6844,6 +6907,7 @@ export function SessionPane({
         onDismiss={quotaBanner.dismiss}
       />
       {runtimeExitBanner}
+      {taskRecovery}
       {recoverableCommand ? (
         <PendingCommandRecoveryBanner
           entry={recoverableCommand}
