@@ -38,7 +38,7 @@ jobs:
           - { platform: linux, arch: arm64, runner: ubuntu-24.04-arm, target: deb }
           - { platform: win, arch: x64, runner: windows-2022, target: nsis }
           - { platform: mac, arch: x64, runner: macos-15-intel, target: dmg }
-          - { platform: mac, arch: arm64, runner: macos-15, target: dmg }
+          - { platform: mac, arch: arm64, runner: macos-26, target: dmg }
     defaults:
       run:
         shell: bash
@@ -59,10 +59,14 @@ jobs:
       - name: Install pinned dependencies and Electron
         run: |
           log=$(mktemp)
+          # arm64 上并发移动 tsup 与其嵌套的 esbuild 会使后者的暂存路径失效。
+          if [[ "$AIBUDDY_TARGET_OS-$AIBUDDY_TARGET_ARCH" == linux-arm64 ]]; then
+            export PNPM_MAX_WORKERS=1
+          fi
           # 仅重试 hoisted 安装期间临时目录消失的错误，保留锁文件校验。
           if ! pnpm install --frozen-lockfile --ignore-scripts 2>&1 | tee "$log"; then
             grep -Eq 'ERR_PNPM_ENOENT.*rename.*_tmp_' "$log" || exit 1
-            pnpm install --frozen-lockfile --ignore-scripts
+            PNPM_MAX_WORKERS=1 pnpm install --frozen-lockfile --ignore-scripts
           fi
           node node_modules/electron/install.js
       - name: Prepare local runtime

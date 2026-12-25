@@ -71,16 +71,17 @@ test(
     const cwd = await mkdtemp(join(tmpdir(), "aibuddy-retry-"));
     const missing = "ERR_PNPM_ENOENT rename node_modules/_tmp_123";
     try {
-      for (const [message, again, attempts, success] of [
-        ["ok", 0, 1, true],
-        [missing, 0, 2, true],
-        [missing, 1, 2, false],
-        ["ERR_PNPM_OUTDATED_LOCKFILE", 0, 1, false],
-        ["ERR_PNPM_ENOENT other", 0, 1, false],
+      for (const [arch, message, again, expectedWorkers, success] of [
+        ["arm64", "ok", 0, [1], true],
+        ["arm64", missing, 0, [1, 1], true],
+        ["x64", missing, 1, [4, 1], false],
+        ["x64", "ERR_PNPM_OUTDATED_LOCKFILE", 0, [4], false],
+        ["arm64", "ERR_PNPM_ENOENT other", 0, [1], false],
       ]) {
         const stubs = `
         pnpm() {
           echo "attempt $*"
+          echo "workers=$PNPM_MAX_WORKERS"
           echo "$MSG"
           if [[ $MSG == ok ]]; then return 0; fi
           if ! test -e "$log.once"; then touch "$log.once"; return 2; fi
@@ -92,14 +93,24 @@ test(
           "bash",
           ["-eo", "pipefail", "-c", stubs + step.run],
           {
-            env: { ...process.env, MSG: message, AGAIN: String(again), TMPDIR: cwd },
+            env: {
+              ...process.env,
+              MSG: message,
+              AGAIN: String(again),
+              TMPDIR: cwd,
+              AIBUDDY_TARGET_OS: "linux",
+              AIBUDDY_TARGET_ARCH: arch,
+              PNPM_MAX_WORKERS: "4",
+            },
           },
         ).catch((error) => error);
         assert.equal(!result.code, success);
         assert.equal(result.stdout.includes("install electron"), success);
+        const workers = [...result.stdout.matchAll(/workers=(\d+)/g)].map((m) => Number(m[1]));
+        assert.deepEqual(workers, expectedWorkers);
         assert.equal(
           result.stdout.split("attempt install --frozen-lockfile --ignore-scripts").length - 1,
-          attempts,
+          expectedWorkers.length,
         );
       }
     } finally {
