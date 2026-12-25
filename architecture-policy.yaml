@@ -1076,6 +1076,17 @@ modules:
       - apps/aibuddy-cli/tools/prompt-trajectory/src/tool-search-comparison.ts
     layers: {domain: .}
     owner: agent
+  - id: window-host-attachment-rpc-policy
+    roots:
+      - packages/desktop/src/host/attachment-rpc-policy
+      - packages/desktop/src/host/windowHostAttachmentRpcPolicy.ts
+    managed: true
+    requires: [rpc, services, shared]
+    publicEntrypoints:
+      - packages/desktop/src/host/attachment-rpc-policy/contract.ts
+      - packages/desktop/src/host/windowHostAttachmentRpcPolicy.ts
+    layers: {adapters: .}
+    owner: desktop
   - id: window-topic-resource-relay
     roots:
       - packages/desktop/src/host/topic-resource-relay
