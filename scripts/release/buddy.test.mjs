@@ -150,7 +150,7 @@ test(
   "repack rotates the Debian version, including memory and no loose ASAR copy",
   { skip: !linux },
   async (t) => {
-    const { cwd, invoke } = await workspace(t);
+    const { cwd, invoke, env } = await workspace(t);
     const dist = "packages/desktop/dist";
     for (const folder of ["base/DEBIAN", "base/opt/AIbuddy/resources", dist, "scripts/release"]) {
       await mkdir(join(cwd, folder), { recursive: true });
@@ -198,5 +198,17 @@ test(
       (await run("dpkg-deb", ["--contents", file], { cwd })).stdout,
       /\.\/asar\//,
     );
+    env.GITHUB_REF_NAME = "main";
+    await invoke("package-stable");
+    const stable = "release/AIbuddy-4.2.0-linux-x64.deb";
+    const version = (await run("dpkg-deb", ["--field", stable, "Version"], { cwd })).stdout.trim();
+    assert.equal(version, "4.2.0+uos1");
+    await run("dpkg", ["--compare-versions", version, "gt", "4.2.0+buddy5"]);
+    assert.match(
+      (await run("dpkg-deb", ["--contents", stable], { cwd })).stdout,
+      /buddy-memory\/smoke\.sh/,
+    );
+    await run("sha256sum", ["--check", "checksums-linux-x64.txt"], { cwd: join(cwd, "release") });
+    await assert.rejects(invoke("publish"));
   },
 );

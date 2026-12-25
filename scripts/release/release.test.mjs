@@ -50,6 +50,16 @@ test("release workflow covers the five requested targets and gates publication",
   const steps = workflow.jobs.build.steps.map((step) => step.name);
   const prepareIndex = steps.indexOf("Prepare local runtime");
   assert.ok(prepareIndex >= 0 && prepareIndex < steps.indexOf("Check source"));
+  const commands = workflow.jobs.build.steps;
+  const repack = commands.findIndex((step) => step.run?.includes("buddy.sh package-stable"));
+  const smoke = commands.findIndex((step) => step.run?.includes("debian10-smoke.sh"));
+  assert.ok(repack > steps.indexOf("Package") && smoke > repack);
+  assert.equal(commands[repack].if, "matrix.platform == 'linux' && matrix.arch == 'x64'");
+  assert.equal(
+    commands.find((step) => step.run?.includes("collect-artifacts.mjs")).if,
+    "matrix.platform != 'linux' || matrix.arch != 'x64'",
+  );
+  assert.match(commands[smoke].run, /AIBUDDY_BUDDY_SMOKE=.*matrix.arch == 'x64' && '1' \|\| '0'/);
 });
 
 test("desktop packaging retains strict dependency collection without the shadcn CLI", async () => {

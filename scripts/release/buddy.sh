@@ -2,14 +2,22 @@
 set -euo pipefail
 
 version=$(node -p 'require("./package.json").version')
-tag=${GITHUB_REF_NAME:?Missing Buddy release tag}
-if [[ ! $tag =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-buddy\.([1-9][0-9]*)$ || ${BASH_REMATCH[1]} != "$version" ]]; then
-  echo "Expected v$version-buddy.<positive number>, got $tag" >&2
-  exit 1
+if [[ ${1:-} == package-stable ]]; then
+  # 原始版本号低于已安装的 +buddyN，正式版需保证 dpkg 可直接升级。
+  deb_version="$version+uos1"
+  installer="AIbuddy-$version-linux-x64.deb"
+  checksum=checksums-linux-x64.txt
+else
+  tag=${GITHUB_REF_NAME:?Missing Buddy release tag}
+  if [[ ! $tag =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-buddy\.([1-9][0-9]*)$ || ${BASH_REMATCH[1]} != "$version" ]]; then
+    echo "Expected v$version-buddy.<positive number>, got $tag" >&2
+    exit 1
+  fi
+  number=${BASH_REMATCH[2]}
+  deb_version="$version+buddy$number"
+  installer="AIbuddy-$version-buddy$number-UOS20-amd64.deb"
+  checksum=SHA256SUMS
 fi
-number=${BASH_REMATCH[2]}
-deb_version="$version+buddy$number"
-installer="AIbuddy-$version-buddy$number-UOS20-amd64.deb"
 
 package_buddy() {
   umask 022
@@ -36,7 +44,7 @@ package_buddy() {
   )
   dpkg-deb --root-owner-group -Zxz -z1 --threads-max=3 --build "$stage" "release/$installer"
   test "$(dpkg-deb -f "release/$installer" Version)" = "$deb_version"
-  (cd release && sha256sum "$installer" > SHA256SUMS)
+  (cd release && sha256sum "$installer" > "$checksum")
 }
 
 publish_buddy() {
@@ -73,7 +81,7 @@ publish_buddy() {
 
 case ${1:-} in
   check) echo "$tag → $deb_version → $installer" ;;
-  package) package_buddy ;;
+  package|package-stable) package_buddy ;;
   publish) publish_buddy ;;
-  *) echo 'Usage: buddy.sh check|package|publish' >&2; exit 2 ;;
+  *) echo 'Usage: buddy.sh check|package|package-stable|publish' >&2; exit 2 ;;
 esac
