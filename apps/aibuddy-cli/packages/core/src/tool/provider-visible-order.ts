@@ -15,6 +15,7 @@ const SORTED_PROVIDER_TOOL_NAMES = new Set([
   "ExitWorktree",
   "Glob",
   "Grep",
+  "CodeMap",
   "LSP",
   "NotebookEdit",
   "Read",

@@ -321,6 +321,13 @@ export class PermissionService {
   ): boolean {
     const rules = ruleset?.[behavior];
     if (!Array.isArray(rules)) return false;
+    // CodeMap 在审批后才枚举子目录，不能用目录名排除命中下层文件的限制。保守沿用只读工具的询问和拒绝，不能继承放行。
+    if (
+      context.toolName === "CodeMap" &&
+      behavior !== "allow" &&
+      rules.some((rule) => ["Read", "Glob", "Grep", "CodeMap"].includes(rule.toolName))
+    )
+      return true;
     const toolRules = rules.filter((rule) =>
       this.matchesRuleScope(rule, context.toolName, capability),
     );
@@ -682,6 +689,7 @@ export class PermissionService {
       "Read",
       "Glob",
       "Grep",
+      "CodeMap",
       "WebSearch",
       "WebFetch",
       "TodoRead",

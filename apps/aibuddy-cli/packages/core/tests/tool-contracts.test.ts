@@ -29,6 +29,7 @@ const DIRECT_BRANCH_EXPECTED_PROVIDER_TOOL_ORDER = [
   "Agent",
   "AskUserQuestion",
   "Bash",
+  "CodeMap",
   "Edit",
   "EnterPlanMode",
   "ExitPlanMode",

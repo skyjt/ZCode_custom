@@ -34,6 +34,7 @@ import { bashToolEntry, createBashToolEntry } from "./bash.js";
 import type { BashTimeoutPolicy } from "../bash-timeout-policy.js";
 import { createJsToolEntry, jsToolEntry } from "./node-repl.js";
 import { globToolEntry } from "./glob.js";
+import { codeMapToolEntry } from "../code-map/contract.js";
 import { grepToolEntry } from "./grep.js";
 import { webFetchToolEntry } from "./webfetch.js";
 import {
@@ -98,6 +99,7 @@ export const builtInTools: ToolEntry[] = [
   bashToolEntry,
   globToolEntry,
   grepToolEntry,
+  codeMapToolEntry,
   webFetchToolEntry,
   // 内网版只保留按显式 URL 读取的 WebFetch，避免模型通过 WebSearch 发起公网查询。
   todoReadToolEntry,
@@ -273,6 +275,11 @@ export function registerBuiltInTools(
     if (allowedTools && !allowedTools.has(entry.metadata.name)) {
       continue;
     }
+    if (
+      entry === codeMapToolEntry &&
+      ["Read", "Glob", "Grep"].some((name) => disallowedTools?.has(name))
+    )
+      continue;
     if (disallowedTools?.has(entry.metadata.name)) {
       continue;
     }

@@ -13,6 +13,7 @@ const RESIDENT_NAMES = [
   "Agent",
   "AskUserQuestion",
   "Bash",
+  "CodeMap",
   "Edit",
   "Glob",
   "Grep",
