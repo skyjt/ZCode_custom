@@ -15,6 +15,7 @@
 - Debian 包声明 glibc 2.28 及桌面运行依赖。检查最终 deb（包括 app.asar 解包内容）内每个 ELF 的架构和所需 GLIBC、GLIBCXX、CXXABI 版本；不能仅检查 deb 的 Depends。
 - 两种 deb 均放入对应架构的 Debian 10 Buster 容器安装，在 Xvfb 下启动真实成包应用，并验证首页、node:sqlite 及 node-pty。macOS/Windows 也启动各自成包应用验证相同基础能力。
 - Windows 正式包保持禁用 Node Inspector 参数。成品验证复用桌面测试的独立进程管理器启动应用，在临时用户目录的本机随机端口验证首页和图标，再以同一安装目录的 Electron 可执行文件在 Node 模式加载成品 ASAR，验证产品标识、版本、SQLite、终端和办公读写。两段均须通过，退出时释放测试进程。Linux 与 macOS 继续在应用主进程执行运行时检查。
+- Windows 的一次性 Node 验证进程在每个步骤写入进度，全部检查完成并落盘结果后显式退出。父进程要求正常退出并读取完整结果逐项核对，超时、异常、缺失结果均失败。不得通过修改安装包的调试开关来配合测试。
 - 成包检查从实际 resources 目录调用 OfficeCLI 启动脚本，核对固定版本，并在临时目录完成 DOCX/XLSX/PPTX 中文内容的创建、写入、读取和校验；沿用启动脚本的离线开关，任一失败阻止发布。Linux 在上述 Debian 10 容器中执行同一检查。
 - Buster 容器同时使用 Debian 主归档和 security 的 `buster/updates` 归档，保留基础镜像中安全更新库的配套依赖，避免仅配置主归档时 GTK 依赖无法解析。
 - 所有测试使用临时用户数据目录，不读取开发者现有 AIbuddy/ZCode 配置。CI 不需要真实 API Key，不验证真实模型服务。

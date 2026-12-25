@@ -5,7 +5,7 @@ const { join, resolve } = require("node:path");
 
 // 两条启动路径共享完全相同的原生模块与 OfficeCLI 检查。Playwright 会序列化
 // 此函数到 Electron 主进程内执行，函数体不能引用测试驱动进程的闭包。
-async function probeRuntime({ app } = {}) {
+async function probeRuntime({ app, trace = () => {} } = {}) {
   const { createRequire } = process.getBuiltinModule("node:module");
   const { join: joinPath } = process.getBuiltinModule("node:path");
   const root = app ? app.getAppPath() : joinPath(process.resourcesPath, "app.asar");
@@ -15,6 +15,7 @@ async function probeRuntime({ app } = {}) {
   const db = new DatabaseSync(":memory:");
   const sqlite = db.prepare("SELECT 1 AS value").get().value;
   db.close();
+  trace("SQLite complete, starting PTY");
   const pty = appRequire("node-pty");
   const terminal = await new Promise((resolveTerminal, reject) => {
     const win = process.platform === "win32";
@@ -53,6 +54,7 @@ async function probeRuntime({ app } = {}) {
       }
     }
   });
+  trace("PTY complete, checking OfficeCLI");
   const run = process
     .getBuiltinModule("node:util")
     .promisify(process.getBuiltinModule("node:child_process").execFile);
@@ -91,6 +93,7 @@ async function probeRuntime({ app } = {}) {
     }
     await officecli(["validate", file]);
     officeFormats.push(extension);
+    trace(`OfficeCLI ${extension} complete`);
   }
   return {
     name: app ? app.getName() : appRequire("./package.json").productName,
@@ -109,21 +112,38 @@ async function probeRuntime({ app } = {}) {
 
 async function runPackagedProbe(binary, home, env) {
   const file = join(home, "runtime.json");
+  const log = join(home, "probe.log");
   const exec = require("node:util").promisify(require("node:child_process").execFile);
-  await exec(binary, [__filename, "probe-runtime", file], {
-    cwd: home,
-    env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
-    timeout: 180_000,
-  });
+  try {
+    await exec(binary, [__filename, "probe-runtime", file, log], {
+      cwd: home,
+      env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
+      timeout: 180_000,
+    });
+  } finally {
+    console.log(await readFile(log, "utf8").catch(() => "Runtime probe did not start"));
+  }
   return JSON.parse(await readFile(file, "utf8"));
 }
 
 (async () => {
   const [platform, requestedArch] = process.argv.slice(2);
   if (platform === "probe-runtime") {
-    assert.ok(process.versions.electron);
-    await writeFile(requestedArch, JSON.stringify(await probeRuntime()));
-    return;
+    const [, , , resultPath, logPath] = process.argv;
+    const trace = (line) => require("node:fs").appendFileSync(logPath, line + "\n");
+    try {
+      trace("Checking packaged Electron");
+      assert.ok(process.versions.electron);
+      const runtime = await probeRuntime({ trace });
+      await writeFile(resultPath, JSON.stringify(runtime));
+      trace("Result saved");
+    } catch (error) {
+      trace(error.stack || String(error));
+      process.exit(1);
+    }
+    // Windows ConPTY 的输出线程可能在终端命令退出后继续存活。一次性探针
+    // 只在所有检查结束、结果已落盘后退出，父进程仍需逐项校验结果。
+    process.exit(0);
   }
   const { _electron, chromium } = require("playwright-core");
   const arch = requestedArch || process.arch;
